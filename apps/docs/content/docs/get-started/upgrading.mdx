@@ -199,7 +199,7 @@ the server itself.
 
 ```sh
 docker rm backcast
-docker run -d --name backcast -p 3000:3000 \
+docker run -d --name backcast -p 127.0.0.1:3000:3000 \
   -v backcast:/data --restart unless-stopped \
   ghcr.io/backcast-hq/backcast:0.10.0-quickstart
 ```
@@ -317,7 +317,7 @@ old tag:
 docker rm -f backcast
 docker run --rm -v backcast:/data -v "$PWD":/backup busybox \
   sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/backcast-data-before-0.10.0.tgz -C /data'
-docker run -d --name backcast -p 3000:3000 \
+docker run -d --name backcast -p 127.0.0.1:3000:3000 \
   -v backcast:/data --restart unless-stopped \
   ghcr.io/backcast-hq/backcast:0.9.0-quickstart
 ```

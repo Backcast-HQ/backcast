@@ -8,4 +8,7 @@
 docs
 **/*.md
 !apps/web/**/*.md
-.env*
+**/.env*
+!**/.env.example
+# Local agent worktrees and notes: whole checkouts, never part of an image.
+.claude

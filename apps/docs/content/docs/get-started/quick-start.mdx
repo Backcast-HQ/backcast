@@ -19,7 +19,7 @@ for trying Backcast out. For real use, follow [Self-hosting](./self-hosting.mdx)
 ### Start the container
 
 ```sh
-docker run -d --pull always --name backcast -p 3000:3000 \
+docker run -d --pull always --name backcast -p 127.0.0.1:3000:3000 \
   -v backcast:/data --restart unless-stopped \
   ghcr.io/backcast-hq/backcast:quickstart > /dev/null &&
   docker logs -f backcast 2>&1 | sed -E '/^backcast: (ready|not ready|stopped)/q'
@@ -27,7 +27,11 @@ docker run -d --pull always --name backcast -p 3000:3000 \
 
 The first lines download the newest release (`--pull always`, so a copy you pulled before doesn't
 start an old one) and start the container in the background; the last shows its log until Backcast
-is ready, then hands your terminal back. On first start it says what it's doing:
+is ready, then hands your terminal back. `-p 127.0.0.1:3000:3000` publishes it on this machine
+only: the quick start serves plain HTTP and is for trying Backcast, not for a server other people
+reach. For that, use the [Compose setup](./self-hosting.mdx), which serves HTTPS.
+
+On first start it says what it's doing:
 
 ```text
 backcast: generated database passwords, an auth secret and a master key in /data/secrets.env (back it up with your data)
@@ -96,13 +100,13 @@ opens it any time.
 
 Add any of these to the `docker run` command:
 
-| Option                           | What it does                                                                                                                                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-e BACKCAST_DEMO=off`           | Starts without the demo workspace. It's on in the quick start unless you say otherwise                                                                                                                                                             |
-| `-e BACKCAST_BASE_URL=<address>` | The address you open Backcast at, which every redirect (to sign-in, and back from connecting an account) goes to. Defaults to `http://localhost:3000`. To open it from another machine on your network, set it, such as `http://192.168.1.20:3000` |
-| `-p 8080:3000`                   | Publishes another port. Set `BACKCAST_BASE_URL` to match: `-p 8080:3000 -e BACKCAST_BASE_URL=http://localhost:8080`                                                                                                                                |
-| `-e BACKCAST_UPDATE_CHECK=off`   | Stops the daily check for new Backcast releases (see [Knowing when to upgrade](./upgrading.mdx#knowing-when-to-upgrade))                                                                                                                           |
-| `-e BACKCAST_FX=off`             | Stops the daily download of the European Central Bank's exchange rates, for a machine with no internet access. Amounts in other currencies then can't be converted                                                                                 |
+| Option                           | What it does                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-e BACKCAST_DEMO=off`           | Starts without the demo workspace. It's on in the quick start unless you say otherwise                                                                                                                                                                                                                                                       |
+| `-e BACKCAST_BASE_URL=<address>` | The address you open Backcast at, which every redirect (to sign-in, and back from connecting an account) goes to. Defaults to `http://localhost:3000`. To open it from another machine on a network you trust, set it, such as `http://192.168.1.20:3000`, and publish on every interface with `-p 3000:3000` instead. Traffic is plain HTTP |
+| `-p 127.0.0.1:8080:3000`         | Publishes another port. Set `BACKCAST_BASE_URL` to match: `-p 127.0.0.1:8080:3000 -e BACKCAST_BASE_URL=http://localhost:8080`                                                                                                                                                                                                                |
+| `-e BACKCAST_UPDATE_CHECK=off`   | Stops the daily check for new Backcast releases (see [Knowing when to upgrade](./upgrading.mdx#knowing-when-to-upgrade))                                                                                                                                                                                                                     |
+| `-e BACKCAST_FX=off`             | Stops the daily download of the European Central Bank's exchange rates, for a machine with no internet access. Amounts in other currencies then can't be converted                                                                                                                                                                           |
 
 The other settings in [Self-hosting](./self-hosting.mdx#optional-settings), such as email or
 Google sign-in, work the same way with `-e`.

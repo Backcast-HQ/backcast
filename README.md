@@ -48,7 +48,7 @@ pnpm test
 To try Backcast, run everything (Postgres, the web app and the worker) in one container:
 
 ```sh
-docker run -d --pull always --name backcast -p 3000:3000 -v backcast:/data \
+docker run -d --pull always --name backcast -p 127.0.0.1:3000:3000 -v backcast:/data \
   --restart unless-stopped ghcr.io/backcast-hq/backcast:quickstart > /dev/null &&
   docker logs -f backcast 2>&1 | sed -E '/^backcast: (ready|not ready|stopped)/q'
 ```
