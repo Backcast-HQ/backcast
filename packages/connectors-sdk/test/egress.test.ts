@@ -337,11 +337,13 @@ describe("guardedHttp, on real sockets", () => {
   const hits: string[] = [];
   const bodies: string[] = [];
   const auth: (string | undefined)[] = [];
+  const apiKeys: (string | string[] | undefined)[] = [];
 
   beforeAll(async () => {
     server = createServer((req, res) => {
       hits.push(`${req.socket.localAddress} ${req.headers.host} ${req.url}`);
       auth.push(req.headers.authorization);
+      apiKeys.push(req.headers["x-api-key"]);
       let body = "";
       req.on("data", (chunk: Buffer) => (body += chunk.toString()));
       req.on("end", () => {
@@ -349,6 +351,10 @@ describe("guardedHttp, on real sockets", () => {
         const to = /^\/to\/(.+)$/.exec(req.url ?? "");
         if (to?.[1]) {
           res.writeHead(302, { location: decodeURIComponent(to[1]) }).end();
+          return;
+        }
+        if (req.url === "/loop") {
+          res.writeHead(307, { location: "/loop" }).end();
           return;
         }
         res.end("Date,Spend\n");
@@ -468,6 +474,41 @@ describe("guardedHttp, on real sockets", () => {
     );
     expect(await res.text()).toBe("Date,Spend\n");
     expect(auth.slice(before)).toEqual(["Bearer x", undefined]);
+    await dispatcher.close();
+  });
+
+  it("drops a platform's own credential headers on the way to another origin, not within one", async () => {
+    const dns = byHost({ "api.example.com": "127.0.0.1", "elsewhere.example.org": "127.0.0.1" });
+    const dispatcher = pool(dns);
+    const http = guardedHttp({ dispatcher });
+    const send = (to: string) =>
+      http(
+        new Request(`http://api.example.com:${port}/to/${encodeURIComponent(to)}`, {
+          headers: { "X-Api-Key": "k", Accept: "text/csv" },
+        }),
+      );
+    let before = apiKeys.length;
+    const same = await send("/a");
+    expect(await same.text()).toBe("Date,Spend\n");
+    expect(apiKeys.slice(before)).toEqual(["k", "k"]);
+    before = apiKeys.length;
+    const other = await send(`http://elsewhere.example.org:${port}/a`);
+    expect(await other.text()).toBe("Date,Spend\n");
+    expect(apiKeys.slice(before)).toEqual(["k", undefined]);
+    await dispatcher.close();
+  });
+
+  it("refuses a redirect when the request says so, and stops after 20", async () => {
+    const dispatcher = pool(byHost({ "api.example.com": "127.0.0.1" }));
+    const http = guardedHttp({ dispatcher });
+    await expect(
+      http(new Request(`http://api.example.com:${port}/to/%2Fa`, { redirect: "error" })),
+    ).rejects.toThrow(/redirected/);
+    const before = hits.length;
+    await expect(http(new Request(`http://api.example.com:${port}/loop`))).rejects.toThrow(
+      /more than 20 redirects/,
+    );
+    expect(hits.length - before).toBe(21);
     await dispatcher.close();
   });
 

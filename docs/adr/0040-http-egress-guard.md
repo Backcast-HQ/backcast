@@ -221,3 +221,11 @@ None. EJ settled them on acceptance:
   `BACKCAST_EGRESS_ALLOW` does and returns a test for addresses, so the AI package reads its own
   allowlist, `BACKCAST_AI_EGRESS_ALLOW` (ADR 0024), the same way without reaching into the SDK.
   `egressPolicy` uses it; connectors' behavior doesn't change.
+- **Redirects are followed by `guardedHttp`, not by undici** (December 26, 2026). undici's `fetch`
+  drops only `Authorization` on a redirect to another origin, but platforms send credentials in
+  headers of their own (`X-Shopify-Access-Token`, Amazon's client id, API key headers), which it
+  forwarded. `guardedHttp` now sends each hop with `redirect: "manual"` and follows up to 20 itself,
+  as `fetch` would (303, and 301 or 302 after a POST, become a GET with no body). A hop to another
+  origin or scheme keeps only plain content headers (`accept`, `accept-encoding`,
+  `accept-language`, `content-language`, `content-type`, `user-agent`). Each hop still connects
+  through the guarded dispatcher, and the `manual` and `error` modes behave as before.
