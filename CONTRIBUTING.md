@@ -249,13 +249,12 @@ the pull request with exactly this text:
 I have read the Backcast CLA and I hereby sign it
 ```
 
-The check records your GitHub username and the time, then re-runs. If it stays red, push a commit
-or comment `recheck`. You only sign once. Your
+The check records your GitHub username, user ID and the time on a public issue in this repository,
+with a link to your comment, then turns green. If it stays red, push a commit or comment `recheck`. You only sign once. Your
 commits need to be linked to your GitHub account (commit with an email that's on your account) for
 the check to recognize you. If you contribute as part of your job, your employer may need to sign
 the [Entity CLA](CLA/entity-cla.md): ask a maintainer on your pull request.
 
-Both agreements are final (version 1.0). Anyone who contributed before the check was switched on
-will be asked to sign once it is. Members of the
+Both agreements are final (version 1.0). Members of the
 Backcast-HQ organization and bots such as Dependabot don't need to sign: their work is covered
 separately. [CLA/README.md](CLA/README.md) explains how the check is set up.
