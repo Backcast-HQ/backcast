@@ -472,6 +472,9 @@ importers:
       '@backcast/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
+      '@backcast/report-run':
+        specifier: workspace:*
+        version: link:../../packages/report-run
       '@backcast/semantic':
         specifier: workspace:*
         version: link:../../packages/semantic
@@ -1165,12 +1168,22 @@ importers:
       '@backcast/goals':
         specifier: workspace:*
         version: link:../goals
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../plugin-api
       '@backcast/reporting':
         specifier: workspace:*
         version: link:../reporting
       '@backcast/semantic':
         specifier: workspace:*
         version: link:../semantic
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+    devDependencies:
+      '@backcast/demo':
+        specifier: workspace:*
+        version: link:../demo
 
   packages/reporting:
     dependencies:

@@ -25,11 +25,9 @@ import {
   RETENTION_LOCK_KEY,
   startSyncRun,
   systemDatabase,
-  templateReportServices,
   Vault,
   pluginMailServices,
   pluginShareLinkServices,
-  publishedReports,
   workspaceDeletionServices,
   type MasterKeyring,
   type SystemDatabase,
@@ -59,6 +57,7 @@ import { DEMO_QUEUE_OPTIONS, demoEnabled, startDemo } from "./demo.ts";
 import { runBackfill } from "./backfill-job.ts";
 import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
+import { workerReports } from "./plugin-reports.ts";
 import { startOperateAsSweep, workerOperateAs } from "./operate-as.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
 import { startUpdateCheck, stopUpdateCheck } from "./update-check.ts";
@@ -193,11 +192,8 @@ const SUPPORT_WEB_ONLY =
 startPlugins(
   plugins,
   (plugin) => ({
-    reports: {
-      ...templateReportServices(db.tenant, plugin.name, audit.system),
-      // Published reports (ADR 0059), under RLS.
-      published: (workspaceId, brandId) => publishedReports(db.tenant, workspaceId, brandId),
-    },
+    // Reports from its templates, and published ones (ADR 0059).
+    reports: workerReports(db.tenant, plugin.name, audit.system),
     // Links to published reports, recorded as this plugin's (ADR 0059).
     shareLinks: pluginShareLinkServices(
       {

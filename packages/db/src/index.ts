@@ -284,6 +284,7 @@ export {
 export {
   listPublishedReports,
   pluginShareLinkServices,
+  publishedReportBrand,
   publishedReports,
   type PluginShareLink,
   type PluginShareLinkDeps,

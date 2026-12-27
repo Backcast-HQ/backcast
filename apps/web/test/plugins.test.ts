@@ -49,6 +49,11 @@ vi.mock("@backcast/semantic", () => ({
     goals: { progress: async () => ["its targets"] },
   }),
 }));
+vi.mock("@backcast/report-run", () => ({
+  runPublishedReport: async (_tenant: unknown, request: { reportId: string }) => ({
+    ran: request.reportId,
+  }),
+}));
 vi.mock("@backcast/auth", () => ({
   createAuth: (config: Record<string, unknown>) => {
     authConfigs.push(config);
@@ -158,6 +163,7 @@ describe("with a plugin", () => {
               await core.goals?.progress({} as never),
               (await core.shareLinks?.create({} as never))?.linkId,
               await core.reports.published?.("w", "b"),
+              await core.reports.run?.({ workspaceId: "w", reportId: "r" }),
             ]),
         }),
       );
@@ -171,6 +177,7 @@ describe("with a plugin", () => {
       ["its targets"],
       "made by @example/library",
       [{ workspaceId: "w", brandId: "b" }],
+      { ran: "r" },
     ]);
   });
 

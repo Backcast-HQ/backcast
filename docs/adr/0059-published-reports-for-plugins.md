@@ -172,3 +172,7 @@ in packages both import, and the worker reads the same model settings and egress
    kind, whose link's secret is made from the vault's key, so every email of a kind carries the same
    link and the table doesn't grow with each send. Migration 0121 holds it and the `outside` columns
    of `plugin_emails`.
+4. **Running a report lives in `@backcast/report-run`,** the package both processes import: running
+   the pages, the rows, the words around the numbers and `reports.run` itself. The page and the data
+   a plugin reads share the words, so they never say different things. Each process runs two reports
+   for plugins at a time, so a schedule can't take the connections syncs and pages need.

@@ -70,6 +70,142 @@ export interface PublishedReportServices {
    * that isn't an id; an unknown workspace or brand has none.
    */
   published(workspaceId: string, brandId?: string): Promise<readonly PublishedReportSummary[]>;
+  /**
+   * Runs a report's latest published version and returns what it shows, as plain data: as a share
+   * link's reader sees it, with shared targets only. Every page, or one with `tab`. `range` picks
+   * other days, as a reader would. It reads for the workspace, not a person: check that whoever sees
+   * the answer may see the brand (ADR 0060). Offered in the web app and the worker, each of which runs two at a
+   * time while the rest wait.
+   * Rejects for a report with no published version, on an archived brand or in another workspace,
+   * a tab it doesn't have, and a range when the report's dates are locked. A module whose numbers
+   * can't be read says why in `message`, and the others still come.
+   */
+  run(request: PublishedReportRunRequest): Promise<PublishedReportRun>;
+}
+
+/** A range a report's date control takes: a preset, or two days (YYYY-MM-DD), both counted. */
+export type PublishedReportRange =
+  | "last_7_days"
+  | "last_28_days"
+  | "last_30_days"
+  | "last_90_days"
+  | "this_month"
+  | "last_month"
+  | "this_quarter"
+  | "last_quarter"
+  | "year_to_date"
+  | "last_12_months"
+  | { from: string; to: string };
+
+export interface PublishedReportRunRequest {
+  workspaceId: string;
+  reportId: string;
+  /** One page's id, from `published`. Without it, every page. */
+  tab?: string;
+  /** Other days than the report's own, when its date control can be changed. */
+  range?: PublishedReportRange;
+}
+
+/** Days, YYYY-MM-DD, both counted, in the brand's reporting time zone. */
+export interface PublishedReportDays {
+  from: string;
+  to: string;
+}
+
+/** A published report's values. Names and text in it come from people and platforms. */
+export interface PublishedReportRun {
+  workspaceId: string;
+  reportId: string;
+  /** The published version's name and number. */
+  name: string;
+  version: number;
+  brand: { id: string; name: string; currency: string; timeZone: string };
+  /** What the run was asked for. */
+  asked: { tab?: string; range?: PublishedReportRange };
+  range: PublishedReportDays;
+  /** The days compared with, when the first page's modules share one comparison. */
+  compare?: PublishedReportDays;
+  /**
+   * The share page's parameters for the same days (`c=...`), or "" for the report's own: add it
+   * after `?` on the link, or after `?print=1&`.
+   */
+  query: string;
+  tabs: PublishedReportTab[];
+}
+
+export interface PublishedReportTab {
+  id: string;
+  name: string;
+  modules: PublishedReportModule[];
+}
+
+export interface PublishedReportModule {
+  id: string;
+  /** "unavailable" for one this release can't read. */
+  type: "kpis" | "scorecard" | "chart" | "table" | "targets" | "text" | "unavailable";
+  /** Its title, or the one the page gives it. */
+  title: string;
+  subtitle?: string;
+  /** A text module's words. */
+  text?: string;
+  /** Why there are no values, in words the page shows. */
+  message?: string;
+  /** What to know about the values: sources that haven't synced, a metric with no source. */
+  notices: string[];
+  metrics: PublishedReportMetric[];
+  /** The module's own days, and those it's compared with. */
+  range?: PublishedReportDays;
+  compare?: PublishedReportDays;
+  /** What `label` in each row is a value of, by name ("Campaign"). */
+  breakdown?: string;
+  /** What it shows, in its order: one row for key numbers, else one per period or value. */
+  rows: PublishedReportRow[];
+  /** How many more rows there are, past the module's own limit or 200. */
+  more: number;
+  /** A table's totals. */
+  total?: PublishedReportRow;
+  /** A table with a column per period: each row's value in each. */
+  cells?: PublishedReportRow[];
+  /** A targets module's shared targets. */
+  targets?: PublishedReportTarget[];
+}
+
+export interface PublishedReportMetric {
+  key: string;
+  label: string;
+  /** How its values read: a "percent" is a ratio (0.125 is 12.5%). */
+  unit: "currency" | "count" | "percent" | "ratio" | "seconds";
+  /** The platform's own estimate. */
+  approximate?: true;
+}
+
+export interface PublishedReportRow {
+  /** The breakdown's value, by name; null for a period or a total. */
+  label: string | null;
+  from: string;
+  to: string;
+  /** By metric key: an exact decimal, or null for no data, which is never zero. */
+  values: Record<string, string | null>;
+  /** The compared days' values. */
+  previous?: Record<string, string | null>;
+  /**
+   * The change from `previous`, as a ratio ("0.125" is up 12.5%); null when it can't be worked
+   * out, and absent when part of either period has been removed by the data retention setting.
+   */
+  change?: Record<string, string | null>;
+}
+
+export interface PublishedReportTarget {
+  engagement: string;
+  metric: string;
+  /** In words: "Reach $25,000 revenue each month". */
+  target: string;
+  value: string | null;
+  actual: string | null;
+  /** How it's going, or null when it can't be judged. */
+  status: string | null;
+  /** In words, with the numbers behind it. */
+  progress: string | null;
 }
 
 /**
