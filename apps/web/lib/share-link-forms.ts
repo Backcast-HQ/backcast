@@ -4,10 +4,18 @@ import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
 
 /**
- * Who sees, copies and revokes which links (ADR 0020): any member makes links; owners and admins
- * handle every link in the workspace, a member only their own.
+ * Who sees and copies which links (ADR 0020): owners and admins every link in the workspace, a
+ * member only the ones they made.
  */
 export function canManageAllShareLinks(role: MembershipRole): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/**
+ * Who makes and revokes links (ADR 0020, "Amended at build: roles"): owners and admins. A link
+ * opens a report to anyone without signing in, so members don't make them.
+ */
+export function canShareReports(role: MembershipRole): boolean {
   return role === "owner" || role === "admin";
 }
 

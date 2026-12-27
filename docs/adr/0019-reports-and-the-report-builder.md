@@ -737,3 +737,25 @@ recorded here for review:
    `0047` with all its columns, `report_versions`' two included. The third (`start`
    and `CoreServices`) adds tenant isolation tests on `listReportsFromTemplate` and
    `proposeReportDraft`.
+
+## Amended at build: roles (2026-12-26)
+
+The maintainer narrowed what a member may do to reports, since the Member role was described as
+seeing everything and changing nothing, while members could publish and delete any report:
+
+1. **Publish** is for owners and admins. A publish is what share links, the API, MCP, the AI
+   assistant and plugins read, so it's the step that reaches people outside the team. Members make
+   reports (blank, from a starter or a template, or a duplicate) and edit drafts: save, discard,
+   restore, reset the Dashboard's draft, and use or keep a template's new version. None of that
+   changes what readers see until an owner or admin publishes. The builder hides **Publish** for a
+   member and says an owner or admin publishes the draft.
+2. **Delete** is for owners and admins on any report but the Dashboard. A member deletes only a
+   report they made (`created_by`) that has never been published (`published_version` null): one
+   no reader has seen, so no link to it exists. The delete keeps to that in its own `where` clause,
+   so a published or someone else's report can't go between the check and the delete.
+   `StoredReport` gains `createdBy`, and `deleteReport` an `unpublishedBy` option.
+3. **Saved templates**: saving one, as well as renaming and deleting it, is for owners and admins,
+   since everyone in the workspace starts from them. Members start from them.
+
+Each check reads the role in the same transaction as the change (`inWorkspace`'s role, under
+RLS), as the other owner-and-admin actions do; the page hiding a control is only a convenience.

@@ -106,7 +106,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
           <p className="max-w-prose text-sm text-text-2">
             Pages and reports saved in this workspace with Save as a template, offered under Start
             with when anyone here makes a report or a tab.
-            {canManage ? "" : " Owners and admins can edit and delete them."}
+            {canManage ? "" : " Owners and admins save, edit and delete them."}
           </p>
           <TemplateList
             slug={ctx.workspace.slug}
@@ -131,7 +131,9 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
             Links made to this brand&apos;s monthly report or Overview before links were made from
             each report. They keep working until you revoke them; new ones are made from a
             report&apos;s Share.
-            {canManageAllShareLinks(role) ? "" : " You see the ones you made."}
+            {canManageAllShareLinks(role)
+              ? ""
+              : " You see the ones you made; owners and admins revoke them."}
           </p>
           <ul aria-label="Older brand links" className="flex flex-col gap-3">
             {older.map((l) => (

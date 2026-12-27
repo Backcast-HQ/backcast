@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Sharing a saved report from its own page (ADR 0020): the link shows the latest published
@@ -9,6 +9,11 @@ const REPORTS = `/w/demo/b/${DEMO_BRAND_ID}/reports`;
 const PREFIX = "E2E report share";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+// Publishing, sharing, revoking and deleting reports are for owners and admins.
+test.beforeEach(async ({ request }) => {
+  await makeDemoAdmin(request);
+});
 
 // The reports this worker made, and only those: another worker of the same project (a repeat, or
 // a retry) may still be using its own.

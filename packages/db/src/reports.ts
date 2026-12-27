@@ -83,6 +83,8 @@ export interface StoredReport extends ReportSummary {
   /** As stored: read it with `readDefinition` from @backcast/reporting. */
   definition: unknown;
   createdAt: Date;
+  /** Who made it, by user id; null once they've left or for one Backcast made. */
+  createdBy: string | null;
 }
 
 const summary = {
@@ -154,7 +156,12 @@ export async function getReport(
   id: string,
 ): Promise<StoredReport | null> {
   const [row] = await tx
-    .select({ ...summary, definition: reports.definition, createdAt: reports.createdAt })
+    .select({
+      ...summary,
+      definition: reports.definition,
+      createdAt: reports.createdAt,
+      createdBy: reports.createdBy,
+    })
     .from(reports)
     .leftJoin(users, eq(users.id, reports.updatedBy))
     .where(and(eq(reports.brandId, brandId), eq(reports.id, id)));
@@ -714,12 +721,24 @@ export async function detachReport(
 
 /**
  * Deletes one of the brand's reports. False when there was no such report, or it's the brand's
- * Dashboard, which goes only with its brand.
+ * Dashboard, which goes only with its brand. With `unpublishedBy`, only a report that person made
+ * and that was never published goes: what a member may delete, checked in the same statement.
  */
-export async function deleteReport(tx: ScopedTx, brandId: string, id: string): Promise<boolean> {
+export async function deleteReport(
+  tx: ScopedTx,
+  brandId: string,
+  id: string,
+  opts: { unpublishedBy?: string } = {},
+): Promise<boolean> {
+  const only =
+    opts.unpublishedBy === undefined
+      ? undefined
+      : and(eq(reports.createdBy, opts.unpublishedBy), isNull(reports.publishedVersion));
   const gone = await tx
     .delete(reports)
-    .where(and(eq(reports.brandId, brandId), eq(reports.id, id), eq(reports.dashboard, false)))
+    .where(
+      and(eq(reports.brandId, brandId), eq(reports.id, id), eq(reports.dashboard, false), only),
+    )
     .returning({ id: reports.id });
   return gone.length > 0;
 }

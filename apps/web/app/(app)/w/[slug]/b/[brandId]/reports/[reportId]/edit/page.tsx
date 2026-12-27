@@ -5,7 +5,12 @@ import {
   listReportTemplates,
   waitingTemplateProposal,
 } from "@backcast/db";
-import { canDetachReports } from "../../../../../../../../../lib/report-template-roles.ts";
+import {
+  canDeleteReport,
+  canDetachReports,
+  canManageTemplates,
+  canPublishReports,
+} from "../../../../../../../../../lib/report-template-roles.ts";
 import { listEngagements } from "@backcast/goals";
 import { checkDefinition } from "@backcast/reporting";
 import { Alert } from "@backcast/ui";
@@ -108,8 +113,8 @@ export default async function EditReportPage({
         }
         title={`Edit ${report.name}`}
         actions={
-          // The Dashboard goes only with its brand.
-          report.dashboard ? undefined : (
+          // The Dashboard goes only with its brand; a member deletes only their own unpublished one.
+          !canDeleteReport(role, ctx.user.id, report) ? undefined : (
             <DeleteReportButton
               slug={ctx.workspace.slug}
               brandId={brand.id}
@@ -139,6 +144,8 @@ export default async function EditReportPage({
               : null
           }
           canDetach={report.template !== null && canDetachReports(role)}
+          canPublish={canPublishReports(role)}
+          canSaveTemplates={canManageTemplates(role)}
           dashboard={report.dashboard}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}

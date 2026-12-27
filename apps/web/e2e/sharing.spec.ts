@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, seedBrandLink } from "./fixtures.ts";
+import {
+  DEMO_BRAND_ID,
+  DEMO_WORKSPACE_ID,
+  inDemo,
+  makeDemoAdmin,
+  seedBrandLink,
+} from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Brand links, the team's side (ADR 0020): links are made from a saved report's page now
@@ -20,6 +26,11 @@ test.afterAll(async ({}, info) => {
       )
       .then(() => undefined),
   );
+});
+
+// Publishing, sharing, revoking and deleting reports are for owners and admins.
+test.beforeEach(async ({ request }) => {
+  await makeDemoAdmin(request);
 });
 
 const label = (what: string) =>

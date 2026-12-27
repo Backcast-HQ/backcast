@@ -23,7 +23,10 @@ import {
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { readOnly } from "../../../../../../../../lib/workspace-access.ts";
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
-import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
+import {
+  canManageAllShareLinks,
+  canShareReports,
+} from "../../../../../../../../lib/share-link-forms.ts";
 import { loadShareLinks } from "../../../../../../../../lib/share-links.ts";
 import { canAddBrands } from "../../../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
@@ -122,6 +125,7 @@ export default async function SavedReportPage({
                 name: report.name,
                 published: report.version !== null,
               }}
+              canShare={canShareReports(data.role)}
               today={todayIn(brand.reportingTimeZone, now)}
               sharingHref="#share-links"
               sharingLabel="Share links"
@@ -151,7 +155,7 @@ export default async function SavedReportPage({
         <p className="text-sm text-text-2">
           {canManageAllShareLinks(data.role)
             ? "Every link to this report. Each shows the latest published version."
-            : "The links you made to this report. Owners and admins see everyone's."}
+            : "The links you made to this report. Owners and admins see everyone's, and revoke them."}
         </p>
         <ul aria-label="Share links" className="flex flex-col gap-3">
           {links.map((l) => (

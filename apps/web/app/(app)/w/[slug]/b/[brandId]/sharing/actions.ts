@@ -12,7 +12,12 @@ import {
   ShareLinkRef,
   type ShareLinkField,
 } from "../../../../../../../lib/share-link-forms.ts";
-import { copyLink, makeShareLink, revokeLink } from "../../../../../../../lib/share-links.ts";
+import {
+  copyLink,
+  makeShareLink,
+  revokeLink,
+  SHARE_REFUSED,
+} from "../../../../../../../lib/share-links.ts";
 import { sharedUrl } from "../../../../../../../lib/workspace-hosts.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -46,8 +51,9 @@ const pagesFor = (slug: string, brandId: string) =>
 const linkUrl = (token: string) => sharedUrl(`/r/${token}`);
 
 /**
- * Makes a share link to a saved report (ADR 0020), for any member. The form takes no other kind,
- * so brand links can't be made any more. A change to the workspace, so a read-only one refuses it.
+ * Makes a share link to a saved report (ADR 0020), for an owner or admin: the role is read in the
+ * same transaction as the insert. The form takes no other kind, so brand links can't be made any
+ * more. A change to the workspace, so a read-only one refuses it.
  */
 export const createShareLinkAction = workspaceAction(
   asError,
@@ -117,14 +123,14 @@ export const copyShareLinkAction = workspaceAction(
 );
 
 export interface RevokeShareLinkState {
-  /** Whether this revoke stopped the link; false if it had already stopped, or isn't theirs. */
+  /** Whether this revoke stopped the link; false if it had already stopped. */
   revoked?: boolean;
   error?: string;
 }
 
 /**
- * Revokes a link at once: any link for an owner or admin, their own for a member. Stays open in a
- * read-only workspace, like leaving: a team must always be able to cut off access.
+ * Revokes a link at once, for an owner or admin, the role read in the same transaction. Stays open
+ * in a read-only workspace, like leaving: a team must always be able to cut off access.
  */
 export const revokeShareLinkAction = workspaceAction(
   asError,
@@ -144,6 +150,7 @@ export const revokeShareLinkAction = workspaceAction(
         appNow(),
       ),
     );
+    if (revoked === "forbidden") return { error: SHARE_REFUSED };
     pagesFor(slug, brandId);
     return { revoked };
   },

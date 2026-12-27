@@ -79,12 +79,15 @@ export function ShareLinkCard({
         {link.state === "live" ? (
           <CopyShareLink slug={slug} brandId={brandId} linkId={link.linkId} label={name} />
         ) : null}
+        {link.state === "live" && !link.revocable ? (
+          <p className="text-xs text-muted">An owner or admin can revoke it.</p>
+        ) : null}
         <RevokeShareLink
           slug={slug}
           brandId={brandId}
           linkId={link.linkId}
           label={name}
-          live={link.state === "live"}
+          live={link.state === "live" && link.revocable}
           headingId={`${id}-name`}
         />
       </div>

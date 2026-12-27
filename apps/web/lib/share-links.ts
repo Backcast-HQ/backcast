@@ -20,6 +20,7 @@ import { COMPARES, RANGES, todayIn } from "./overview.ts";
 import { monthLabel } from "./report.ts";
 import {
   canManageAllShareLinks,
+  canShareReports,
   type NewShareLinkInput,
   type ShareLinkField,
 } from "./share-link-forms.ts";
@@ -40,8 +41,10 @@ export interface ShareLinkRow {
   state: ShareLinkState;
   /** The member who made it, by name or email; null once they've left. */
   madeBy: string | null;
-  /** Whether the reader of this list may copy and revoke it: theirs, or they're an owner or admin. */
+  /** Whether the reader of this list may see and copy it: theirs, or they're an owner or admin. */
   mine: boolean;
+  /** Whether the reader of this list may revoke it: they're an owner or admin. */
+  revocable: boolean;
   createdAt: Date;
   expiresAt: Date | null;
   revokedAt: Date | null;
@@ -66,10 +69,12 @@ type TokenVault = Pick<Vault, "encrypt" | "decrypt">;
 const ownOnly = (who: Pick<Who, "userId" | "role">) =>
   canManageAllShareLinks(who.role) ? {} : { createdBy: who.userId };
 
+export const SHARE_REFUSED = "Only owners and admins make and revoke share links.";
+
 /**
- * Makes a link to a saved report, for any member. A link chosen to run through a day stops at the
- * end of that day in the brand's time zone; the report must be this brand's and published, since a
- * link shows its latest published version.
+ * Makes a link to a saved report, for an owner or admin. A link chosen to run through a day stops
+ * at the end of that day in the brand's time zone; the report must be this brand's and published,
+ * since a link shows its latest published version.
  */
 export async function makeShareLink(
   tx: ScopedTx,
@@ -78,6 +83,7 @@ export async function makeShareLink(
   input: NewShareLinkInput,
   now: Date,
 ): Promise<MakeShareLinkResult> {
+  if (!canShareReports(who.role)) return { ok: false, error: SHARE_REFUSED };
   const brand = await getBrand(tx, input.brandId);
   if (!brand) return { ok: false, error: "This brand no longer exists." };
   const today = todayIn(brand.reportingTimeZone, now);
@@ -110,16 +116,17 @@ export async function makeShareLink(
 }
 
 /**
- * Revokes a link: any link for an owner or admin, a member's own for a member. Already revoked,
- * someone else's, or not this workspace's: nothing changes.
+ * Revokes a link, for an owner or admin: "forbidden" for a member. Already revoked or not this
+ * workspace's: nothing changes.
  */
 export async function revokeLink(
   tx: ScopedTx,
   who: Who,
   linkId: string,
   now: Date,
-): Promise<boolean> {
-  return revokeShareLink(tx, who.workspaceId, linkId, { now, ...ownOnly(who) });
+): Promise<boolean | "forbidden"> {
+  if (!canShareReports(who.role)) return "forbidden";
+  return revokeShareLink(tx, who.workspaceId, linkId, { now });
 }
 
 /** A live link's token, to copy again, for whoever may see it; null otherwise. Never log it. */
@@ -141,6 +148,7 @@ export function describeLinks(
   now: Date,
 ): ShareLinkRow[] {
   const all = canManageAllShareLinks(who.role);
+  const revocable = canShareReports(who.role);
   return links.map((l) => ({
     linkId: l.linkId,
     label: l.label,
@@ -149,6 +157,7 @@ export function describeLinks(
     state: l.revokedAt ? "revoked" : l.expiresAt && l.expiresAt <= now ? "expired" : "live",
     madeBy: l.createdBy ? (names.get(l.createdBy) ?? null) : null,
     mine: all || l.createdBy === who.userId,
+    revocable,
     createdAt: l.createdAt,
     expiresAt: l.expiresAt,
     revokedAt: l.revokedAt,

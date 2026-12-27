@@ -103,6 +103,8 @@ export function ReportBuilder({
   linked: firstLinked = false,
   proposal: firstProposal = null,
   canDetach = false,
+  canPublish = false,
+  canSaveTemplates = false,
   dashboard = false,
 }: {
   slug: string;
@@ -132,6 +134,10 @@ export function ReportBuilder({
   proposal?: { entryId: string; version: number; definition: ReportDefinition } | null;
   /** Whether this person may detach it from its template (owners and admins). */
   canDetach?: boolean;
+  /** Whether this person may publish it (owners and admins); members edit the draft only. */
+  canPublish?: boolean;
+  /** Whether this person may save a page or the report as a template (owners and admins). */
+  canSaveTemplates?: boolean;
   /** The brand's Dashboard: it can be reset to the core's starter. */
   dashboard?: boolean;
   /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
@@ -539,14 +545,16 @@ export function ReportBuilder({
           <Button onClick={() => save()} disabled={saving || stopped}>
             {saving ? "Saving…" : "Save"}
           </Button>
-          <Button
-            variant="secondary"
-            onClick={publish}
-            disabled={saving || dirty || stopped}
-            aria-describedby="report-published"
-          >
-            Publish
-          </Button>
+          {canPublish ? (
+            <Button
+              variant="secondary"
+              onClick={publish}
+              disabled={saving || dirty || stopped}
+              aria-describedby="report-published"
+            >
+              Publish
+            </Button>
+          ) : null}
           <HistoryDialog
             slug={slug}
             brandId={brandId}
@@ -559,7 +567,7 @@ export function ReportBuilder({
               })
             }
           />
-          {tab ? (
+          {tab && canSaveTemplates ? (
             <SaveTemplateButton
               slug={slug}
               brandId={brandId}
@@ -651,9 +659,13 @@ export function ReportBuilder({
         </div>
       </div>
       <p id="report-published" className="text-sm text-text-2">
-        {published === null
-          ? "Not published yet: only your team can see this report. Changes save to the draft as you go; Publish to share it."
-          : `Readers see version ${published}. Changes save to the draft as you go; Publish to show them.`}
+        {canPublish
+          ? published === null
+            ? "Not published yet: only your team can see this report. Changes save to the draft as you go; Publish to share it."
+            : `Readers see version ${published}. Changes save to the draft as you go; Publish to show them.`
+          : published === null
+            ? "Not published yet: only your team can see this report. Changes save to the draft as you go; an owner or admin publishes it."
+            : `Readers see version ${published}. Changes save to the draft as you go; an owner or admin publishes them.`}
       </p>
       <div aria-live="polite" className="text-sm">
         {status?.tone === "saved" ? <p className="text-text-2">{status.text}</p> : null}
