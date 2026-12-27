@@ -28,6 +28,7 @@ import {
   toKeywordRow,
   toSearchTermRows,
 } from "../src/index.ts";
+import { inflate } from "../src/reports.ts";
 import recordings from "./fixtures/recordings.json";
 import { type BodyRecording, replay } from "./replay.ts";
 
@@ -444,5 +445,18 @@ describe("streams over the fixtures", () => {
       clicks: 8,
       spend: "9.55",
     });
+  });
+});
+
+describe("report inflation", () => {
+  it("gunzips a report and passes an inflated one through", () => {
+    const json = '[{"impressions":1}]';
+    expect(inflate(new Uint8Array(gzipSync(json)))).toBe(json);
+    expect(inflate(new TextEncoder().encode(json))).toBe(json);
+  });
+
+  it("refuses a report that inflates past the limit", () => {
+    const bomb = new Uint8Array(gzipSync(Buffer.alloc(1024 * 1024)));
+    expect(() => inflate(bomb, 64 * 1024)).toThrow(PermanentError);
   });
 });
