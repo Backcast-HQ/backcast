@@ -152,6 +152,49 @@ describe("without workspace subdomains", () => {
     const res = proxy(request("http://acme.example.com/w/acme", { session: true }));
     expect(passed(res)).toBe(true);
   });
+
+  it("sends a policy with a fresh nonce on every answer, and passes it to the page", () => {
+    const nonceOf = (policy: string | null) => /'nonce-([^']+)'/.exec(policy ?? "")?.[1];
+    const answers = [
+      proxy(request(`${BASE}/sign-in`)),
+      proxy(request(`${BASE}/sign-up?utm_source=x`)),
+      proxy(request(`${BASE}/r/abc_def`)),
+      proxy(request(`${BASE}/operate-as/abc`)),
+      proxy(request(`${BASE}/w/acme/b/1`, { session: true })),
+      // Redirects too.
+      proxy(request(`${BASE}/w/acme/b/1`)),
+    ];
+    const nonces = new Set<string>();
+    for (const res of answers) {
+      const policy = res.headers.get("content-security-policy");
+      expect(policy).toContain("frame-ancestors 'none'");
+      const nonce = nonceOf(policy);
+      expect(nonce).toBeTruthy();
+      nonces.add(nonce ?? "");
+      if (passed(res)) {
+        // Next reads the nonce from the request's policy; the root layout from x-nonce.
+        expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+        expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+      }
+    }
+    expect(nonces.size).toBe(answers.length);
+    // Over plain http, nothing to upgrade to.
+    expect(answers[0]?.headers.get("content-security-policy")).not.toContain("upgrade-insecure");
+  });
+
+  it("leaves a brand logo's own, stricter policy in place", () => {
+    const sha = "a".repeat(64);
+    for (const path of ["/r/abc_def/logo", `/w/acme/b/1/logo/${sha}`]) {
+      const res = proxy(request(`${BASE}${path}`, { session: true }));
+      expect(res.headers.get("content-security-policy"), path).toBeNull();
+    }
+  });
+
+  it("asks the browser to upgrade loads when the app's address is https", () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://backcast.example.com");
+    const res = proxy(request(`${BASE}/sign-in`));
+    expect(res.headers.get("content-security-policy")).toContain("upgrade-insecure-requests");
+  });
 });
 
 describe("with workspace subdomains", () => {

@@ -10,6 +10,7 @@ import { signInUrl } from "./lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
 import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
+import { contentSecurityPolicy, NONCE_HEADER, newNonce } from "./lib/security-headers.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import { Throttle } from "./lib/throttle.ts";
 import {
@@ -31,6 +32,9 @@ const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r)(?:\/|$)|api\/|v1\/)/;
 const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|api|v1|mcp|workspaces)(?:\/|$))/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
+// A brand's logo, on a share link (/r/<token>/logo) or the team's (.../b/<id>/logo/<sha256>): it
+// sends a stricter policy of its own (lib/logo-response.ts).
+const OWN_POLICY = /\/logo(?:\/[0-9a-f]{64})?$/;
 
 // A share link's page (ADR 0020) answers anyone, so each address may open so many a minute: enough
 // to read a report and change its month, too few to try tokens. Without a trusted proxy to say who's
@@ -53,7 +57,7 @@ const pageThrottles = { perAddress, perLink, unknownAddress };
  * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
  * next site, since its URL is the token.
  */
-function sharedPage(request: NextRequest) {
+function sharedPage(request: NextRequest, forwarded: Headers) {
   const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
   // The link's id, never its secret: the first segment's first 16 characters.
   const link = request.nextUrl.pathname.slice(3, 19);
@@ -69,7 +73,7 @@ function sharedPage(request: NextRequest) {
           status: 429,
           headers: { "content-type": "text/plain; charset=utf-8", "retry-after": String(wait) },
         })
-      : NextResponse.next();
+      : NextResponse.next({ request: { headers: forwarded } });
   res.headers.set("cache-control", "private, no-store");
   res.headers.set("referrer-policy", "no-referrer");
   res.headers.set("x-robots-tag", "noindex, nofollow");
@@ -82,8 +86,8 @@ function sharedPage(request: NextRequest) {
  * password or through Google's or Microsoft's round trip. @backcast/auth reads the cookie as the
  * account is made, and clears it. First touch: a cookie already set is left as it is.
  */
-function signUpPage(request: NextRequest) {
-  const res = NextResponse.next();
+function signUpPage(request: NextRequest, forwarded: Headers) {
+  const res = NextResponse.next({ request: { headers: forwarded } });
   // Visits only: the form's own post goes to this URL too, and a cookie set on it would reach
   // neither this sign-up nor anything but the next one.
   if (request.method !== "GET" || request.cookies.has(SIGNUP_SOURCE_COOKIE)) return res;
@@ -96,7 +100,7 @@ function signUpPage(request: NextRequest) {
     // Lax, so it comes back on the provider's redirect to the callback.
     sameSite: "lax",
     // As the session cookie is: Secure when the app's public address is https.
-    secure: (process.env.BACKCAST_BASE_URL ?? request.url).startsWith("https://"),
+    secure: servedOverHttps(request),
   });
   return res;
 }
@@ -108,24 +112,53 @@ function signUpPage(request: NextRequest) {
  *
  * With workspace subdomains on (BACKCAST_WORKSPACE_DOMAIN, lib/workspace-hosts.ts), it also maps
  * <slug>.<domain>/<path> onto /w/<slug>/<path>, and sends each request to the host that serves it.
+ *
+ * Every answer carries the Content-Security-Policy, with its own nonce (lib/security-headers.ts).
  */
 export function proxy(request: NextRequest) {
+  // Next reads the nonce from the request's policy and marks its own scripts with it; the root
+  // layout reads it from x-nonce to mark the theme script.
+  const nonce = newNonce();
+  const policy = contentSecurityPolicy({
+    nonce,
+    dev: process.env.NODE_ENV === "development",
+    https: servedOverHttps(request),
+    sharedOrigin: workspaceDomain()?.shared.origin,
+  });
+  const forwarded = new Headers(request.headers);
+  forwarded.set("content-security-policy", policy);
+  forwarded.set(NONCE_HEADER, nonce);
+  const res = route(request, forwarded);
+  // A policy set here replaces the route's own, so a brand's logo keeps its stricter one.
+  if (!OWN_POLICY.test(request.nextUrl.pathname)) {
+    res.headers.set("content-security-policy", policy);
+  }
+  return res;
+}
+
+/** Whether the app's public address is https, as the session cookie's Secure flag decides. */
+function servedOverHttps(request: NextRequest): boolean {
+  return (process.env.BACKCAST_BASE_URL ?? request.url).startsWith("https://");
+}
+
+/** Where a request goes. `forwarded` is the request's headers with the policy and its nonce. */
+function route(request: NextRequest, forwarded: Headers) {
   const config = workspaceDomain();
   const host = config ? classifyHost(config, request.headers.get("host")) : null;
   if (host?.kind === "none") return notFound();
   // A session's link and the page after it ends (ADR 0030) answer on any host this app serves,
   // signed in or not: the link's own checks say whether it's the right one.
-  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage();
+  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage(forwarded);
   if (config && host) {
-    if (host.kind === "workspace") return onWorkspaceHost(request, config, host.slug);
+    if (host.kind === "workspace") return onWorkspaceHost(request, forwarded, config, host.slug);
     const moved = toWorkspaceHost(request, config);
     if (moved) return moved;
   }
   const { pathname, search } = request.nextUrl;
-  if (SHARED_PAGE.test(pathname)) return sharedPage(request);
-  if (pathname === "/sign-up") return signUpPage(request);
-  if (OPEN.test(pathname)) return NextResponse.next();
-  return signedIn(request, `${pathname}${search}`, null, publicUrl("/", request.url));
+  if (SHARED_PAGE.test(pathname)) return sharedPage(request, forwarded);
+  if (pathname === "/sign-up") return signUpPage(request, forwarded);
+  if (OPEN.test(pathname)) return NextResponse.next({ request: { headers: forwarded } });
+  return signedIn(request, forwarded, `${pathname}${search}`, null, publicUrl("/", request.url));
 }
 
 /**
@@ -134,6 +167,7 @@ export function proxy(request: NextRequest) {
  */
 function signedIn(
   request: NextRequest,
+  forwardedHeaders: Headers,
   asked: string,
   rewrite: URL | null,
   signInHost: string | URL,
@@ -144,13 +178,18 @@ function signedIn(
   if (!signedInCookie) {
     return NextResponse.redirect(new URL(signInUrl(asked), signInHost));
   }
-  const forwarded = new Headers(request.headers);
+  const forwarded = new Headers(forwardedHeaders);
   forwarded.set(PATH_HEADER, asked);
   const init = { request: { headers: forwarded } };
   return rewrite ? NextResponse.rewrite(rewrite, init) : NextResponse.next(init);
 }
 
-function onWorkspaceHost(request: NextRequest, config: WorkspaceDomain, slug: string) {
+function onWorkspaceHost(
+  request: NextRequest,
+  forwardedHeaders: Headers,
+  config: WorkspaceDomain,
+  slug: string,
+) {
   const { pathname, search } = request.nextUrl;
   // Sign-in, invitations, the APIs and the workspace list live on the shared host. 307 keeps a
   // POST a POST.
@@ -166,14 +205,20 @@ function onWorkspaceHost(request: NextRequest, config: WorkspaceDomain, slug: st
   // A server action (a POST) can't follow a redirect to another host: let it through, and the
   // action's own requireUser sends the page to sign-in.
   if (request.method !== "GET" && request.method !== "HEAD") {
-    const forwarded = new Headers(request.headers);
+    const forwarded = new Headers(forwardedHeaders);
     forwarded.set(PATH_HEADER, `${origin}${pathname}${search}`);
     return NextResponse.rewrite(rewrite, { request: { headers: forwarded } });
   }
   // Signed out: sign in on the shared host, then come back here. Which slugs are workspaces isn't
   // checked, so this answers the same whether this one exists or not; signed in, a workspace the
   // person isn't in is a 404 either way (requireWorkspace).
-  return signedIn(request, `${origin}${pathname}${search}`, rewrite, config.shared);
+  return signedIn(
+    request,
+    forwardedHeaders,
+    `${origin}${pathname}${search}`,
+    rewrite,
+    config.shared,
+  );
 }
 
 /**
@@ -193,8 +238,8 @@ function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
  * A session's link page: never cached, never indexed, never naming itself to another site. Its
  * referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
  */
-function operateAsPage() {
-  const res = NextResponse.next();
+function operateAsPage(forwarded: Headers) {
+  const res = NextResponse.next({ request: { headers: forwarded } });
   res.headers.set("cache-control", "private, no-store");
   res.headers.set("referrer-policy", "same-origin");
   res.headers.set("x-robots-tag", "noindex, nofollow");

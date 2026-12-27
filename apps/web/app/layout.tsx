@@ -6,7 +6,9 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { NONCE_HEADER } from "../lib/security-headers.ts";
 import { THEME_COLORS, THEME_SCRIPT } from "../lib/theme.ts";
 
 export const metadata: Metadata = {
@@ -19,14 +21,17 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // This request's nonce (proxy.ts), which the policy needs on every script. Reading it renders
+  // each page per request, as nonces require.
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   return (
     // The theme script sets the `dark` class before React hydrates.
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* One tag, without media queries, so the theme script and toggle can set it. */}
         <meta name="theme-color" content={THEME_COLORS.light} suppressHydrationWarning />
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-dvh bg-canvas text-text">{children}</body>
     </html>
