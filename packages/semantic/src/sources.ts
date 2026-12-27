@@ -384,6 +384,8 @@ export async function querySourcedMetrics(
       }
       for (const [metric, key] of read.keys) {
         out.values[key] = row.values[metric] ?? null;
+        const ratio = row.ratios?.[metric];
+        if (ratio) (out.ratios ??= {})[key] = ratio;
         if (result.unconverted?.has(cellKey(row, metric))) unconverted.add(cellKey(out, key));
       }
     }

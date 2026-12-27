@@ -57,6 +57,7 @@ import {
   type SourcedResult,
   type SourceRead,
 } from "./sources.ts";
+import type { RatioParts } from "./aggregate.ts";
 import { inOrder } from "./in-order.ts";
 import { addedRuns, overlapOf, sameOrdersOf } from "./overlap.ts";
 
@@ -380,6 +381,38 @@ type Conditions = ReadonlyMap<string, readonly RowCondition[]>;
 /** A value that can't be given, for want of a rate, a dimension or a period: nulls what reads it. */
 const BLOCKED = Symbol("blocked");
 type Value = Decimal | null | typeof BLOCKED;
+const decimalOf = (v: Value) => (v === null || v === BLOCKED ? null : v.toFixed());
+
+/**
+ * How many times an amount of money is multiplied into a tree: 1 for spend or spend per order, 0
+ * for a count or spend over revenue. Null where sides of different powers are added. A number has
+ * none, as nothing says what currency it's in.
+ */
+function moneyPower(defs: Definitions, node: MetricNode): number | null {
+  switch (node.kind) {
+    case "number":
+      return 0;
+    case "filtered":
+      return moneyPower(defs, node.of);
+    case "metric": {
+      const custom = parseCustomMetricQueryKey(node.key);
+      if (custom) {
+        const own = defs.metrics.get(custom.key);
+        return own ? moneyPower(defs, own.definition) : null;
+      }
+      const unit = metricDefinition(parseSourcedKey(node.key)?.metric ?? node.key)?.unit;
+      return unit === "currency" ? 1 : 0;
+    }
+    case "calculated": {
+      const l = moneyPower(defs, node.left);
+      const r = moneyPower(defs, node.right);
+      if (l === null || r === null) return null;
+      if (node.op === "multiply") return l + r;
+      if (node.op === "divide") return l - r;
+      return l === r ? l : null;
+    }
+  }
+}
 
 export interface CustomMetricResult extends SourcedResult {
   /**
@@ -420,6 +453,10 @@ export async function queryCustomMetrics(
       .from(brands)
       .where(eq(brands.id, query.brandId));
     if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
+  }
+
+  if (query.currency !== undefined) {
+    await checkConvertible(tx, defs, query as MetricQuery & { currency: string });
   }
 
   // Unfold every asked key, once per key and set of conditions.
@@ -618,6 +655,15 @@ export async function queryCustomMetrics(
         memo.set(e, v);
         return v;
       };
+      // What a rate it reads whole divides, or the two sides of a quotient of two metrics.
+      const ratioOf = (e: Expr): RatioParts | undefined => {
+        if (e.t === "leaf") return byContext.get(e.context)?.rows.get(id)?.ratios?.[e.key];
+        if (e.t !== "op" || e.op !== "divide" || e.right.t === "number") return undefined;
+        return {
+          numerator: decimalOf(evaluate(e.left)),
+          denominator: decimalOf(evaluate(e.right)),
+        };
+      };
       const line: PeriodRow = {
         from: row.from,
         to: row.to,
@@ -626,7 +672,9 @@ export async function queryCustomMetrics(
       };
       for (const [key, expr] of asked) {
         const v = evaluate(expr);
-        line.values[key] = v === null || v === BLOCKED ? null : v.toFixed();
+        line.values[key] = decimalOf(v);
+        const ratio = query.parts ? ratioOf(expr) : undefined;
+        if (ratio) (line.ratios ??= {})[key] = ratio;
       }
       out.push(line);
     }
@@ -690,6 +738,31 @@ export async function queryCustomMetrics(
   function lookupsOf() {
     const lookups = mergedLookups(results);
     return lookups.length > 0 ? { lookups } : {};
+  }
+}
+
+/**
+ * Refuses a custom metric that can't be answered in a currency other than the brand's (ADR 0062):
+ * an amount made with a plain number (orders times 12.5), whose currency nothing says.
+ */
+async function checkConvertible(
+  tx: ScopedTx,
+  defs: Definitions,
+  query: MetricQuery & { currency: string },
+): Promise<void> {
+  const fixed = query.metrics.find((key) => {
+    const own = defs.metrics.get(parseCustomMetricQueryKey(key)?.key ?? "");
+    return own && moneyPower(defs, own.definition) !== (own.unit === "currency" ? 1 : 0);
+  });
+  if (fixed === undefined) return;
+  const [brand] = await tx
+    .select({ currency: brands.reportingCurrency })
+    .from(brands)
+    .where(eq(brands.id, query.brandId));
+  if (brand && brand.currency !== query.currency) {
+    throw new QueryError(
+      `${fixed} can't be converted to ${query.currency}: its steps don't say what currency its amounts are in`,
+    );
   }
 }
 
