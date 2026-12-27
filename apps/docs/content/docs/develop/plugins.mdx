@@ -109,6 +109,7 @@ and name both plugins.
 | `rateLimiter`         | The sign-in limits' counts in Postgres                 | web (sign-in)   |
 | `onOperateAs`         | Nothing: hears when a session as a member starts, ends | web, worker     |
 | `allowOperateAsWrite` | Nothing: may refuse a session that can make changes    | web, worker     |
+| `auditLog`            | Nothing: turns on a workspace's audit log              | web, worker     |
 
 ### masterKeyring
 
@@ -448,6 +449,28 @@ Anything but `true`, a throw, a rejection or no answer within 10 seconds ends th
 `operateAs` rejects (with a message saying the host didn't allow it, or that the check failed).
 `onOperateAs` hears only of the end, through the worker's sweep. In the worker, with this hook set,
 starting a session that can make changes needs `DATABASE_SYSTEM_URL`.
+
+### auditLog
+
+A function given the workspace (`{ id, slug }`), returning `true` if the core should keep an audit
+log for it, or a promise of it. See [An audit log for a host](#an-audit-log-for-a-host) for what it
+holds and how to read it. With no plugin setting it, no workspace has one.
+
+The core asks before it opens the transaction that makes a change, never inside one, and keeps the
+answer for a minute per workspace in each process. It also asks when a page is read, so answer
+quickly. If the function throws, answers anything but `true` or `false`, or takes longer than two
+seconds (`AUDIT_LOG_TIMEOUT_MS`), the error is logged and the change goes ahead. Your last answer to
+that process stands in, or, if it never had one, the event is written: you can prune an event you
+didn't want, and nobody can bring back one that was lost.
+
+```ts
+definePlugin({
+  name: "@example/audit",
+  services: {
+    auditLog: (workspace) => keepsAuditLog(workspace.id),
+  },
+});
+```
 
 ## Operate as
 
@@ -795,6 +818,60 @@ Both run as `backcast_system`, each in a transaction of its own, and reject with
 `deleteWorkspace(tx, workspaceId, options)` and `cancelWorkspaceDeletion(tx, workspaceId)` from
 `@backcast/db`. They take the same arguments, and their names and results are a contract, like
 `lastActive`'s.
+
+## An audit log for a host
+
+For the workspaces your [`auditLog`](#auditlog) says yes to, the core records who changed what. Each
+event is written in the same transaction as the change, so a change that fails leaves none, and the
+app can't edit or delete one after. The core shows the log nowhere: you read it, decide who may see
+it, and choose how long to keep it. Your plugin gets `core.audit` in its `start` (absent from a core
+older than this feature, so check for it):
+
+```ts
+start: (core) => {
+  const audit = core.audit;
+  if (!audit) return;
+  daily(async () => {
+    for (const { id, keepDays } of await workspacesWithLogs()) {
+      await audit.prune(id, new Date(Date.now() - keepDays * 86_400_000));
+    }
+  });
+};
+```
+
+- `audit.list(workspaceId, filter)` resolves to `{ events, cursor }`, newest first. Pass `cursor` back
+  with the same filter for the next page; it's `null` on the last. Events at the same instant are
+  never skipped or repeated.
+- `audit.prune(workspaceId, before)` deletes the workspace's events from before a time, for good, and
+  resolves to how many. It needs `DATABASE_SYSTEM_URL`. The core never prunes on its own, so a log
+  you turn on grows until you do. Deleting the workspace deletes its log.
+
+| Filter            | What it keeps                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `since`, `before` | Events from `since` on, and before `before`                                                    |
+| `actorUserId`     | What one person did, and what your staff did [viewing as them](#operate-as)                    |
+| `actions`         | Any of these actions; `member.*` is every action of that thing. `AUDIT_ACTIONS` lists them all |
+| `limit`           | Events a page, 1 to 1,000 (100 if you don't say)                                               |
+
+A host that reads the database itself, as with [reading data as a host](#reading-data-as-a-host),
+can call `listAuditEvents(tx, filter)` from `@backcast/db` inside the workspace instead: it's the
+same read, under row-level security. `AUDIT_ACTIONS` comes from there too.
+
+Each event is:
+
+| Field             | What it is                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `id`, `at`        | The event, and when it happened                                                                         |
+| `actor`           | Who: a `user`, your `staff` viewing as a member, an `api_key`, or the `system` (the worker or a plugin) |
+| `action`          | What, as `<thing>.<verb>`                                                                               |
+| `target`          | What it was done to, `{ type, id, label }`, or `null`. The label is a name from the data                |
+| `summary`         | One sentence in the core's own words. It never holds data                                               |
+| `ip`, `userAgent` | Where a sign-in or a session came from; `null` on every other event                                     |
+
+Show `label`, names, addresses and `userAgent` as text, never as markup: people chose them. A person's
+name and address are as they were at the time, and stay after they leave the workspace. When their
+account is deleted, the core blanks both, and their IP addresses and browsers, in every log; the
+event stays, with a user id that leads nowhere.
 
 ## Session check for a host's pages
 

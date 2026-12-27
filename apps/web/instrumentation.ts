@@ -62,7 +62,7 @@ export async function register(): Promise<void> {
   // time. A plugin's failure is logged; the app carries on.
   const { plugins } = await import("@backcast/plugins");
   const { startPlugins } = await import("@backcast/plugin-api");
-  const { pluginMailServices, templateReportServices, workspaceDeletionServices } =
+  const { auditServices, pluginMailServices, templateReportServices, workspaceDeletionServices } =
     await import("@backcast/db");
   const { canSendEmail, sendEmail } = await import("@backcast/core/email");
   const { getDb, getSystemDb } = await import("./lib/db.ts");
@@ -83,6 +83,11 @@ export async function register(): Promise<void> {
       // Deleting a workspace for the host (ADR 0039), as backcast_system.
       workspaces: workspaceDeletionServices(() =>
         process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined,
+      ),
+      // The audit log (ADR 0061): read under RLS, pruned as backcast_system.
+      audit: auditServices(
+        () => getDb().tenant,
+        () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
       ),
       // Email through the core's setup, as backcast_system.
       mail: pluginMailServices(

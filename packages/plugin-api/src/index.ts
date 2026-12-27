@@ -3,6 +3,7 @@
 // `@backcast/plugins`, which is empty in the core and which a host replaces with its own package.
 import type { AuthConfig } from "@backcast/auth";
 import type {
+  AuditServices,
   BusinessType,
   DeleteWorkspaceOptions,
   DeleteWorkspaceResult,
@@ -25,6 +26,15 @@ import type {
 
 export type { OperateAsRequest, OperateAsStaff, OperateAsWriteCheck, ProposalOutcome };
 export type { TemplateReport };
+export type {
+  AuditAction,
+  AuditActor,
+  AuditEvent,
+  AuditFilter,
+  AuditPage,
+  AuditServices,
+  AuditTarget,
+} from "@backcast/db";
 export type { DeleteWorkspaceOptions, DeleteWorkspaceResult };
 export type {
   PluginEmail,
@@ -379,6 +389,17 @@ export interface HostServices {
    * Never asked for a read-only session.
    */
   allowOperateAsWrite?: (check: OperateAsWriteCheck) => boolean | Promise<boolean>;
+  /**
+   * Whether the workspace keeps an audit log (ADR 0061): who invited, removed, connected, published
+   * or shared what, and sign-ins, each written in the same transaction as the change. Unset, no
+   * workspace does. Asked before the change's transaction, never inside one, in the web app and the
+   * worker, and kept for a minute per workspace in each process. It fails toward keeping the log: a
+   * throw, a rejection, an answer that isn't true or false, or none within AUDIT_LOG_TIMEOUT_MS is
+   * logged, and the last answer this process had stands in, or yes with none. The change itself
+   * always goes ahead. Read and prune the log with `CoreServices.audit`: the core shows it nowhere
+   * and never prunes it.
+   */
+  auditLog?: (workspace: HostWorkspace) => boolean | Promise<boolean>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -418,6 +439,12 @@ export interface CoreServices {
    * older than this release, so check for it before use.
    */
   mail?: MailServices;
+  /**
+   * Reading and pruning the audit log of the workspaces `auditLog` says yes to, in the web app and
+   * the worker. It reaches any workspace by id, so check who's asking before you show one. Absent
+   * from a core older than this release, so check for it before use.
+   */
+  audit?: AuditServices;
 }
 
 export interface BackcastPlugin {
@@ -503,6 +530,36 @@ export function askOperateAsWrite(
   return Promise.race([asked.then((answer) => answer === true), timeout]).finally(() =>
     clearTimeout(timer),
   );
+}
+
+/** How long the core waits for a host's auditLog before going by its last answer. */
+export const AUDIT_LOG_TIMEOUT_MS = 2_000;
+
+/**
+ * Asks the host whether a workspace keeps an audit log, failing if it takes longer than
+ * `timeoutMs` or answers anything but true or false.
+ */
+export function askAuditLog(
+  hook: NonNullable<HostServices["auditLog"]>,
+  workspace: HostWorkspace,
+  timeoutMs = AUDIT_LOG_TIMEOUT_MS,
+): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's auditLog took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const asked = Promise.resolve()
+    .then(() => hook({ id: workspace.id, slug: workspace.slug }))
+    .then((answer: unknown) => {
+      if (typeof answer !== "boolean") {
+        throw new TypeError("the host's auditLog must answer true or false");
+      }
+      return answer;
+    });
+  return Promise.race([asked, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** How long the core waits for a host's report templates before listing without them. */

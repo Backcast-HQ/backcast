@@ -13,6 +13,7 @@ import {
   type MembershipRole,
 } from "./schema/tenancy.ts";
 import { noteActive } from "./activity.ts";
+import type { AuditContext } from "./audit.ts";
 import { postgresError, type ScopedTx, type TenantDatabase } from "./tenant.ts";
 
 export interface MemberWorkspace {
@@ -100,15 +101,17 @@ export async function workspacesForUser(
  * With `active`, notes the member as active (activity.ts): pass it only for a request the member
  * makes themselves, signed in through their own session. Anyone acting as them (support staff in an
  * operate-as session) leaves it off, so their visits never count as the member's.
+ *
+ * `audit` logs the changes `fn` makes, as withWorkspace's does.
  */
 export async function withMember<T>(
   tenant: TenantDatabase,
   userId: string,
   workspaceId: string,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
-  options: { active?: boolean } = {},
+  options: { active?: boolean; audit?: AuditContext | null | undefined } = {},
 ): Promise<T> {
-  return tenant.withWorkspace(workspaceId, async (tx) => {
+  const run = async (tx: ScopedTx) => {
     const [membership] = await tx
       .select({ role: memberships.role })
       .from(memberships)
@@ -120,7 +123,8 @@ export async function withMember<T>(
     // app.user_id stays unset: with it, own_memberships would also show the user's rows in their
     // other workspaces, and fn must see this workspace only.
     return fn(tx, membership.role);
-  });
+  };
+  return tenant.withWorkspace(workspaceId, run, { audit: options.audit });
 }
 
 /** The workspace's brands that aren't archived, by name. Run inside withMember. */

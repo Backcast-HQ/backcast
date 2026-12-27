@@ -9,6 +9,7 @@ import { AI_DRAFT_KEEP_DAYS, type Logger } from "@backcast/core";
 import { aiDrafts } from "./schema/ai.ts";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
+import { auditStore, type AuditStore } from "./audit.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
 import { pluginMailStore, type PluginMailStore } from "./plugin-mail.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
@@ -218,6 +219,8 @@ export interface SystemDatabase {
   releases: ReleaseStore;
   /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
   operateAs: OperateAsStore;
+  /** Pruning a workspace's audit log (ADR 0061). */
+  audit: AuditStore;
   /** Email plugins send through the core (CR-22): limits, records and listing. */
   pluginMail: PluginMailStore;
   /** Scheduled deletions and their purge, across workspaces (ADR 0039). */
@@ -714,6 +717,7 @@ export function systemDatabase(
     rateLimits: rateLimitStore(db),
     releases: releaseStore(db),
     operateAs: operateAsStore(db),
+    audit: auditStore(db),
     pluginMail: pluginMailStore(db),
     workspaceDeletions: workspaceDeletionStore(db),
     close: () => pool.end(),

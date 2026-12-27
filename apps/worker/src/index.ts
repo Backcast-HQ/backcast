@@ -12,6 +12,7 @@ import {
 } from "@backcast/core";
 import {
   advisoryLock,
+  auditServices,
   connect,
   DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
@@ -178,6 +179,11 @@ startPlugins(
     },
     // Deleting a workspace for the host (ADR 0039), as backcast_system.
     workspaces: workspaceDeletionServices(() => system),
+    // The audit log (ADR 0061): read under RLS, pruned as backcast_system.
+    audit: auditServices(
+      () => db.tenant,
+      () => system,
+    ),
     // Email through the core's setup, as backcast_system.
     mail: pluginMailServices(
       {

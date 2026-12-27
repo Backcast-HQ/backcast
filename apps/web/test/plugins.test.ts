@@ -26,6 +26,10 @@ vi.mock("@backcast/db", () => ({
     deleteWorkspace: async () => ({ status: "missing" }),
     cancelWorkspaceDeletion: async () => false,
   }),
+  auditServices: () => ({
+    list: async () => ({ events: [], cursor: null }),
+    prune: async () => 0,
+  }),
   pluginMailServices: (_deps: unknown, plugin: string) => ({
     send: async () => ({ outcome: "off", emailId: `sent by ${plugin}`, sent: 0, failed: 0 }),
     sent: async () => [],
