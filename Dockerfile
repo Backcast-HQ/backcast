@@ -32,9 +32,13 @@ COPY --from=build /repo/packages/db/migrations ./migrations
 # Backcast out. Build with --target quickstart. For real use, run docker/compose.yml.
 FROM postgres:16 AS quickstart
 ARG BACKCAST_VERSION=dev
+# The quick start runs on the machine of the person trying it, so AI base URLs may reach Ollama's
+# and LM Studio's default ports there: in the container itself (or the host, with --network host)
+# and on the Docker host. Compose allows none by default.
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 \
     BACKCAST_MIGRATIONS_DIR=/app/migrations BACKCAST_VERSION=${BACKCAST_VERSION} \
-    BACKCAST_BASE_URL=http://localhost:3000
+    BACKCAST_BASE_URL=http://localhost:3000 \
+    BACKCAST_AI_EGRESS_ALLOW=localhost:11434,127.0.0.1:11434,[::1]:11434,localhost:1234,127.0.0.1:1234,[::1]:1234,host.docker.internal:11434,host.docker.internal:1234
 COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=app --chown=postgres:postgres /app /app
 COPY --chmod=755 docker/quickstart.sh /usr/local/bin/backcast-quickstart

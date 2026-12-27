@@ -31,6 +31,9 @@ export async function register(): Promise<void> {
     // bypasses the connectors' address guard on in production (ADR 0040).
     const { egressWarnings } = await import("@backcast/connectors-sdk/egress");
     for (const warning of egressWarnings(process.env)) console.warn(warning);
+    // And a BACKCAST_AI_EGRESS_ALLOW entry that isn't a host:port, address or range (ADR 0024).
+    const { aiEgressPolicy } = await import("@backcast/ai/egress");
+    aiEgressPolicy(process.env);
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);

@@ -1,23 +1,97 @@
-// Where provider calls may go: private addresses by default, never cloud metadata, and every
-// redirect hop checked, with the key dropped on a hop to another origin.
+// Where provider calls may go: public addresses, private ones only as BACKCAST_AI_EGRESS_ALLOW
+// lists them (host and port), never cloud metadata, and every redirect hop checked, with the key
+// dropped on a hop to another origin.
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { guardedDispatcher } from "@backcast/connectors-sdk/egress";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
-  addressPolicy,
+  aiDispatcher,
+  aiEgressPolicy,
   aiFetch,
   isMetadataAddress,
-  privateUrlsAllowed,
+  PRIVATE_REFUSAL,
   RefusedUrlError,
   refuseBaseUrl,
+  resetPools,
 } from "../src/index.ts";
 
-describe("privateUrlsAllowed", () => {
-  it("allows private addresses unless set exactly to off", () => {
-    expect(privateUrlsAllowed({})).toBe(true);
-    expect(privateUrlsAllowed({ BACKCAST_AI_PRIVATE_URLS: "on" })).toBe(true);
-    expect(privateUrlsAllowed({ BACKCAST_AI_PRIVATE_URLS: "off" })).toBe(false);
+const allow = (list: string) => aiEgressPolicy({ BACKCAST_AI_EGRESS_ALLOW: list });
+const closed = allow("");
+
+describe("aiEgressPolicy", () => {
+  it("allows public addresses and refuses private, loopback and link-local ones by default", () => {
+    expect(closed.opened).toBe(false);
+    expect(closed.allows("api.example.com", 443, "8.8.8.8")).toBe(true);
+    expect(closed.allows("api.example.com", 443, "2606:4700:4700::1111")).toBe(true);
+    for (const address of [
+      "127.0.0.1",
+      "::1",
+      "10.0.0.5",
+      "192.168.1.2",
+      "172.17.0.2",
+      "fe80::1",
+    ]) {
+      expect(closed.allows("localhost", 11434, address), address).toBe(false);
+    }
+  });
+
+  it("allows a listed host on its port only", () => {
+    const policy = allow("localhost:11434, ollama:11434,Host.Docker.Internal:1234");
+    expect(policy.opened).toBe(true);
+    expect(policy.allows("localhost", 11434, "127.0.0.1")).toBe(true);
+    expect(policy.allows("localhost", 11434, "::1")).toBe(true);
+    expect(policy.allows("LOCALHOST.", 11434, "127.0.0.1")).toBe(true);
+    expect(policy.allows("ollama", 11434, "172.18.0.4")).toBe(true);
+    expect(policy.allows("host.docker.internal", 1234, "192.168.65.254")).toBe(true);
+    // Another port on the same host, or the port under another name, stays refused.
+    expect(policy.allows("localhost", 5432, "127.0.0.1")).toBe(false);
+    expect(policy.allows("ollama", 5432, "172.18.0.4")).toBe(false);
+    expect(policy.allows("db", 11434, "172.18.0.3")).toBe(false);
+    expect(policy.allows("rebind.example.com", 11434, "127.0.0.1")).toBe(false);
+  });
+
+  it("allows listed addresses and CIDR ranges, with or without a port", () => {
+    const policy = allow("127.0.0.1:1234,10.0.5.0/24:11434,192.168.1.20,[::1]:11434,fd12::/16");
+    expect(policy.allows("127.0.0.1", 1234, "127.0.0.1")).toBe(true);
+    expect(policy.allows("lm.example.com", 1234, "127.0.0.1")).toBe(true);
+    expect(policy.allows("127.0.0.1", 1235, "127.0.0.1")).toBe(false);
+    expect(policy.allows("10.0.5.9", 11434, "10.0.5.9")).toBe(true);
+    expect(policy.allows("10.0.5.9", 80, "10.0.5.9")).toBe(false);
+    expect(policy.allows("10.0.6.9", 11434, "10.0.6.9")).toBe(false);
+    expect(policy.allows("192.168.1.20", 9999, "192.168.1.20")).toBe(true);
+    expect(policy.allows("::1", 11434, "::1")).toBe(true);
+    expect(policy.allows("::1", 11435, "::1")).toBe(false);
+    expect(policy.allows("fd12::5", 1, "fd12::5")).toBe(true);
+    expect(policy.allows("fd13::5", 1, "fd13::5")).toBe(false);
+    // An IPv4-mapped IPv6 address is the IPv4 address it carries.
+    expect(policy.allows("x", 9999, "::ffff:192.168.1.20")).toBe(true);
+  });
+
+  it("never allows a cloud metadata address, even listed", () => {
+    const policy = allow(
+      "169.254.169.254,169.254.0.0/16:80,metadata.google.internal:80,[fd00:ec2::254],168.63.129.16",
+    );
+    expect(policy.allows("169.254.169.254", 80, "169.254.169.254")).toBe(false);
+    expect(policy.allows("metadata.google.internal", 80, "169.254.169.254")).toBe(false);
+    expect(policy.allows("fd00:ec2::254", 80, "fd00:ec2::254")).toBe(false);
+    expect(policy.allows("168.63.129.16", 80, "168.63.129.16")).toBe(false);
+  });
+
+  it.each([
+    "localhost:",
+    "localhost:0",
+    "localhost:65536",
+    "localhost:abc",
+    "a:b:c:d",
+    "10.1",
+    "10.1:80",
+    "10.0.0.0/33",
+    "[localhost]:80",
+    "[fd00::/129]",
+    "http://localhost:11434",
+    "bad host:80",
+  ])("refuses the entry %s, naming it", (entry) => {
+    expect(() => allow(`localhost:11434,${entry}`)).toThrow(`"${entry}"`);
   });
 });
 
@@ -53,14 +127,34 @@ describe("isMetadataAddress", () => {
 });
 
 describe("refuseBaseUrl", () => {
-  it("allows local model servers by default", () => {
-    expect(refuseBaseUrl("http://localhost:11434/v1", true)).toBeNull();
-    expect(refuseBaseUrl("http://127.0.0.1:1234/v1", true)).toBeNull();
-    expect(refuseBaseUrl("http://10.0.0.5/v1", true)).toBeNull();
-    expect(refuseBaseUrl("https://api.example.com/v1", true)).toBeNull();
+  it("refuses loopback, private and local names by default, with the same sentence", () => {
+    for (const url of [
+      "http://localhost:11434/v1",
+      "http://127.0.0.1:1234/v1",
+      "http://10.0.0.5/v1",
+      "http://[::1]:11434/v1",
+      "http://ollama:11434/v1",
+      "http://ollama.internal/v1",
+      "http://db:5432/",
+    ]) {
+      expect(refuseBaseUrl(url, closed), url).toBe(PRIVATE_REFUSAL);
+    }
+    expect(PRIVATE_REFUSAL).toMatch(/BACKCAST_AI_EGRESS_ALLOW/);
+    expect(refuseBaseUrl("https://api.example.com/v1", closed)).toBeNull();
+  });
+
+  it("allows listed local model servers, and only on their ports", () => {
+    const policy = allow("localhost:11434,127.0.0.1:1234");
+    expect(refuseBaseUrl("http://localhost:11434/v1", policy)).toBeNull();
+    expect(refuseBaseUrl("http://127.0.0.1:1234/v1", policy)).toBeNull();
+    expect(refuseBaseUrl("http://127.0.0.1:5432/", policy)).toBe(PRIVATE_REFUSAL);
+    expect(refuseBaseUrl("http://127.0.0.1/", policy)).toBe(PRIVATE_REFUSAL);
+    // A name is left to the connection's own check once anything is listed.
+    expect(refuseBaseUrl("http://localhost:5432/", policy)).toBeNull();
   });
 
   it("refuses cloud metadata always, however it's written", () => {
+    const policy = allow("169.254.0.0/16,[fd00:ec2::254]");
     for (const url of [
       "http://169.254.169.254/latest",
       "http://[fd00:ec2::254]/",
@@ -68,28 +162,36 @@ describe("refuseBaseUrl", () => {
       "http://0xa9fea9fe/",
       "http://2852039166/",
     ]) {
-      expect(refuseBaseUrl(url, true), url).toMatch(/metadata/);
+      expect(refuseBaseUrl(url, policy), url).toMatch(/metadata/);
     }
   });
 
-  it("refuses private and local names when private URLs are off", () => {
-    expect(refuseBaseUrl("http://localhost:11434/v1", false)).toMatch(/local network/);
-    expect(refuseBaseUrl("http://127.0.0.1/v1", false)).toMatch(/isn't public/);
-    expect(refuseBaseUrl("http://ollama.internal/v1", false)).toMatch(/local network/);
-    expect(refuseBaseUrl("https://api.example.com/v1", false)).toBeNull();
+  it("refuses other schemes and logins in the URL", () => {
+    expect(refuseBaseUrl("ftp://example.com", closed)).toMatch(/http/);
+    expect(refuseBaseUrl("file:///etc/passwd", closed)).toMatch(/http/);
+    expect(refuseBaseUrl("https://u:p@example.com", closed)).toMatch(/login/);
+    expect(refuseBaseUrl("not a url", closed)).toMatch(/isn't a URL/);
   });
 
-  it("refuses other schemes and logins in the URL", () => {
-    expect(refuseBaseUrl("ftp://example.com", true)).toMatch(/http/);
-    expect(refuseBaseUrl("file:///etc/passwd", true)).toMatch(/http/);
-    expect(refuseBaseUrl("https://u:p@example.com", true)).toMatch(/login/);
-    expect(refuseBaseUrl("not a url", true)).toMatch(/isn't a URL/);
+  it("reads the environment's setting by default", () => {
+    const before = process.env.BACKCAST_AI_EGRESS_ALLOW;
+    try {
+      delete process.env.BACKCAST_AI_EGRESS_ALLOW;
+      expect(refuseBaseUrl("http://localhost:11434/v1")).toBe(PRIVATE_REFUSAL);
+      process.env.BACKCAST_AI_EGRESS_ALLOW = "localhost:11434";
+      expect(refuseBaseUrl("http://localhost:11434/v1")).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.BACKCAST_AI_EGRESS_ALLOW;
+      else process.env.BACKCAST_AI_EGRESS_ALLOW = before;
+      resetPools();
+    }
   });
 });
 
 describe("aiFetch", () => {
   let server: Server;
   let base: string;
+  let port: string;
   const seen: { path: string; method: string; auth?: string; xKey?: string; body: string }[] = [];
 
   const read = (req: IncomingMessage) =>
@@ -109,7 +211,6 @@ describe("aiFetch", () => {
         ...(typeof req.headers["x-api-key"] === "string" ? { xKey: req.headers["x-api-key"] } : {}),
         body,
       });
-      const { port } = server.address() as AddressInfo;
       if (req.url === "/same") {
         res.writeHead(307, { location: "/ok" }).end();
       } else if (req.url === "/other") {
@@ -117,6 +218,8 @@ describe("aiFetch", () => {
         res.writeHead(307, { location: `http://localhost:${port}/ok` }).end();
       } else if (req.url === "/metadata") {
         res.writeHead(302, { location: "http://169.254.169.254/latest/meta-data/" }).end();
+      } else if (req.url === "/database") {
+        res.writeHead(307, { location: "http://127.0.0.1:5432/" }).end();
       } else if (req.url === "/loop") {
         res.writeHead(302, { location: "/loop" }).end();
       } else {
@@ -124,22 +227,28 @@ describe("aiFetch", () => {
       }
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    port = String((server.address() as AddressInfo).port);
+    base = `http://127.0.0.1:${port}`;
   });
 
   afterAll(async () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  const post = (path: string, allowPrivate = true) =>
-    aiFetch({ allowPrivate })(`${base}${path}`, {
+  afterEach(() => {
+    seen.length = 0;
+  });
+
+  const listed = () => allow(`127.0.0.1:${port},localhost:${port}`);
+
+  const post = (path: string, policy = listed()) =>
+    aiFetch({ policy })(`${base}${path}`, {
       method: "POST",
       headers: { authorization: "Bearer sk-test", "x-api-key": "sk-test" },
       body: '{"hello":1}',
     });
 
-  it("reaches a local server and repeats a 307 with its body and key on the same origin", async () => {
-    seen.length = 0;
+  it("reaches a listed local server and repeats a 307 with its body and key on the same origin", async () => {
     const res = await post("/same");
     expect(res.status).toBe(200);
     expect(seen.map((s) => [s.path, s.method, s.auth, s.body])).toEqual([
@@ -149,43 +258,58 @@ describe("aiFetch", () => {
   });
 
   it("drops the key on a redirect to another origin", async () => {
-    seen.length = 0;
     await post("/other");
     expect(seen[1]).toMatchObject({ path: "/ok", method: "POST" });
     expect(seen[1]?.auth).toBeUndefined();
     expect(seen[1]?.xKey).toBeUndefined();
   });
 
-  it("refuses a redirect to cloud metadata, and endless redirects", async () => {
+  it("refuses a redirect to cloud metadata, to an unlisted port, and endless redirects", async () => {
     await expect(post("/metadata")).rejects.toBeInstanceOf(RefusedUrlError);
+    await expect(post("/database")).rejects.toThrow(PRIVATE_REFUSAL);
     await expect(post("/loop")).rejects.toThrow(/too many/);
   });
 
-  it("refuses the local server when private URLs are off", async () => {
-    await expect(post("/ok", false)).rejects.toBeInstanceOf(RefusedUrlError);
+  it("refuses the local server when nothing lists it, sending nothing", async () => {
+    await expect(post("/ok", closed)).rejects.toThrow(PRIVATE_REFUSAL);
+    await expect(post("/ok", allow("127.0.0.1:1"))).rejects.toThrow(PRIVATE_REFUSAL);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("says the same for a refused port whether or not anything listens there", async () => {
+    // A listening port and a port with nothing behind it, both unlisted: one sentence, no request.
+    const policy = allow("localhost:1");
+    const open = aiFetch({ policy })(`http://localhost:${port}/ok`);
+    const shut = aiFetch({ policy })("http://localhost:2/ok");
+    const [a, b] = await Promise.allSettled([open, shut]);
+    expect(a).toMatchObject({ status: "rejected", reason: { message: PRIVATE_REFUSAL } });
+    expect(b).toMatchObject({ status: "rejected", reason: { message: PRIVATE_REFUSAL } });
+    expect(seen).toHaveLength(0);
   });
 
   // A name that resolves to a refused address: the check runs on the address connected to.
-  const byName = (address: string, allowPrivate: boolean) => {
-    const port = new URL(base).port;
-    const dispatcher = guardedDispatcher({
-      resolve: async () => [{ address, family: 4 }],
-      allow: addressPolicy(allowPrivate),
-    });
-    return aiFetch({ allowPrivate, dispatcher })(`http://model.example.com:${port}/ok`, {
+  const byName = (address: string, list: string) => {
+    const policy = allow(list);
+    const dispatcher = aiDispatcher(policy, { resolve: async () => [{ address, family: 4 }] });
+    return aiFetch({ policy, dispatcher })(`http://model.example.com:${port}/ok`, {
       method: "POST",
       body: "{}",
     });
   };
 
   it("checks the address a name resolves to, not only the URL", async () => {
-    seen.length = 0;
-    expect((await byName("127.0.0.1", true)).status).toBe(200);
-    expect(seen).toHaveLength(1);
-    // The same name resolving to cloud metadata, or to a private address with private URLs off.
-    await expect(byName("169.254.169.254", true)).rejects.toBeInstanceOf(RefusedUrlError);
-    await expect(byName("100.100.100.200", true)).rejects.toBeInstanceOf(RefusedUrlError);
-    await expect(byName("127.0.0.1", false)).rejects.toBeInstanceOf(RefusedUrlError);
-    expect(seen).toHaveLength(1);
+    expect((await byName("127.0.0.1", `127.0.0.1:${port}`)).status).toBe(200);
+    expect((await byName("127.0.0.1", `model.example.com:${port}`)).status).toBe(200);
+    expect(seen).toHaveLength(2);
+    // The same name resolving to cloud metadata, or to a private address nobody listed.
+    await expect(byName("169.254.169.254", "169.254.0.0/16")).rejects.toBeInstanceOf(
+      RefusedUrlError,
+    );
+    await expect(byName("100.100.100.200", "100.64.0.0/10")).rejects.toBeInstanceOf(
+      RefusedUrlError,
+    );
+    await expect(byName("127.0.0.1", "")).rejects.toThrow(PRIVATE_REFUSAL);
+    await expect(byName("127.0.0.1", "127.0.0.1:1")).rejects.toThrow(PRIVATE_REFUSAL);
+    expect(seen).toHaveLength(2);
   });
 });

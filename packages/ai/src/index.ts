@@ -2,13 +2,16 @@
 // for its settings, a guarded fetch for provider calls, safe error messages, and the connection
 // test; and the assistant's turn, its prompt, the compute tool and the number check.
 export {
-  addressPolicy,
+  aiDispatcher,
+  aiEgressPolicy,
   aiFetch,
   isMetadataAddress,
-  privateUrlsAllowed,
+  METADATA_REFUSAL,
+  PRIVATE_REFUSAL,
   RefusedUrlError,
   refuseBaseUrl,
   resetPools,
+  type AiEgressPolicy,
   type FetchFunction,
 } from "./egress.ts";
 export { describeProviderError, type ProviderFailure } from "./errors.ts";

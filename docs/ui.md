@@ -1111,8 +1111,9 @@ only. Members read "Only owners and admins can set up or change AI."
   dialog with a toast.
 - **Remove** confirms in a dialog, deletes the settings and the key, and moves focus to the card's
   heading.
-- The footer line says whether this server may reach models on its own network
-  (`BACKCAST_AI_PRIVATE_URLS`).
+- The footer line says whether the operator allows any addresses on this server's own network
+  (`BACKCAST_AI_EGRESS_ALLOW`), without naming them; with none, it says to add one there. Saving or
+  testing a base URL the server may not reach puts the same refusal on the base URL's field.
 - Every action checks the role on every call and goes through `workspaceAction`, so a read-only
   workspace refuses saving, testing and removing with the host's message.
 

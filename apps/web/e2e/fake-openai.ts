@@ -3,7 +3,8 @@ import type { AddressInfo } from "node:net";
 
 // A stand-in for an OpenAI-compatible model server (Ollama, LM Studio, vLLM), started by a spec on
 // a free port on this machine, so the app's AI settings can be tested end to end with no real
-// provider. The app reaches it as a local model, which BACKCAST_AI_PRIVATE_URLS allows by default.
+// provider. The app reaches it as a local model on 127.0.0.1, which the Playwright config lists in
+// BACKCAST_AI_EGRESS_ALLOW.
 //
 // It answers POST /v1/chat/completions by the model's name:
 // - `e2e-tools`: calls the tool it was offered (the connection test's `report`).
