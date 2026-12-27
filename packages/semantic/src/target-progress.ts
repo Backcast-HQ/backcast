@@ -9,7 +9,12 @@
 // A target on an effort, or on an engagement's efforts, reads only their linked campaigns, sends
 // and flows (ADR 0042, items 60 to 64): one source as it is, and a bare key as the efforts' own,
 // with each platform's part beside the total.
-import { isCustomMetricQueryKey, PickedMetricKey, type MetricNode } from "@backcast/core";
+import {
+  isCustomMetricQueryKey,
+  PickedMetricKey,
+  type MetricNode,
+  type QueryWarning as WireWarning,
+} from "@backcast/core";
 import { listCustomMetrics, type CustomMetricRecord, type ScopedTx } from "@backcast/db";
 import {
   addDays,
@@ -28,15 +33,21 @@ import {
   type TargetVersion,
 } from "@backcast/goals";
 import { runQuery } from "./api.ts";
-import { getMetric, isCustomMetricKey, isRate } from "./catalog.ts";
+import { baseInput, getMetric, inputsOf, isCustomMetricKey, isRate } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import { EFFORT_DIMENSION } from "./effort-scope.ts";
 import { queryEffortMetrics } from "./efforts.ts";
 import { metricInfo, type MetricInfo, type MetricNames } from "./metric-info.ts";
 import { brandPickedMetrics, type BrandPickedMetric } from "./picked.ts";
 import { providerName } from "./provider-names.ts";
-import { QueryError, retentionWarning } from "./query.ts";
+import { QueryError, retentionWarning, type QueryWarning } from "./query.ts";
 import { brandBareKeyReads, parseSourcedKey } from "./sources.ts";
+
+/** An amount in `currency` that had no FX rate, on the first such day. */
+export interface MissingRate {
+  currency: string;
+  date: string;
+}
 
 export type ProgressView =
   | {
@@ -50,6 +61,8 @@ export type ProgressView =
       progress: TargetProgress;
       /** On efforts across platforms (ADR 0042): each platform's value over the same days. */
       parts?: { key: string; value: string | null }[];
+      /** Why `actual` is null, when it's for want of these FX rates and not of data (ADR 0062). */
+      missingRates?: MissingRate[];
     }
   /**
    * Not judged: no value in force, no span today, a metric with no source, or a query the semantic
@@ -142,6 +155,64 @@ function stepsCumulative(
       return isCumulative(node.key, undefined, picked);
     }
   }
+}
+
+/**
+ * Whether both parts of a ratio add up over days, as `isCumulative` says of each (ADR 0062): a
+ * catalog rate's two inputs, or the two sides of a custom metric's last division. False for
+ * anything that isn't a ratio.
+ */
+export function partsCumulative(
+  key: string,
+  custom?: ReadonlyMap<string, MetricNode>,
+  picked?: PickedAggregations,
+): boolean {
+  const own = custom?.get(key);
+  if (own) return stepsPartsCumulative(own, custom, picked, new Set([key]));
+  const m = getMetric(parseSourcedKey(key)?.metric ?? key);
+  return m !== undefined && isRate(m) && inputsOf(m).every((i) => isCumulative(baseInput(i)));
+}
+
+function stepsPartsCumulative(
+  node: MetricNode,
+  custom: ReadonlyMap<string, MetricNode> | undefined,
+  picked: PickedAggregations | undefined,
+  seen: ReadonlySet<string>,
+): boolean {
+  if (node.kind === "filtered") return stepsPartsCumulative(node.of, custom, picked, seen);
+  if (node.kind === "metric") {
+    const own = seen.has(node.key) ? undefined : custom?.get(node.key);
+    return own
+      ? stepsPartsCumulative(own, custom, picked, new Set([...seen, node.key]))
+      : partsCumulative(node.key);
+  }
+  return (
+    node.kind === "calculated" &&
+    node.op === "divide" &&
+    stepsCumulative(node.left, custom, picked) &&
+    stepsCumulative(node.right, custom, picked)
+  );
+}
+
+/** What `isCumulative` needs to know of some keys: the brand's custom metrics and picked fields. */
+export async function loadAggregations(
+  tx: ScopedTx,
+  brandId: string,
+  keys: readonly string[],
+): Promise<{ custom: Map<string, MetricNode>; picked: Map<string, "sum" | "distinct"> }> {
+  // The brand's custom metrics' steps (ADR 0044), archived ones too, which still answer.
+  const custom = new Map<string, MetricNode>();
+  if (keys.some(isCustomMetricQueryKey)) {
+    for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
+      custom.set(m.queryKey, m.definition);
+    }
+  }
+  // How each picked field adds up (ADR 0044): a `sum` is paced, people counted per period aren't.
+  const picked = new Map<string, "sum" | "distinct">();
+  if (keys.some(isPickedMetric) || custom.size > 0) {
+    for (const p of await brandPickedMetrics(tx, brandId)) picked.set(p.key, p.aggregation);
+  }
+  return { custom, picked };
 }
 
 /**
@@ -243,19 +314,11 @@ export async function loadTargetProgress(
 ): Promise<Map<string, ProgressView>> {
   const { today, now } = opts;
   const asOf = opts.asOf && opts.asOf < today ? opts.asOf : undefined;
-  // The brand's custom metrics' steps (ADR 0044), archived ones too, which still answer: what
-  // decides whether a target on one is paced.
-  const custom = new Map<string, MetricNode>();
-  if (targets.some((t) => isCustomMetricQueryKey(t.metricKey))) {
-    for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
-      custom.set(m.queryKey, m.definition);
-    }
-  }
-  // How each picked field adds up (ADR 0044): a `sum` is paced, people counted per period aren't.
-  const picked = new Map<string, "sum" | "distinct">();
-  if (targets.some((t) => isPickedMetric(t.metricKey)) || custom.size > 0) {
-    for (const p of await brandPickedMetrics(tx, brandId)) picked.set(p.key, p.aggregation);
-  }
+  const { custom, picked } = await loadAggregations(
+    tx,
+    brandId,
+    targets.map((t) => t.metricKey),
+  );
   const out = new Map<string, ProgressView>();
   // The efforts an engagement reads when it reads only its efforts: its active ones.
   const engagementEfforts = new Map<string, string[]>();
@@ -341,6 +404,7 @@ export async function loadTargetProgress(
     let actual: string | null = null;
     let measured: Span | null = null;
     let parts: { key: string; value: string | null }[] | undefined;
+    let missingRates: MissingRate[] = [];
     if (yesterday >= span.from) {
       if (effortIds !== null) {
         const read = await measureEfforts(
@@ -358,7 +422,11 @@ export async function loadTargetProgress(
         if (read.parts) {
           parts = read.parts.map((p) => ({ ...p, value: measured ? p.value : null }));
         }
-        out.set(t.id, measuredView(t, span, measured, actual, value, cumulative, parts));
+        missingRates = ratesMissing(read.warnings);
+        out.set(
+          t.id,
+          measuredView(t, span, measured, actual, value, cumulative, parts, missingRates),
+        );
         continue;
       }
       let res;
@@ -389,8 +457,9 @@ export async function loadTargetProgress(
       measured = measuredSpan(span, res.meta.complete_through);
       const row = res.rows[0];
       actual = measured ? (row?.values[asked] ?? null) : null;
+      missingRates = ratesMissing(res.meta.warnings);
     }
-    out.set(t.id, measuredView(t, span, measured, actual, value, cumulative, parts));
+    out.set(t.id, measuredView(t, span, measured, actual, value, cumulative, parts, missingRates));
   }
   return out;
 
@@ -406,6 +475,7 @@ export async function loadTargetProgress(
   ): Promise<
     | {
         completeThrough: string;
+        warnings: readonly QueryWarning[];
         actual: string | null;
         parts?: { key: string; value: string | null }[];
       }
@@ -435,6 +505,7 @@ export async function loadTargetProgress(
     const order = res.effortTotals.find((b) => b.metric === key)?.parts;
     return {
       completeThrough: res.completeThrough,
+      warnings: res.warnings,
       actual: row?.values[key] ?? null,
       ...(order
         ? { parts: order.map((p) => ({ key: p, value: row?.parts?.[key]?.[p] ?? null })) }
@@ -452,6 +523,7 @@ function measuredView(
   value: string,
   cumulative: boolean,
   parts: { key: string; value: string | null }[] | undefined,
+  missingRates: MissingRate[],
 ): ProgressView {
   const progress = assessTarget({
     rule: t.rule,
@@ -470,8 +542,15 @@ function measuredView(
     cumulative,
     progress,
     ...(parts ? { parts } : {}),
+    ...(measured && actual === null && missingRates.length > 0 ? { missingRates } : {}),
   };
 }
+
+/** The rates a query's warnings say were missing: the semantic layer's or the wire's. */
+const ratesMissing = (warnings: readonly (QueryWarning | WireWarning)[]): MissingRate[] =>
+  warnings.flatMap((w) =>
+    w.code === "missing_fx_rate" ? [{ currency: w.currency, date: w.date }] : [],
+  );
 
 export interface RunningTargets {
   /** The engagements that ran during the days, each with its targets, in the engagements' order. */

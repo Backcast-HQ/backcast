@@ -50,6 +50,7 @@ import { startConnectionPurges } from "./connection-purge.ts";
 import { startWorkspacePurges } from "./workspace-purge.ts";
 import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
+import { brandServices } from "@backcast/semantic";
 import { discoverAfterSync } from "./discover.ts";
 import { DEMO_QUEUE_OPTIONS, demoEnabled, startDemo } from "./demo.ts";
 import { runBackfill } from "./backfill-job.ts";
@@ -212,6 +213,14 @@ startPlugins(
       },
       plugin.name,
     ),
+    // Many brands at once (ADR 0062), as the app role and the member named.
+    ...brandServices({
+      tenant: db.tenant,
+      onError: (error) =>
+        log.warn("a brand couldn't be read for a plugin", {
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+    }),
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );

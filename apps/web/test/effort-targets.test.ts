@@ -12,6 +12,8 @@ import {
   connections,
   effortLinks,
   efforts,
+  memberships,
+  users,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -25,6 +27,7 @@ import {
   type TargetSummary,
   type TargetVersion,
 } from "@backcast/goals";
+import { brandServices } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EFFORTS_GROUP } from "../lib/effort-note.ts";
@@ -298,6 +301,36 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
         { key: "clicks@google-ads", value: "50" },
         { key: "clicks@meta-ads", value: "30" },
       ],
+    });
+  });
+
+  it("names each source a target with no source in its key reads (ADR 0062)", async () => {
+    const user = randomUUID();
+    await c.tenant.withUser(user, (tx) =>
+      tx.insert(users).values({ id: user, email: "member@example.com" }),
+    );
+    await inWs(A, (tx) =>
+      tx.insert(memberships).values({ workspaceId: A, userId: user, role: "member" }),
+    );
+    const { goals } = brandServices({ tenant: c.tenant, now: () => now, onError: () => {} });
+    const [answer] = await goals.progress({
+      workspaceId: A,
+      userId: user,
+      brandIds: [brand],
+      range: { from: "2026-03-01", to: today },
+      reader: "internal",
+    });
+    if (!answer?.ok) throw new Error("the brand wasn't answered");
+    const both = [
+      { key: "google-ads", name: "Google Ads" },
+      { key: "meta-ads", name: "Meta Ads" },
+    ];
+    const byId = new Map(answer.targets.map((t) => [t.targetId, t]));
+    expect(byId.get(ids.engagementClicks ?? "")).toMatchObject({ actual: "80", sources: both });
+    expect(byId.get(ids.engagementSpend ?? "")).toMatchObject({
+      actual: null,
+      unmeasured: "source_required",
+      sources: both,
     });
   });
 
