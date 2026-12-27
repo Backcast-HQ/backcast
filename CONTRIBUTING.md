@@ -215,6 +215,12 @@ failed or was canceled, the release is held and the Release run goes red, naming
 its CI run. Fix the cause, or re-run CI on that commit if the failure wasn't the code's; when it
 passes, a release run starts on its own and makes the release.
 
+No job that holds the release app's token runs code from npm. The job that tags runs only
+`scripts/release.mjs`, which uses Node's built-ins, git and gh. `pnpm version-packages` runs in a
+job with a read-only token, and a separate job checks its changes (versions, CHANGELOG files, the
+upgrade notes page, removed changesets, nothing else) and commits them to the Version Packages
+PR. The image workflow publishes only tags on main, and attests each image's build provenance.
+
 ## License and the Contributor License Agreement
 
 The core is AGPL-3.0-only. SDK packages are Apache-2.0 and carry their own LICENSE file. By

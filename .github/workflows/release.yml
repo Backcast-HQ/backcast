@@ -15,6 +15,11 @@ name: Release
 # Release" GitHub App, whose key lives in the `release` environment, which only main can use. A
 # workflow_run run has main as its ref, so it may use the environment, and it checks out main,
 # never the code of the run that triggered it.
+#
+# No job that holds the app's token runs code from npm. `tag` and `version-pr` run only our own
+# scripts, which use Node's built-ins, git and gh, so they install nothing. `version` installs the
+# dependencies and runs `pnpm version-packages` with no write token at all, and hands its result to
+# `version-pr` as a patch, which is checked before the app commits it.
 on:
   push:
     branches: [main]
@@ -33,14 +38,15 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  tag:
     # From workflow_run, only a CI run on a push to main in this repository that passed; a fork's
-    # pull request from a branch it named main matches `branches` too.
+    # pull request from a branch it named main matches `branches` too. A dry run tags nothing.
     if: >-
-      github.event_name != 'workflow_run' ||
+      (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event.workflow_run.head_repository.full_name == github.repository)) &&
+      (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     # One release job at a time, never canceled mid-way, so two runs never tag at once. GitHub
     # still keeps only one *pending* job per group: a newer one cancels one that's waiting, which
     # is how v0.6.0 was skipped. Every run plans from main's tip and tags whatever is missing, so
@@ -54,7 +60,7 @@ jobs:
     # Up to 50 minutes waiting for CI, plus setup and tagging.
     timeout-minutes: 60
     environment: release
-    # Everything that writes uses the release app's token, not GITHUB_TOKEN, which only reads
+    # Tags and releases are made with the release app's token, not GITHUB_TOKEN, which only reads
     # the code and CI's runs.
     permissions:
       contents: read
@@ -64,12 +70,60 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
+      # Node only: release.mjs and its imports use Node's built-ins, git and gh, so no install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Release app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: backcast
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Tag releases CI passed
+        run: node scripts/release.mjs
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CI_READ_TOKEN: ${{ github.token }}
+
+  version:
+    # The same filter as `tag`. Also after a held release, so the Version PR stays current while
+    # CI is fixed.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Read-only: this job runs the dependencies' code, so it gets no token that can write.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
+      changes: ${{ steps.version.outputs.changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Dry run
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
@@ -81,9 +135,122 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      # As changesets/action did: no Version PR while every changeset is empty (CI, tests or docs
+      # only), since there's nothing to release.
+      - name: Changesets that release something
+        id: pending
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        run: |
+          node --input-type=module -e '
+            import { appendFileSync, readdirSync, readFileSync } from "node:fs";
+            import { changesetPackages } from "./scripts/upgrade-notes.mjs";
+            const files = readdirSync(".changeset").filter((f) => f.endsWith(".md") && f !== "README.md");
+            const releases = files.some((f) => changesetPackages(readFileSync(`.changeset/${f}`, "utf8")) > 0);
+            appendFileSync(process.env.GITHUB_OUTPUT, `releases=${releases}\n`);
+          '
+
+      - name: Version packages
+        id: version
+        if: steps.pending.outputs.releases == 'true'
+        run: |
+          pnpm version-packages
+          git add --all
+          git diff --cached --binary --no-renames > "$RUNNER_TEMP/version-packages.patch"
+          if [ -s "$RUNNER_TEMP/version-packages.patch" ]; then
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload the version changes
+        if: steps.version.outputs.changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: version-packages
+          path: ${{ runner.temp }}/version-packages.patch
+          retention-days: 1
+          if-no-files-found: error
+
+  # Only git, gh and our own scripts on the patch `version` made: no install, no npm code. This is
+  # the job that holds the app's token for the Version PR.
+  version-pr:
+    needs: version
+    if: needs.version.outputs.changes == 'true'
+    # One at a time, so two runs never push the branch at once.
+    concurrency:
+      group: release-pr
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    env:
+      # The branch changesets/action used, so the open Version PR carries on.
+      BRANCH: changeset-release/main
+      BASE: ${{ needs.version.outputs.base }}
+      TITLE: "chore: version packages"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.base }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # changesets/action repeats each change under every package in the fixed group, which passes
+      # GitHub's size limit and leaves the description's sections empty, so this lists each once.
+      # Read before the patch is applied, which deletes the changesets.
+      - name: Version PR description
+        run: node scripts/release-pr-notes.mjs write "$RUNNER_TEMP/release-pr-notes.md"
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: version-packages
+          path: ${{ runner.temp }}/version-packages
+
+      - name: Apply and check the version changes
+        run: |
+          git apply --index "$RUNNER_TEMP/version-packages/version-packages.patch"
+          git diff --cached --name-status --no-renames > "$RUNNER_TEMP/changed.txt"
+          # `changeset version` and upgrade-notes.mjs only ever bump package.json versions, write
+          # CHANGELOG.md files and the upgrade notes page, and delete changesets. Anything else
+          # came from somewhere it shouldn't have.
+          unexpected=$(awk -F'\t' '
+            $2 ~ /^\.github\// { print; next }
+            $1 == "D" && $2 ~ /^\.changeset\/[^\/]+\.md$/ && $2 != ".changeset/README.md" { next }
+            ($1 == "M" || $1 == "A") && $2 ~ /(^|\/)CHANGELOG\.md$/ { next }
+            $1 == "M" && $2 ~ /(^|\/)package\.json$/ { next }
+            $1 == "M" && $2 == "apps/docs/content/docs/get-started/upgrade-notes.mdx" { next }
+            { print }
+          ' "$RUNNER_TEMP/changed.txt")
+          if [ -n "$unexpected" ]; then
+            echo "::error title=Version PR::pnpm version-packages changed files it never should:"
+            echo "$unexpected"
+            exit 1
+          fi
+          # In package.json files, only the "version" line.
+          other=$(git diff --cached -U0 --no-renames -- ':(glob)**/package.json' |
+            grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' |
+            grep -vE '^[+-][[:space:]]*"version": "[0-9A-Za-z.+-]+",?$' || true)
+          if [ -n "$other" ]; then
+            echo "::error title=Version PR::pnpm version-packages changed more than versions in package.json:"
+            echo "$other"
+            exit 1
+          fi
+
+      # A newer run planned from a newer main, and will make the PR from it.
+      - name: Still main's tip
+        id: current
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" = "$BASE" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Version PR::main moved on from $BASE to $tip; the run for $tip updates the Version PR."
+          fi
+
       - name: Release app token
         id: app-token
-        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        if: steps.current.outputs.current == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -92,43 +259,51 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Tag releases CI passed
-        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
-        # Before the changesets step, which checks out the Version PR's branch.
-        run: node scripts/release.mjs
+      # Through the API, as changesets/action did: the commit is the app's, signed by GitHub, and
+      # the branch is replaced each time with one commit on main. A push by the app, unlike one
+      # with GITHUB_TOKEN, starts CI on the PR.
+      - name: Commit to the Version PR branch
+        if: steps.current.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          CI_READ_TOKEN: ${{ github.token }}
+        run: |
+          entries="$RUNNER_TEMP/tree-entries.ndjson"
+          : > "$entries"
+          while IFS=$'\t' read -r status path; do
+            if [ "$status" = "D" ]; then
+              jq -nc --arg p "$path" '{path: $p, mode: "100644", type: "blob", sha: null}' >> "$entries"
+            else
+              mode=$(git ls-files --stage -- "$path" | cut -d' ' -f1)
+              jq -nc --arg p "$path" --arg m "$mode" --rawfile c "$path" \
+                '{path: $p, mode: $m, type: "blob", content: $c}' >> "$entries"
+            fi
+          done < "$RUNNER_TEMP/changed.txt"
+          jq -s --arg base "$(git rev-parse "$BASE^{tree}")" '{base_tree: $base, tree: .}' "$entries" \
+            > "$RUNNER_TEMP/tree.json"
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees" --input "$RUNNER_TEMP/tree.json" --jq .sha)
+          commit=$(jq -n --arg m "$TITLE" --arg t "$tree" --arg p "$BASE" \
+            '{message: $m, tree: $t, parents: [$p]}' |
+            gh api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq .sha)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" \
+              -f sha="$commit" -F force=true > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/heads/$BRANCH" -f sha="$commit" > /dev/null
+          fi
+          echo "Pushed $commit to $BRANCH."
 
-      - name: Version PR description
-        # Read before the changesets step, which checks out the Version PR's branch without them.
-        if: >-
-          !cancelled() && steps.app-token.outcome == 'success' &&
-          (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
-        run: node scripts/release-pr-notes.mjs write "$RUNNER_TEMP/release-pr-notes.md"
-
-      - name: Version PR
-        id: changesets
-        # Also after a held release, so the Version PR stays current while CI is fixed.
-        if: >-
-          !cancelled() && steps.app-token.outcome == 'success' &&
-          (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
-        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
-        with:
-          # An app's PR triggers CI, unlike one opened with GITHUB_TOKEN, so the Version PR is checked.
-          # No publish script: the step above makes every release, once CI passed.
-          github-token: ${{ steps.app-token.outputs.token }}
-          version-script: pnpm version-packages
-          pr-title: "chore: version packages"
-          commit-message: "chore: version packages"
-
-      - name: Version PR changes, each listed once
-        # changesets/action repeats each change under every package in the fixed group, which
-        # passes GitHub's size limit and leaves the description's sections empty.
-        if: >-
-          !cancelled() && steps.changesets.outcome == 'success' &&
-          steps.changesets.outputs.pr-number != ''
-        run: gh pr edit "$PR" --body-file "$RUNNER_TEMP/release-pr-notes.md"
+      - name: Open or update the Version PR
+        if: steps.current.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ steps.changesets.outputs.pr-number }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open \
+            --json number --jq '.[0].number // ""')
+          if [ -z "$pr" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "$TITLE" --body-file "$RUNNER_TEMP/release-pr-notes.md"
+          else
+            gh pr edit "$pr" --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" --body-file "$RUNNER_TEMP/release-pr-notes.md"
+          fi
