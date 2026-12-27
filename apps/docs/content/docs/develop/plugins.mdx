@@ -857,6 +857,25 @@ A host that reads the database itself, as with [reading data as a host](#reading
 can call `listAuditEvents(tx, filter)` from `@backcast/db` inside the workspace instead: it's the
 same read, under row-level security. `AUDIT_ACTIONS` comes from there too.
 
+These changes are recorded:
+
+| Actions                                                                         | When                                                                                              |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `member.invited`, `.invitation_revoked`, `.joined`, `.role_changed`, `.removed` | Someone is invited (or sent the invitation again), joins, gets another role, is removed or leaves |
+| `connection.added`, `.reconnected`, `.changed`, `.removed`                      | An account is connected, connected or signed in to again, switched, set up differently or removed |
+| `login.added`, `.removed`                                                       | A login to a platform is added or removed                                                         |
+| `platform_app.added`, `.changed`, `.removed`                                    | One of the workspace's platform apps changes                                                      |
+| `report.published`, `.deleted`                                                  | A version of a report reaches its readers, or a report is deleted                                 |
+| `share_link.created`, `.revoked`                                                | A share link is made or revoked                                                                   |
+| `api_key.created`, `.revoked`                                                   | An API key, the MCP server's included, is made or revoked                                         |
+| `brand.added`, `.changed`                                                       | A brand is added, or its name, type, color, logo, leads, purchases or competitors change          |
+| `settings.changed`                                                              | The MCP server is turned on or off, or a platform is hidden or shown                              |
+| `ai_settings.changed`, `.removed`                                               | The AI provider's settings are saved or removed                                                   |
+| `workspace.deletion_scheduled`, `.deletion_canceled`                            | An owner schedules the workspace's deletion, or cancels it                                        |
+
+Removing someone also revokes the keys, share links and invitations they made, and each of those is an
+event too. Targets, engagements, metrics, lookups, notes and drafts of reports aren't in the log.
+
 Each event is:
 
 | Field             | What it is                                                                                              |

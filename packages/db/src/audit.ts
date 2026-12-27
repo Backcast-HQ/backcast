@@ -180,9 +180,16 @@ export interface AuditContext {
   actor: AuditActor;
 }
 
-const contexts = new WeakMap<object, AuditContext>();
+// One for the process, however many times this module is loaded: a bundler (Next's layers) can load
+// it twice, and an event looked up in the wrong copy would be lost without a word.
+const CONTEXTS = Symbol.for("backcast.audit.contexts");
+const shared = globalThis as { [CONTEXTS]?: WeakMap<object, AuditContext> };
+const contexts = (shared[CONTEXTS] ??= new WeakMap<object, AuditContext>());
 
-/** Turns the log on for a transaction. Only withWorkspace calls it. */
+/**
+ * Turns the log on for a transaction. withWorkspace calls it, and the few tasks backcast_system
+ * runs before a workspace is known.
+ */
 export function auditTx(tx: object, context: AuditContext): void {
   contexts.set(tx, context);
 }
@@ -238,7 +245,7 @@ export function auditSummary<A extends AuditAction>(
  * its variant, so nothing typed or read can end up in it: a name goes in the target's `label`.
  */
 export async function recordAudit<A extends AuditAction>(
-  tx: ScopedTx,
+  tx: Pick<ScopedTx, "execute">,
   action: A,
   target: AuditTarget | readonly AuditTarget[] | null,
   ...variant: VariantArg<A>

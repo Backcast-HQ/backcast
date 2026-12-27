@@ -5,6 +5,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { platformApps, type PlatformAppKind } from "./schema/platform-apps.ts";
 import type { Vault } from "./secrets/vault.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 // The vault binds each ciphertext to this, so a secret only opens for its own app.
@@ -61,6 +62,8 @@ export async function addPlatformApp(
     })
     .returning({ id: platformApps.id });
   if (rows.length === 0) return { ok: false, reason: "duplicate" };
+  const target = { type: "platform_app", id, label: app.label };
+  await recordAudit(tx, "platform_app.added", target);
   return { ok: true, id };
 }
 
@@ -127,7 +130,9 @@ export async function updatePlatformApp(
     .update(platformApps)
     .set({ label: change.label, ...(sealed === undefined ? {} : { sealed }) })
     .where(eq(platformApps.id, id))
-    .returning({ id: platformApps.id });
+    .returning({ id: platformApps.id, label: platformApps.label });
+  const targets = rows.map((r) => ({ type: "platform_app", ...r }));
+  await recordAudit(tx, "platform_app.changed", targets, sealed === undefined ? "label" : "secret");
   return rows.length > 0;
 }
 
@@ -141,6 +146,8 @@ export async function removePlatformApp(tx: ScopedTx, id: string): Promise<boole
   const rows = await tx
     .delete(platformApps)
     .where(eq(platformApps.id, id))
-    .returning({ id: platformApps.id });
+    .returning({ id: platformApps.id, label: platformApps.label });
+  const targets = rows.map((r) => ({ type: "platform_app", ...r }));
+  await recordAudit(tx, "platform_app.removed", targets);
   return rows.length > 0;
 }

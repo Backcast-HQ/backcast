@@ -8,6 +8,7 @@ import { connectionLogins, connections, loginCredentials, logins } from "./schem
 import { shopifyRedactions, type ShopRedactionOutcome } from "./schema/shopify-redactions.ts";
 import { credentialsContext, lockLoginCredentials } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** A uuid no row has, so an empty list still makes valid SQL. */
@@ -224,7 +225,19 @@ export async function eraseShopifyLogins(
         ),
       ),
     )
-    .returning({ id: connections.id });
+    .returning({
+      id: connections.id,
+      label: connections.name,
+      removedAt: connections.removedAt,
+    });
+  // One already removed was logged when a person removed it.
+  const erasedNow = gone.filter((c) => c.removedAt === null);
+  await recordAudit(
+    tx,
+    "connection.removed",
+    erasedNow.map(({ id, label }) => ({ type: "connection", id, label })),
+    "shop_erased",
+  );
   // Counted before our logins (and their links) go.
   const shared = await tx
     .select({ id: connections.id })
@@ -237,8 +250,10 @@ export async function eraseShopifyLogins(
       ? await tx
           .delete(logins)
           .where(and(eq(logins.provider, "shopify"), inArray(logins.id, mine)))
-          .returning({ id: logins.id })
+          .returning({ id: logins.id, label: logins.label })
       : [];
+  const erasedLogins = erased.map((l) => ({ type: "login", ...l }));
+  await recordAudit(tx, "login.removed", erasedLogins, "shop_erased");
   const loose = await tx
     .select({ id: connections.id })
     .from(connections)

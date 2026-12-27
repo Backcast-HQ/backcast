@@ -3,6 +3,7 @@
 // Accepting an invitation happens before the person is a member, so it's in system.ts.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, eq, gt, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { auditActorIs, auditing, recordAudit, type AuditTarget } from "./audit.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { shareLinks } from "./schema/share-links.ts";
@@ -82,6 +83,17 @@ export async function memberRole(tx: ScopedTx, userId: string): Promise<Membersh
   return row?.role ?? null;
 }
 
+/** A member as the audit log names them, read only when there's a log to write to. */
+async function memberTarget(tx: ScopedTx, userId: string): Promise<AuditTarget> {
+  const [person] = auditing(tx)
+    ? await tx
+        .select({ name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.id, userId))
+    : [];
+  return { type: "member", id: userId, label: person ? person.name || person.email : null };
+}
+
 /**
  * Refuses to let `userId` stop being an owner when they're the only one. The workspace's owner
  * rows are locked first, so two changes at once can't each remove "the other" owner.
@@ -106,6 +118,7 @@ export async function setMemberRole(
   if (current === role) return true;
   if (current === "owner") await keepAnOwner(tx, userId);
   await tx.update(memberships).set({ role }).where(eq(memberships.userId, userId));
+  await recordAudit(tx, "member.role_changed", await memberTarget(tx, userId), role);
   return true;
 }
 
@@ -191,23 +204,31 @@ export async function removeMember(
   const current = await memberRole(tx, userId);
   if (!current) return null;
   if (current === "owner") await keepAnOwner(tx, userId);
+  // Read while they're still a member: no one's name shows outside their own workspaces.
+  const person = await memberTarget(tx, userId);
   // Before the delete, which sets created_by and invited_by null on everything they made.
   const keys = await tx
     .update(apiKeys)
     .set({ revokedAt: now })
     .where(liveKey(userId))
-    .returning({ id: apiKeys.keyId });
+    .returning({ id: apiKeys.keyId, label: apiKeys.name });
   const links = await tx
     .update(shareLinks)
     .set({ revokedAt: now })
     .where(liveLink(null, userId))
-    .returning({ id: shareLinks.linkId });
+    .returning({ id: shareLinks.linkId, label: shareLinks.label });
   const invites = await tx
     .update(invitations)
     .set({ revokedAt: now })
     .where(openInvite(null, userId))
-    .returning({ id: invitations.id });
+    .returning({ id: invitations.id, label: invitations.email });
   await tx.delete(memberships).where(eq(memberships.userId, userId));
+  await recordAudit(tx, "member.removed", person, auditActorIs(tx, userId) ? "left" : "removed");
+  const of = (type: string, rows: { id: string; label: string | null }[]) =>
+    rows.map((r) => ({ type, ...r }));
+  await recordAudit(tx, "api_key.revoked", of("api_key", keys), "member_removed");
+  await recordAudit(tx, "share_link.revoked", of("share_link", links), "member_removed");
+  await recordAudit(tx, "member.invitation_revoked", of("invitation", invites), "member_removed");
   return { apiKeys: keys.length, shareLinks: links.length, invitations: invites.length };
 }
 
@@ -257,6 +278,7 @@ export async function createInvitation(
     createdAt: now,
     expiresAt,
   });
+  await recordAudit(tx, "member.invited", { type: "invitation", id, label: email }, input.role);
   return { id, token, expiresAt };
 }
 
@@ -315,7 +337,9 @@ export async function revokeInvitation(tx: ScopedTx, id: string, now = new Date(
     .where(
       and(eq(invitations.id, id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)),
     )
-    .returning({ id: invitations.id });
+    .returning({ id: invitations.id, label: invitations.email });
+  const targets = rows.map((r) => ({ type: "invitation", ...r }));
+  await recordAudit(tx, "member.invitation_revoked", targets, "revoked");
   return rows.length > 0;
 }
 
@@ -399,5 +423,11 @@ export async function reissueInvitation(
     emailedAt: now,
     emailedBy: null,
   });
+  await recordAudit(
+    tx,
+    "member.invited",
+    { type: "invitation", id: fresh, label: old.email },
+    "resent",
+  );
   return { id: fresh, token, expiresAt };
 }

@@ -9,6 +9,7 @@ import {
   connectionLogins,
   connections,
   envMasterKeyring,
+  listAuditEvents,
   logins,
   putCredentials,
   recordShopRedaction,
@@ -172,8 +173,22 @@ describe.runIf(adminUrl)("carryOutShopRedaction", () => {
 
   it("erases in the request's own workspace only, and marks it erased", async () => {
     const id = await record(A, new Date("2026-12-08T00:00:00Z"));
-    expect(await run(A, id, async () => "revoked")).toBe("erased");
+    const audit = async (workspaceId: string) => ({
+      workspaceId,
+      actor: { kind: "system" as const },
+    });
+    const erased = await carryOutShopRedaction(
+      { db: conn, vault, system, log: quiet, grant: async () => "revoked", audit },
+      { workspaceId: A, redactionId: id },
+    );
+    expect(erased).toBe("erased");
     expect(await exists(A, ids.connA)).toBe(false);
+    // Where a host keeps an audit log (ADR 0061), it says what went, and that no person did it.
+    const { events } = await conn.tenant.withWorkspace(A, (tx) => listAuditEvents(tx));
+    expect(new Set(events.map((e) => e.action))).toEqual(
+      new Set(["connection.removed", "login.removed"]),
+    );
+    for (const e of events) expect(e.actor).toEqual({ kind: "system" });
     // The same store and app in another workspace is that workspace's own business.
     expect(await exists(B, ids.connB)).toBe(true);
     const done = await conn.tenant.withWorkspace(A, (tx) => shopRedaction(tx, id));

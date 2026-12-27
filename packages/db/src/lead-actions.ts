@@ -6,6 +6,7 @@ import type { PurchaseAction } from "./purchase-actions.ts";
 import { connections } from "./schema/connections.ts";
 import { brandLeadActions } from "./schema/lead-actions.ts";
 import { brands } from "./schema/tenancy.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /**
@@ -44,7 +45,7 @@ export async function setLeadActions(
   next: readonly LeadAction[] | ((saved: LeadAction[]) => readonly LeadAction[] | null),
 ): Promise<SetLeadActionsResult> {
   const [brand] = await tx
-    .select({ workspaceId: brands.workspaceId })
+    .select({ workspaceId: brands.workspaceId, name: brands.name })
     .from(brands)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
     .for("update");
@@ -83,5 +84,7 @@ export async function setLeadActions(
       })),
     );
   }
+  const target = { type: "brand", id: brandId, label: brand.name };
+  await recordAudit(tx, "brand.changed", target, "leads");
   return "saved";
 }

@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { brandPurchaseActions } from "./schema/purchase-actions.ts";
 import { brands } from "./schema/tenancy.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** The providers whose conversion actions can count as purchases. */
@@ -58,7 +59,7 @@ export async function setPurchaseActions(
   next: readonly PurchaseAction[] | ((saved: PurchaseAction[]) => readonly PurchaseAction[] | null),
 ): Promise<SetPurchaseActionsResult> {
   const [brand] = await tx
-    .select({ workspaceId: brands.workspaceId })
+    .select({ workspaceId: brands.workspaceId, name: brands.name })
     .from(brands)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
     .for("update");
@@ -97,5 +98,7 @@ export async function setPurchaseActions(
       })),
     );
   }
+  const target = { type: "brand", id: brandId, label: brand.name };
+  await recordAudit(tx, "brand.changed", target, "purchases");
   return "saved";
 }

@@ -11,6 +11,7 @@ import {
   type StoredLoginCredentials,
 } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 export interface NewLogin {
@@ -51,11 +52,15 @@ export async function saveLogin(
       target: [logins.workspaceId, logins.provider, logins.identityKey],
       set: { label: login.label, status: "ok", grantedScopes: scopes, updatedAt: new Date() },
     })
-    .returning({ id: logins.id });
+    // xmax is 0 only on a row this statement inserted.
+    .returning({ id: logins.id, isNew: sql<boolean>`xmax = 0` });
   if (!row) throw new Error("saveLogin: the login wasn't written");
   // Re-adding a login replaces credentials a sync may be refreshing: wait for it, under its lock.
   await lockLoginCredentials(tx, workspaceId, row.id);
   await putCredentials(tx, vault, workspaceId, row.id, login.stored);
+  const target = { type: "login", id: row.id, label: login.label };
+  if (row.isNew) await recordAudit(tx, "login.added", target);
+  else await recordAudit(tx, "connection.reconnected", target, "login");
   return row.id;
 }
 
@@ -307,7 +312,7 @@ export async function removeLogin(
   loginId: string,
 ): Promise<{ provider: string; leftWithout: string[] } | null> {
   const [login] = await tx
-    .select({ id: logins.id, provider: logins.provider })
+    .select({ id: logins.id, provider: logins.provider, label: logins.label })
     .from(logins)
     .where(eq(logins.id, loginId))
     .for("update");
@@ -324,6 +329,8 @@ export async function removeLogin(
     order by cl.connection_id`);
   // Credentials and links cascade with it.
   await tx.delete(logins).where(eq(logins.id, loginId));
+  const target = { type: "login", id: login.id, label: login.label };
+  await recordAudit(tx, "login.removed", target, "removed");
   return { provider: login.provider, leftWithout: rows.rows.map((r) => r.connection_id) };
 }
 

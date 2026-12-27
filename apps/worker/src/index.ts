@@ -12,6 +12,7 @@ import {
 } from "@backcast/core";
 import {
   advisoryLock,
+  auditGate,
   auditServices,
   connect,
   DEMO_LOAD_LOCK_KEY,
@@ -36,6 +37,7 @@ import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
 import { updateCheckEnabled } from "@backcast/core/updates";
 import {
+  askAuditLog,
   resolveHostServices,
   startHostKeyring,
   startPlugins,
@@ -83,12 +85,14 @@ let vault: Vault;
 let workspaceAccess: HostServices["workspaceAccess"];
 let onOperateAs: HostServices["onOperateAs"];
 let allowOperateAsWrite: HostServices["allowOperateAsWrite"];
+let auditHook: HostServices["auditLog"];
 try {
   // Two plugins setting the same host service stops the worker here, as it stops the web app.
   const services = resolveHostServices(plugins);
   workspaceAccess = services.workspaceAccess;
   onOperateAs = services.onOperateAs;
   allowOperateAsWrite = services.allowOperateAsWrite;
+  auditHook = services.auditLog;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
   keyring = services.masterKeyring
@@ -155,6 +159,16 @@ const db = connect(url, { max: 10, log });
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;
+// Whether a workspace keeps an audit log (ADR 0061), asked before a transaction that would write it.
+const askAudit = auditHook;
+const audit = auditGate({
+  ask: askAudit ? (workspace) => askAuditLog(askAudit, workspace) : undefined,
+  onError: (error) =>
+    log.warn("the host's auditLog service failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    }),
+  tenant: () => db.tenant,
+});
 // After a master key rotation, say if `backcast rewrap-keys` hasn't moved every data key yet.
 if (system) await warnDataKeysOffMasterKey({ system, currentId: keyring.currentId, log });
 const SUPPORT_WEB_ONLY =
@@ -163,7 +177,7 @@ const SUPPORT_WEB_ONLY =
 startPlugins(
   plugins,
   (plugin) => ({
-    reports: templateReportServices(db.tenant, plugin.name),
+    reports: templateReportServices(db.tenant, plugin.name, audit.system),
     // Sessions as a member (ADR 0030), started and ended here as in the web app.
     sessions: workerOperateAs(plugin.name, {
       system,
@@ -284,7 +298,7 @@ if (system) {
 }
 // Run with or without the system role; only their sweep needs it.
 try {
-  await startShopRedactions({ boss, db, vault, system, log });
+  await startShopRedactions({ boss, db, vault, system, log, audit: audit.system });
 } catch (error) {
   log.error("could not start Shopify shop/redact jobs", { error });
   Sentry.captureException(error);

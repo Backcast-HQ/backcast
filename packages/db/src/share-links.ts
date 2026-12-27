@@ -10,6 +10,7 @@ import { hashSecret } from "./api-keys.ts";
 import { reports } from "./schema/reports.ts";
 import { shareLinks, type ShareViewKind } from "./schema/share-links.ts";
 import type { Vault } from "./secrets/vault.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 const LINK_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -124,6 +125,7 @@ export async function createShareLink(
     createdAt: now,
     expiresAt: link.expiresAt ?? null,
   });
+  await recordAudit(tx, "share_link.created", { type: "share_link", id, label });
   return { linkId: id, token: `${id}_${secret}` };
 }
 
@@ -220,7 +222,9 @@ export async function revokeShareLink(
         opts.createdBy === undefined ? undefined : eq(shareLinks.createdBy, opts.createdBy),
       ),
     )
-    .returning({ linkId: shareLinks.linkId });
+    .returning({ id: shareLinks.linkId, label: shareLinks.label });
+  const targets = rows.map((r) => ({ type: "share_link", ...r }));
+  await recordAudit(tx, "share_link.revoked", targets, "revoked");
   return rows.length > 0;
 }
 
@@ -242,7 +246,9 @@ export async function revokeReportLinks(
         isNull(shareLinks.revokedAt),
       ),
     )
-    .returning({ linkId: shareLinks.linkId });
+    .returning({ id: shareLinks.linkId, label: shareLinks.label });
+  const targets = rows.map((r) => ({ type: "share_link", ...r }));
+  await recordAudit(tx, "share_link.revoked", targets, "report_deleted");
   return rows.length;
 }
 

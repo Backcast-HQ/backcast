@@ -7,6 +7,7 @@ import { setConnectionConfig, type ResetStreams } from "./brand-connections.ts";
 import { connections } from "./schema/connections.ts";
 import { brands } from "./schema/tenancy.ts";
 import { rankKeywords } from "./schema/wh.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** The most competitors a brand keeps (the column's own check). */
@@ -44,8 +45,10 @@ export async function setSeoCompetitors(
     .update(brands)
     .set({ seoCompetitors: list })
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
-    .returning({ id: brands.id });
+    .returning({ id: brands.id, label: brands.name });
   if (updated.length === 0) return false;
+  const targets = updated.map((b) => ({ type: "brand", ...b }));
+  await recordAudit(tx, "brand.changed", targets, "competitors");
   const seo = await tx
     .select({ id: connections.id, provider: connections.provider, config: connections.config })
     .from(connections)

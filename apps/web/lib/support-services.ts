@@ -9,6 +9,7 @@ import {
   openInvitation,
   reissueInvitation,
   setInvitationEmailed,
+  type ScopedTx,
 } from "@backcast/db";
 import type { InvitationResend, SupportOutcome } from "@backcast/plugin-api";
 import { createLogger } from "@backcast/core";
@@ -16,6 +17,7 @@ import { createLogger } from "@backcast/core";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
 import { deliverVerification, emailVerificationRequired, verificationLinkFor } from "./auth.ts";
 import { confirmedUrl } from "./auth-messages.ts";
+import { auditLog } from "./audit.ts";
 import { getDb, getSystemDb } from "./db.ts";
 import { invitationEmail, sentNothing } from "./email-settings.ts";
 import { INVITATION_EMAIL_CAP } from "./invitation-emails.ts";
@@ -95,7 +97,9 @@ async function invitationResend(
   if (!UUID.test(workspaceId) || !UUID.test(invitationId)) return answer("not_needed", null);
   const now = new Date();
   const hourAgo = new Date(now.getTime() - 3_600_000);
-  const result = await getDb().tenant.withWorkspace(workspaceId, async (tx) => {
+  // Asked before the transaction, which takes the install's invitation lock.
+  const audit = await auditLog().system(workspaceId);
+  const resend = async (tx: ScopedTx) => {
     const invitation = await openInvitation(tx, invitationId);
     if (!invitation) return { outcome: "not_needed" as const };
     // Takes the install's invitation lock, so the counts can't be raced past. No member sends
@@ -108,7 +112,8 @@ async function invitationResend(
     const fresh = await reissueInvitation(tx, invitationId, now);
     if (!fresh) return { outcome: "not_needed" as const };
     return { outcome: "send" as const, invitation, id: fresh.id, token: fresh.token };
-  });
+  };
+  const result = await getDb().tenant.withWorkspace(workspaceId, resend, { audit });
   if (result.outcome === "not_needed") return answer("not_needed", null);
   if (result.outcome === "limited") return answer("limited", invitationId);
   const { invitation, id, token } = result;

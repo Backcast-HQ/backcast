@@ -9,7 +9,7 @@ import { AI_DRAFT_KEEP_DAYS, type Logger } from "@backcast/core";
 import { aiDrafts } from "./schema/ai.ts";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
-import { auditStore, type AuditStore } from "./audit.ts";
+import { auditStore, auditTx, recordAudit, type AuditContext, type AuditStore } from "./audit.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
 import { pluginMailStore, type PluginMailStore } from "./plugin-mail.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
@@ -84,6 +84,8 @@ export interface ApiKeyIdentity {
 
 /** What an invitation link leads to, for the page that opens it. */
 export interface InvitationView {
+  /** For asking a host about the workspace, never shown. */
+  workspaceId: string;
   workspaceName: string;
   workspaceSlug: string;
   email: string;
@@ -146,12 +148,13 @@ export interface SystemDatabase {
   /**
    * Accepts an open invitation for the signed-in user, whose email must be the one invited: adds
    * them to the workspace with its role (or leaves their role alone if they're in it already) and
-   * marks it accepted, in one transaction.
+   * marks it accepted, in one transaction. `audit` logs their joining, in the workspace it's for.
    */
   acceptInvitation(
     token: string,
     user: { id: string; email: string },
     now?: Date,
+    audit?: AuditContext | null,
   ): Promise<AcceptOutcome>;
   /** Deletes query log rows made before this time, in every workspace. Returns how many. */
   sweepQueryLogs(before: Date): Promise<number>;
@@ -360,6 +363,7 @@ export function systemDatabase(
     async invitationByToken(token, now = new Date()) {
       const [row] = await db
         .select({
+          workspaceId: workspaces.id,
           workspaceName: workspaces.name,
           workspaceSlug: workspaces.slug,
           email: invitations.email,
@@ -381,6 +385,7 @@ export function systemDatabase(
             ? "expired"
             : "open";
       return {
+        workspaceId: row.workspaceId,
         workspaceName: row.workspaceName,
         workspaceSlug: row.workspaceSlug,
         email: row.email,
@@ -388,7 +393,7 @@ export function systemDatabase(
         state,
       };
     },
-    async acceptInvitation(token, user, now = new Date()) {
+    async acceptInvitation(token, user, now = new Date(), audit = null) {
       return db.transaction(async (tx) => {
         // Locked, so the same link accepted twice at once joins once.
         const [row] = await tx
@@ -416,10 +421,16 @@ export function systemDatabase(
         if (row.email !== user.email.trim().toLowerCase()) {
           return { ok: false, reason: "wrong_email" } as const;
         }
-        await tx
+        const joined = await tx
           .insert(memberships)
           .values({ workspaceId: row.workspaceId, userId: user.id, role: row.role })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: memberships.userId });
+        if (audit && audit.workspaceId === row.workspaceId) {
+          auditTx(tx, audit);
+          const targets = joined.map((m) => ({ type: "member", id: m.id, label: row.email }));
+          await recordAudit(tx, "member.joined", targets);
+        }
         await tx
           .update(invitations)
           .set({ acceptedAt: now, acceptedBy: user.id })
