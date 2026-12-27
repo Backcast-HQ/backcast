@@ -54,10 +54,11 @@ jobs:
       - run: pnpm --filter @backcast/docs build
 
   # The browser checks run in parallel parts, each with its own app and database: phone and desktop
-  # split in six shards, and one part for the create and update specs (which change the whole
+  # split in eight shards, and one part for the create and update specs (which change the whole
   # install, so they run apart) and the email verification pass. "Browser checks (Playwright)"
-  # below passes only when every part did. Four shards had grown to 22 minutes on main, and one
-  # passed the 25-minute limit on a busy runner (#552): six keep each well under it.
+  # below passes only when every part did. Four shards, then six, grew to 20
+  # minutes and more on main, and one ran into the 25-minute limit on a slow runner (#552, #641):
+  # eight keep each well under it.
   e2e-part:
     name: Browser checks (Playwright) ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -66,24 +67,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 1/6
+          - name: 1/8
             id: shard-1
-            args: --project=phone --project=desktop --shard=1/6
-          - name: 2/6
+            args: --project=phone --project=desktop --shard=1/8
+          - name: 2/8
             id: shard-2
-            args: --project=phone --project=desktop --shard=2/6
-          - name: 3/6
+            args: --project=phone --project=desktop --shard=2/8
+          - name: 3/8
             id: shard-3
-            args: --project=phone --project=desktop --shard=3/6
-          - name: 4/6
+            args: --project=phone --project=desktop --shard=3/8
+          - name: 4/8
             id: shard-4
-            args: --project=phone --project=desktop --shard=4/6
-          - name: 5/6
+            args: --project=phone --project=desktop --shard=4/8
+          - name: 5/8
             id: shard-5
-            args: --project=phone --project=desktop --shard=5/6
-          - name: 6/6
+            args: --project=phone --project=desktop --shard=5/8
+          - name: 6/8
             id: shard-6
-            args: --project=phone --project=desktop --shard=6/6
+            args: --project=phone --project=desktop --shard=6/8
+          - name: 7/8
+            id: shard-7
+            args: --project=phone --project=desktop --shard=7/8
+          - name: 8/8
+            id: shard-8
+            args: --project=phone --project=desktop --shard=8/8
           - name: create, updates and email verification
             id: last
             args: --project=create-phone --project=create-desktop --project=updates-phone --project=updates-desktop
