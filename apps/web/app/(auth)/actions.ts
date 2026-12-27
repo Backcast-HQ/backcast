@@ -19,7 +19,15 @@ import {
 } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { endCurrentOperateAs } from "../../lib/operate-as.ts";
+import { secureCookie } from "../../lib/operate-as-cookie.ts";
 import { rateLimiter } from "../../lib/rate-limits.ts";
+import {
+  DEVICE_COOKIE_SECONDS,
+  deviceCookieName,
+  deviceId,
+  failedSignInKey,
+  newDeviceToken,
+} from "../../lib/sign-in-device.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password" | "setupCode";
@@ -52,9 +60,12 @@ const SignUp = z.object({
 // Better Auth's own limiter can't tell callers apart with IP tracking off, so its HTTP sign-in and
 // sign-up routes are disabled in @backcast/auth. These forms are the only way in, and they count
 // attempts themselves. Every attempt counts against the client's address, when a trusted proxy gives one
-// (BACKCAST_TRUSTED_PROXY_HOPS). Only failed sign-ins count against an account, and per address
-// where there is one, so someone guessing can't spend the owner's attempts and lock them out. Every
-// web process shares the counts (lib/rate-limits.ts).
+// (BACKCAST_TRUSTED_PROXY_HOPS); without one X-Forwarded-For is ignored, as the client could have
+// written it, and Next gives server actions no socket address. Only failed sign-ins count against an
+// account: per browser where the account signed in before (a device cookie), else per address where
+// there is one, else for the account alone. So someone guessing can't spend the owner's attempts and
+// lock them out, even with no address to tell them apart. Every web process shares the counts
+// (lib/rate-limits.ts).
 const WINDOW_MS = 15 * 60_000;
 const perClient = rateLimiter({ scope: "auth:client", limit: 50, windowMs: WINDOW_MS });
 const failedSignIns = rateLimiter({ scope: "auth:failed", limit: 10, windowMs: WINDOW_MS });
@@ -86,8 +97,17 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   const email = text(form, "email");
   const parsed = SignIn.safeParse({ email, password: text(form, "password") });
   if (!parsed.success) return { error: "Enter your email and password.", email };
+  // The limiter's keys and the device cookie are made from the email alone, parsed on its own so
+  // nothing derived from the password ever reaches them.
+  const address = Email.parse(email);
   const client = await requestClient();
-  const account = client ? `${parsed.data.email} ${client}` : parsed.data.email;
+  // A browser where this account signed in before counts its failures apart (lib/sign-in-device.ts).
+  const jar = await cookies();
+  const secret = process.env.BACKCAST_AUTH_SECRET;
+  const deviceCookie = secret ? deviceCookieName(address, secret) : null;
+  const deviceToken = deviceCookie ? jar.get(deviceCookie)?.value : undefined;
+  const device = secret ? deviceId(deviceToken, address, secret) : null;
+  const account = failedSignInKey(address, { device, client });
   let counts: [number, number];
   try {
     counts = await Promise.all([failedSignIns.wait(account), client ? perClient.hit(client) : 0]);
@@ -117,6 +137,16 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   }
   // Signed in already: a reset that fails only leaves fewer attempts until the window ends.
   await failedSignIns.reset(account).catch(limitFailed);
+  if (secret && deviceCookie) {
+    // Kept, or made on this browser's first sign-in as the account, and renewed for a year.
+    jar.set(deviceCookie, device && deviceToken ? deviceToken : newDeviceToken(address, secret), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: secureCookie(),
+      path: "/",
+      maxAge: DEVICE_COOKIE_SECONDS,
+    });
+  }
   redirect(next);
 }
 
