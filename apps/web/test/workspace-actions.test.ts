@@ -29,6 +29,8 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
 const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: accounts and sessions, not a workspace",
   "app/api/health/route.ts": "reads nothing",
+  "app/api/unsubscribe/[token]/route.ts":
+    "a reader outside the workspace stops its email to them, which must always work",
   "app/(auth)/operate-as/[token]/start/route.ts":
     "opens a session as a member (ADR 0030): a browser's session, in no workspace",
   "app/(auth)/operate-as/clear/route.ts":

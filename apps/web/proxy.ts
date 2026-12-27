@@ -26,12 +26,14 @@ import {
 // page, /r/<token>, needs no account and never sends its token to sign-in, ADR 0020) and the APIs
 // (Better Auth at /api, the query API at /v1, the MCP server at /mcp: they answer for themselves,
 // with API keys or their own errors). The proxy passes them straight on.
-const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r)(?:\/|$)|api\/|v1\/)/;
+const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r|unsubscribe)(?:\/|$)|api\/|v1\/)/;
 // With workspace subdomains, what only the shared host serves: the open paths above, and the
 // workspace list's own pages. A workspace's host sends them there.
-const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|api|v1|mcp|workspaces)(?:\/|$))/;
+const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
+// An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
+const UNSUBSCRIBE = /^(?:\/api)?\/unsubscribe\/([^/]*)/;
 // A brand's logo, on a share link (/r/<token>/logo) or the team's (.../b/<id>/logo/<sha256>): it
 // sends a stricter policy of its own (lib/logo-response.ts).
 const OWN_POLICY = /\/logo(?:\/[0-9a-f]{64})?$/;
@@ -51,19 +53,29 @@ const logoThrottles = {
   perLink: new Throttle({ limit: 60, windowMs: 60_000 }),
   unknownAddress: new Throttle({ limit: 6000, windowMs: 60_000 }),
 };
+// Unsubscribing (ADR 0059) is held apart from both, and looser per address: a mail provider posts
+// for all its users from a few addresses, and refusing an opt-out is worse than counting one.
+const unsubscribeThrottles = {
+  perAddress: new Throttle({ limit: 600, windowMs: 60_000 }),
+  perLink: new Throttle({ limit: 60, windowMs: 60_000 }),
+  unknownAddress: new Throttle({ limit: 6000, windowMs: 60_000 }),
+};
 const pageThrottles = { perAddress, perLink, unknownAddress };
 
 /**
- * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
- * next site, since its URL is the token.
+ * A share link's page, or an unsubscribe link's: rate limited, never cached, never indexed, and
+ * never naming itself to the next site, since its URL is the token.
  */
 function sharedPage(request: NextRequest, forwarded: Headers) {
   const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
   // The link's id, never its secret: the first segment's first 16 characters.
-  const link = request.nextUrl.pathname.slice(3, 19);
-  const throttles = /^\/r\/[^/]+\/logo$/.test(request.nextUrl.pathname)
-    ? logoThrottles
-    : pageThrottles;
+  const unsubscribing = UNSUBSCRIBE.exec(request.nextUrl.pathname);
+  const link = unsubscribing?.[1]?.slice(0, 16) ?? request.nextUrl.pathname.slice(3, 19);
+  const throttles = unsubscribing
+    ? unsubscribeThrottles
+    : /^\/r\/[^/]+\/logo$/.test(request.nextUrl.pathname)
+      ? logoThrottles
+      : pageThrottles;
   const wait = address
     ? throttles.perAddress.hit(address)
     : Math.max(throttles.unknownAddress.hit("all"), throttles.perLink.hit(link));
@@ -170,7 +182,8 @@ function route(request: NextRequest, forwarded: Headers) {
     if (moved) return moved;
   }
   const { pathname, search } = request.nextUrl;
-  if (SHARED_PAGE.test(pathname)) return sharedPage(request, forwarded);
+  if (SHARED_PAGE.test(pathname) || UNSUBSCRIBE.test(pathname))
+    return sharedPage(request, forwarded);
   if (pathname === "/sign-up") return signUpPage(request, forwarded);
   if (OPEN.test(pathname)) return NextResponse.next({ request: { headers: forwarded } });
   return signedIn(request, forwarded, `${pathname}${search}`, null, publicUrl("/", request.url));

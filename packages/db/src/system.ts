@@ -14,6 +14,7 @@ import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
 import { pluginMailStore, type PluginMailStore } from "./plugin-mail.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { releaseStore, type ReleaseStore } from "./releases.ts";
+import { unsubscribeStore, type UnsubscribeStore } from "./unsubscribe.ts";
 import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace-deletion.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
@@ -230,6 +231,8 @@ export interface SystemDatabase {
   audit: AuditStore;
   /** Email plugins send through the core (CR-22): limits, records and listing. */
   pluginMail: PluginMailStore;
+  /** Unsubscribe links in email a plugin sent outside a workspace (ADR 0059). */
+  unsubscribe: UnsubscribeStore;
   /** Scheduled deletions and their purge, across workspaces (ADR 0039). */
   workspaceDeletions: WorkspaceDeletionStore;
   close(): Promise<void>;
@@ -748,6 +751,7 @@ export function systemDatabase(
     operateAs: operateAsStore(db),
     audit: auditStore(db),
     pluginMail: pluginMailStore(db),
+    unsubscribe: unsubscribeStore(db),
     workspaceDeletions: workspaceDeletionStore(db),
     close: () => pool.end(),
   };

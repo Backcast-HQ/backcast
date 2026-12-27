@@ -38,6 +38,9 @@ describe("redactText", () => {
     expect(redactText(`GET https://app.example.com/r/${token}?month=2026-10`)).toBe(
       "GET https://app.example.com/r/[redacted]?month=2026-10",
     );
+    for (const path of ["/unsubscribe/", "/api/unsubscribe/"]) {
+      expect(redactText(`POST ${path}${token}`)).toBe(`POST ${path}[redacted]`);
+    }
     expect(redactText("/reports/2026 and /r/short")).toBe("/reports/2026 and /r/short");
   });
 
