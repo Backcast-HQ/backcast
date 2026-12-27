@@ -12,6 +12,28 @@ export interface EmailMessage {
   text: string;
   /** Optional: alerts are plain text only. */
   html?: string;
+  /** The name beside the sending address, in place of the install's. The address never changes. */
+  fromName?: string;
+  replyTo?: string;
+  headers?: Readonly<Record<string, string>>;
+  attachments?: readonly EmailAttachment[];
+}
+
+export interface EmailAttachment {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+  /** Shown inside the message, by `cid:`, rather than offered as a file. */
+  cid?: string;
+}
+
+/** A brand at the top of a notice (ADR 0059). */
+export interface EmailBrand {
+  name: string;
+  /** Sent inside the message, so opening it asks nobody for anything. */
+  logo?: { contentType: string; content: Buffer; background: string | null } | null;
+  /** The button's colors, six-digit hex; Backcast's own without them. */
+  button?: { background: string; text: string };
 }
 
 export interface EmailSettings {
@@ -193,8 +215,28 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
       }),
     };
   }
-  await transport.mailer.sendMail({ from: current.from, ...message });
+  const { fromName, attachments, ...rest } = message;
+  await transport.mailer.sendMail({
+    from: fromName ? { name: fromName, address: senderAddress(current.from) } : current.from,
+    ...rest,
+    ...(attachments
+      ? {
+          attachments: attachments.map((a) => ({
+            ...a,
+            contentDisposition: a.cid ? ("inline" as const) : ("attachment" as const),
+          })),
+        }
+      : {}),
+  });
 }
+
+/** The address in BACKCAST_EMAIL_FROM: `reports@example.com` in "Backcast <reports@example.com>". */
+export function senderAddress(from: string): string {
+  return (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim();
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const LOGO_CID = "brand-logo@backcast";
 
 /**
  * A notice in the core's usual layout: plain-text paragraphs and, optionally, one button. For
@@ -207,22 +249,58 @@ export function noticeEmail(input: {
   button?: { label: string; href: string };
   /** A line under the message saying why it came, in smaller print. */
   footer: string;
+  /** The brand it's sent for: its logo and name at the top, its accent on the button. */
+  brand?: EmailBrand;
+  /** The page behind the unsubscribe link after the footer. */
+  unsubscribeUrl?: string;
 }): EmailMessage {
-  const { button } = input;
+  const { button, brand, unsubscribeUrl } = input;
+  const hex = (value: string | null | undefined, own: string) =>
+    value && HEX.test(value) ? value : own;
   const text = [
     ...input.paragraphs.flatMap((p) => [p, ""]),
     ...(button ? [`${button.label}: ${button.href}`, ""] : []),
     input.footer,
+    ...(unsubscribeUrl ? [`Unsubscribe: ${unsubscribeUrl}`] : []),
   ].join("\n");
+  const logo = brand?.logo;
+  const header = brand
+    ? `<p style="margin:0 0 20px;font-size:16px;font-weight:600">${
+        logo
+          ? `<img src="cid:${LOGO_CID}" alt="" height="40" style="height:40px;max-width:200px;padding:4px;border-radius:6px;background:${hex(logo.background, "#ffffff")};vertical-align:middle;margin-right:10px">`
+          : ""
+      }${escapeHtml(brand.name)}</p>\n`
+    : "";
   const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
-${input.paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("\n")}${
+${header}${input.paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("\n")}${
     button
       ? `
-<p><a href="${escapeHtml(button.href)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(button.label)}</a></p>
+<p><a href="${escapeHtml(button.href)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:${hex(brand?.button?.background, "#1f4d3f")};color:${hex(brand?.button?.text, "#ffffff")};text-decoration:none;font-weight:600">${escapeHtml(button.label)}</a></p>
 <p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(button.href)}</p>`
       : ""
   }
-<p style="font-size:13px;color:#55635d">${escapeHtml(input.footer)}</p>
+<p style="font-size:13px;color:#55635d">${escapeHtml(input.footer)}${
+    unsubscribeUrl
+      ? ` <a href="${escapeHtml(unsubscribeUrl)}" style="color:#55635d">Unsubscribe</a>`
+      : ""
+  }</p>
 </body></html>`;
-  return { to: input.to, subject: input.subject, text, html };
+  return {
+    to: input.to,
+    subject: input.subject,
+    text,
+    html,
+    ...(logo
+      ? {
+          attachments: [
+            {
+              filename: `logo.${logo.contentType.split("/")[1] ?? "png"}`,
+              contentType: logo.contentType,
+              content: logo.content,
+              cid: LOGO_CID,
+            },
+          ],
+        }
+      : {}),
+  };
 }

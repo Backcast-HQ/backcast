@@ -120,6 +120,8 @@ export async function register(): Promise<void> {
           system: () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
           canSend: canSendEmail,
           send: sendEmail,
+          outside: () => ({ tenant: getDb().tenant, vault: getVault() }),
+          ...pluginChangeDeps(plugin.name),
           // Only the error's class: an SMTP error can echo the message.
           onError: (error) =>
             console.warn(

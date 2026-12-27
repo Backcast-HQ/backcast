@@ -1031,6 +1031,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@backcast/branding':
+        specifier: workspace:*
+        version: link:../branding
       '@backcast/core':
         specifier: workspace:*
         version: link:../core

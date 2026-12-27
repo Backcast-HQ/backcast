@@ -13,6 +13,7 @@ import type {
   OperateAsStaff,
   OperateAsWriteCheck,
   PluginEmail,
+  PluginEmailAttachment,
   PluginEmailOutcome,
   PluginEmailReceipt,
   PluginEmailRecord,
@@ -50,6 +51,7 @@ export type {
 export type { DeleteWorkspaceOptions, DeleteWorkspaceResult };
 export type {
   PluginEmail,
+  PluginEmailAttachment,
   PluginEmailOutcome,
   PluginEmailReceipt,
   PluginEmailRecord,
@@ -153,8 +155,8 @@ export interface GoalServices {
 
 /**
  * Email through the core's own email setup (ADR 0039, "Amended at build: email from plugins"), in
- * the web app and the worker. The plugin names who it's for, never an address. Both need
- * DATABASE_SYSTEM_URL.
+ * the web app and the worker. For members the plugin names who it's for, never an address. Both need
+ * DATABASE_SYSTEM_URL, and email outside a workspace the master key too.
  */
 export interface MailServices {
   /**
@@ -164,6 +166,14 @@ export interface MailServices {
    * recipients (PLUGIN_EMAIL_CAP). Resolves to what happened ("sent", "failed", "limited", "off",
    * "not_needed"), and every send is recorded, whatever its outcome. Rejects for a request that
    * fails its checks (nothing recorded), an unknown workspace, or without DATABASE_SYSTEM_URL.
+   *
+   * `{ emails }` sends to 1 to 20 addresses outside the workspace instead (ADR 0059), which may
+   * wear a brand (`brandId`), a sender's name (`fromName`), a `replyTo` and one PDF. Every copy has
+   * an unsubscribe link of its own; an address that used it is left out of this kind from then on
+   * ("not_needed" when that's everyone). Outside recipients are counted over all plugins and
+   * kinds: 100 an hour per workspace, 10 a day to one address, and the install's hourly limit.
+   * Rejects in a workspace that's read only or scheduled for deletion, and in an operate-as
+   * session. The core keeps no address, only a keyed hash.
    */
   send(email: PluginEmail): Promise<PluginEmailReceipt>;
   /** The plugin's own sends in a workspace, newest first, since `since` if given (up to 500). */
