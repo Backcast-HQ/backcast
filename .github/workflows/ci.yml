@@ -450,7 +450,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The Roadmap and Docs screenshots workflows' PRs only regenerate docs files and need no
       # changeset. Each is known by its branch in this repository and a bot author, never by its
-      # title, which anyone can copy.
+      # title, which anyone can copy. Dependabot can't write a changeset, and pushing one to its
+      # branch stops it from updating the PR: its updates ship with the next release.
       - name: Changeset
         if: >-
           !startsWith(github.event.pull_request.title, 'chore: version packages') &&
@@ -458,6 +459,7 @@ jobs:
              github.event.pull_request.head.ref == 'bot/docs-screenshots') &&
             github.event.pull_request.head.repo.full_name == github.repository &&
             github.event.pull_request.user.type == 'Bot')
+          && github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: pnpm changeset status --since="origin/$BASE_REF"
