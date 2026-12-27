@@ -34,6 +34,12 @@ export async function register(): Promise<void> {
     // And a BACKCAST_AI_EGRESS_ALLOW entry that isn't a host:port, address or range (ADR 0024).
     const { aiEgressPolicy } = await import("@backcast/ai/egress");
     aiEgressPolicy(process.env);
+    // And a master key that's malformed or guessable, which would otherwise only fail on the first
+    // save or read of a credential. A host plugin's keyring service may stand in when it's unset.
+    if (process.env.BACKCAST_MASTER_KEY) {
+      const { envMasterKeyring } = await import("@backcast/db");
+      envMasterKeyring(process.env);
+    }
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);

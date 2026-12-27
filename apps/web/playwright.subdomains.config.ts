@@ -60,7 +60,8 @@ export default defineConfig({
               BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
               BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",
               BACKCAST_MASTER_KEY:
-                process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
+                process.env.BACKCAST_MASTER_KEY ??
+                "7bde91e6c5f2738bd2e3755cd9b4c61fac892e07f931ddf1b4fe0626a064a7c0",
               NODE_OPTIONS: `--import ${FAKE_GOOGLE}`,
             },
           },

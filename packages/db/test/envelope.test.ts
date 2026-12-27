@@ -50,6 +50,38 @@ describe("envMasterKeyring", () => {
     ).toThrow(/32 bytes/);
   });
 
+  it("refuses keys that aren't strict base64 or hex, or aren't random", () => {
+    const raw = randomBytes(32);
+    // Characters base64 would skip, which hid typos and stray text.
+    expect(() => envMasterKeyring({ BACKCAST_MASTER_KEY: `${raw.toString("base64")}!!` })).toThrow(
+      /32 bytes/,
+    );
+    expect(() =>
+      envMasterKeyring({ BACKCAST_MASTER_KEY: Buffer.alloc(32).toString("base64") }),
+    ).toThrow(/isn't random/);
+    expect(() =>
+      envMasterKeyring({ BACKCAST_MASTER_KEY: Buffer.alloc(32, 7).toString("hex") }),
+    ).toThrow(/isn't random/);
+    // A word or placeholder, base64-encoded: exactly 32 printable characters.
+    expect(() =>
+      envMasterKeyring({
+        BACKCAST_MASTER_KEY: Buffer.from("correct-horse-battery-staple-123").toString("base64"),
+      }),
+    ).toThrow(/isn't random/);
+    expect(() =>
+      envMasterKeyring({
+        BACKCAST_MASTER_KEY: "x",
+        BACKCAST_MASTER_KEY_PREVIOUS: Buffer.alloc(32).toString("base64"),
+      }),
+    ).toThrow(MasterKeyError);
+  });
+
+  it("accepts URL-safe and unpadded base64", () => {
+    const raw = randomBytes(32);
+    const id = envMasterKeyring({ BACKCAST_MASTER_KEY: raw.toString("base64") }).currentId;
+    expect(envMasterKeyring({ BACKCAST_MASTER_KEY: raw.toString("base64url") }).currentId).toBe(id);
+  });
+
   it("accepts base64 or hex, and the same key always gets the same id", () => {
     const raw = randomBytes(32);
     const a = envMasterKeyring({ BACKCAST_MASTER_KEY: raw.toString("base64") });

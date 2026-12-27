@@ -141,7 +141,8 @@ export default defineConfig({
               BACKCAST_AI_EGRESS_ALLOW: "127.0.0.1",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
-                process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
+                process.env.BACKCAST_MASTER_KEY ??
+                "7bde91e6c5f2738bd2e3755cd9b4c61fac892e07f931ddf1b4fe0626a064a7c0",
               // Stand-ins for Meta's Graph API, TikTok's Business API, LinkedIn's Marketing API,
               // Choozle's Reporting API, Google's Merchant API, HubSpot's API and the YouTube APIs
               // that answer only their own fake logins, so the connect specs can list and pick

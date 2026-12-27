@@ -20,13 +20,32 @@ const HOW =
   "Generate one with `openssl rand -base64 32` and keep a copy somewhere safe: " +
   "without it, saved credentials can't be decrypted.";
 
+function unpadded(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "=") end -= 1;
+  return text.slice(0, end);
+}
+
+/** Strict base64 (standard or URL-safe, padding optional), or null: no characters ignored. */
+function decodeBase64(text: string): Buffer | null {
+  const standard = text.replaceAll("-", "+").replaceAll("_", "/");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(standard)) return null;
+  const bytes = Buffer.from(standard, "base64");
+  return unpadded(bytes.toString("base64")) === unpadded(standard) ? bytes : null;
+}
+
 function parseKey(value: string, variable: string): Buffer {
   const text = value.trim();
-  const bytes = /^[0-9a-f]{64}$/i.test(text)
-    ? Buffer.from(text, "hex")
-    : Buffer.from(text, "base64");
-  if (bytes.length !== KEY_BYTES) {
+  const bytes = /^[0-9a-f]{64}$/i.test(text) ? Buffer.from(text, "hex") : decodeBase64(text);
+  if (bytes?.length !== KEY_BYTES) {
     throw new MasterKeyError(`${variable} must be ${KEY_BYTES} bytes, base64 or hex. ${HOW}`);
+  }
+  // Random bytes are never all the same, and practically never all printable text: a key that is
+  // means someone encoded a word or a placeholder, which an attacker can guess.
+  if (bytes.every((b) => b === bytes[0]) || bytes.every((b) => b >= 0x20 && b <= 0x7e)) {
+    throw new MasterKeyError(
+      `${variable} isn't random: it decodes to a repeated byte or to text. ${HOW}`,
+    );
   }
   return bytes;
 }
