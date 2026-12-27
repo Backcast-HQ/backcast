@@ -725,6 +725,51 @@ on efforts across platforms. A target that can't be judged says why in `unmeasur
 whose `actual` is `null` for want of an exchange rate says which in `missingRates`. You get shared targets only,
 unless you pass `reader: "internal"`: do that only for the brand's own team.
 
+### The Overview for every brand
+
+`core.query.portfolio` gives a row per brand with the numbers its own Overview leads with, so you
+don't choose metrics or sources yourself:
+
+```ts
+const rows = await core.query.portfolio({
+  workspaceId,
+  userId,
+  from: "2026-11-01",
+  to: "2026-11-30",
+  compare: "previous_period",
+  currency: "USD",
+  onFailed: ({ brandId, reason }) => note(brandId, reason),
+});
+```
+
+Each row has the brand's `name`, `businessType` and `currency`, its `tiles`, its running `targets`
+and its `problems`. A tile's value is the one on the brand's page for the same days.
+
+Every tile has a `source`: its `key` (`meta-ads`) and its `name` ("Meta Ads"). A brand with two ad
+platforms has a spend tile for each. **Never add tiles whose `source.key` differs**, within a brand
+or across brands: two platforms can each claim the same sale. To total across brands, group by
+`metric` and `source.key` together, for tiles with `additive` true and in one `currency`. All of a
+brand's accounts, stores or properties on one platform are one source and one tile. A target has
+`sources`, as it may read several.
+
+`direction` is `up`, `down`, or `neutral` when neither way is good news in itself, as for spend.
+`unit` is `currency`, `count`, `ratio`, `percent` or `seconds`.
+
+`null` means no data, unless `problems` says otherwise. It's always there, and empty when all is
+well. A day with no exchange rate gives a `missing_fx_rate` problem, with the `rates` that were
+missing, the `tiles` whose `value` or `previous` is `null` for it, and the `targets` it touched. A
+target with `leftOut` true couldn't be converted itself, so it isn't in the row's `targets`.
+
+A brand whose team edited its Overview still has the standard tiles. Leave out `brandIds` for every
+brand the member can see, up to 200. A brand that couldn't be read (`failed`, `timed_out` or
+`refused`) has no row: it's left out and `onFailed` is told. Without `onFailed`, it rejects the call.
+In another currency, a target and its value so far both convert at one rate, the last day
+measured's, so the pace doesn't move with the exchange rate.
+
+A host's own service can get the same rows with `portfolioRows(tx, { userId, from, to, … })` from
+`@backcast/semantic`, in a transaction opened with `withMember` for that user. It reads the brands
+one after another under the transaction's own timeouts, so set a `statement_timeout`.
+
 ### When a brand can't be answered
 
 One brand's trouble doesn't cost you the others. Its answer is

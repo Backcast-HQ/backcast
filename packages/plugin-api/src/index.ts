@@ -29,6 +29,8 @@ import type {
   BrandGoals,
   BrandsGoalsQuery,
   BrandsQuery,
+  PortfolioBrand,
+  PortfolioQuery,
 } from "@backcast/semantic";
 
 export type { OperateAsRequest, OperateAsStaff, OperateAsWriteCheck, ProposalOutcome };
@@ -64,6 +66,13 @@ export type {
   BrandTarget,
   MetricSource,
   MissingRate,
+  PortfolioBrand,
+  PortfolioFailure,
+  PortfolioProblem,
+  PortfolioQuery,
+  PortfolioTarget,
+  PortfolioTile,
+  PortfolioUnit,
 } from "@backcast/semantic";
 
 /**
@@ -82,6 +91,15 @@ export interface QueryServices {
    * with no source, bad days, more than 200 brands).
    */
   run(query: BrandsQuery): Promise<(BrandAnswer | BrandFailure)[]>;
+  /**
+   * A row per brand the member can see, by name: the headline numbers its Overview leads with,
+   * from the sources the Overview reads, and its running targets with their pace. The values are
+   * the brand page's for the same days. The same as `portfolioRows` in `@backcast/semantic`, with
+   * each brand read in its own transaction. Never add tiles from different sources (ADR 0042). A
+   * number missing for want of an exchange rate is named in its row's `problems`. A brand that
+   * can't be read rejects the call, unless `onFailed` is given: then it's left out, and told there.
+   */
+  portfolio(query: PortfolioQuery & { workspaceId: string }): Promise<PortfolioBrand[]>;
 }
 
 /** Many brands' targets at once (ADR 0062), read as `QueryServices` reads. */

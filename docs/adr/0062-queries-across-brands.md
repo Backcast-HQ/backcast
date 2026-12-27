@@ -100,4 +100,23 @@ an unexpected error goes to nobody: its class is logged.
 
 ## Amended at build
 
-Filled in as each part lands.
+- `PortfolioBrand` is wider than CR-31 asked for, so it can't mislead: a tile has a `source` and a
+  target its `sources`, `direction` can be `neutral` (spend, as the catalog says), `unit` can be
+  `seconds`, and each row has `problems`. `metric` and `source.key` together are unique in a brand:
+  a provider's accounts are one source, and a headline number is never read from a sheet.
+- Its metrics are those CR-31 names. The other headline numbers (sessions, click-through rate) are
+  read with them, so every value stops at the day the page's does, and left out.
+- It has room for `roas`, `cpl` and `conversion_rate` tiles that no brand has: the first two divide
+  one source by another, so the Overview has none (ADR 0042), and the last isn't one of its headline
+  numbers. A team that wants one builds a custom metric and asks `query.run` for it.
+- A problem names the tiles, and which of `value` and `previous`, that are null for want of a rate,
+  and the targets, `leftOut` when the target itself had none. `goals.progress` says the same of a
+  target in `missingRates`, and names its `sources`.
+- A target's label is its metric, with its source, and its engagement's name. In a run with no end,
+  `endsOn` is the last day asked for in a portfolio, and null in `goals.progress`.
+- `portfolioRows` takes `brandIds`, `reader` and `onFailed` beside what CR-31 asked for, and checks
+  that the user is a member of the transaction's workspace.
+- A custom metric whose last step divides two metrics has parts too. One multiplied after that, such
+  as a share times 100, has none, so it can't be totaled.
+- The bounds as built: three brands at a time per plugin and process, 10 seconds a statement, 60
+  seconds before a brand not started is given up on.

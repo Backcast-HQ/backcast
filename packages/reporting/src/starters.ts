@@ -466,6 +466,20 @@ export function starterMetrics(starter: Starter, ctx: StarterContext): string[] 
 export const DASHBOARD_KEY = "dashboard";
 
 /**
+ * The key numbers a brand's Overview leads with, before its sources (`sourceModule`): what the
+ * Dashboard's starter shows, and a portfolio of brands lines up (ADR 0062).
+ */
+export function dashboardNumbers(t: BrandType): Module {
+  return {
+    id: "dashboard-numbers",
+    type: "kpis",
+    metrics: headlineMetrics(t),
+    spark: true,
+    targets: true,
+  };
+}
+
+/**
  * The Dashboard's starter: what a brand's Overview shows until someone edits it. Its headline
  * numbers with their trend and target, the headline metric over time beside spend by platform,
  * then the top campaigns by spend, in what ad platforms report by campaign, beside the running
@@ -482,13 +496,7 @@ export function dashboardDefinition(ctx: StarterContext): ReportDefinition {
     id: "dashboard",
     name: "Dashboard",
     modules: [
-      {
-        id: "dashboard-numbers",
-        type: "kpis",
-        metrics: headlineMetrics(t),
-        spark: true,
-        targets: true,
-      },
+      dashboardNumbers(t),
       {
         id: "dashboard-trend",
         type: "chart",

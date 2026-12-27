@@ -184,6 +184,8 @@ export interface BrandTarget {
    * where the brand page has no pace: a rate, a level, a run with no end, or no data.
    */
   pace: number | null;
+  /** The last day `actual` covers. Null before one has finished, or when it can't be judged. */
+  measuredThrough: string | null;
   /** The last day of the period it's judged over. Null for a run with no end. */
   endsOn: string | null;
   unmeasured?: Extract<ProgressView, { kind: "unmeasured" }>["reason"];
@@ -303,15 +305,6 @@ export class BrandReader {
     if (!timedOut) this.#deps.onError(error);
     return { brandId, ok: false, reason: timedOut ? "timed_out" : "failed" };
   }
-}
-
-/** `core.query` and `core.goals` for one plugin (packages/plugin-api), in one process. */
-export function brandServices(deps: BrandReaderDeps) {
-  const reader = new BrandReader(deps);
-  return {
-    query: { run: (query: BrandsQuery) => reader.run(query) },
-    goals: { progress: (query: BrandsGoalsQuery) => reader.goals(query) },
-  };
 }
 
 /** Runs at most `size` at a time, the rest in the order they came. */
@@ -511,6 +504,7 @@ export async function brandTargets(
         ...(measured?.missingRates ? { missingRates: measured.missingRates } : {}),
         status: measured?.progress.status ?? null,
         pace: measured && paceOf(measured),
+        measuredThrough: measured?.measured?.to ?? null,
         endsOn: span && !span.ongoing ? span.to : null,
         ...(view?.kind === "unmeasured" ? { unmeasured: view.reason } : {}),
       };
