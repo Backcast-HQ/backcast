@@ -15,11 +15,11 @@
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "pg": "^8.23.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "@sentry/node": "^11.23.0",
+    "@sentry/node": "^11.28.0",
     "@backcast/connector-adroll": "workspace:*",
     "@backcast/connector-amazon-ads": "workspace:*",
     "@backcast/connector-attentive": "workspace:*",
@@ -69,6 +69,6 @@
     "@backcast/semantic": "workspace:*",
     "@backcast/warehouse": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "pg-boss": "12.41.0"
+    "pg-boss": "12.43.0"
   }
 }
