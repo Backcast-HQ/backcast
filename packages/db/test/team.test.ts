@@ -221,7 +221,12 @@ describe.runIf(adminUrl)("team", () => {
     expect(members.find((m) => m.userId === newcomer)?.role).toBe("member");
     expect(await inA((tx) => listInvitations(tx))).toEqual([]);
     // And now they can be taken out again.
-    expect(await inA((tx) => removeMember(tx, newcomer))).toBe(true);
+    expect(await inA((tx) => removeMember(tx, newcomer))).toEqual({
+      apiKeys: 0,
+      shareLinks: 0,
+      invitations: 0,
+    });
+    expect(await inA((tx) => removeMember(tx, newcomer))).toBeNull();
   });
 
   it("resends an open invitation with a new link, only inside its own workspace", async () => {

@@ -32,7 +32,7 @@ export const apiKeys = pgTable(
     /** Null: every brand in the workspace. */
     brandId: uuid("brand_id"),
     secretHash: text("secret_hash").notNull(),
-    /** A member of this workspace; set null (only this column) when they leave. */
+    /** A member of this workspace; set null (only this column) when they leave, once revoked. */
     createdBy: uuid("created_by"),
     createdAt: instant("created_at").notNull().defaultNow(),
     lastUsedAt: instant("last_used_at"),

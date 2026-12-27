@@ -85,3 +85,27 @@ export function activeAgo(at: Date | null, now: Date): string {
   if (days < 365) return `Active ${plural(Math.floor(days / 30), "month")} ago`;
   return "Active over a year ago";
 }
+
+/** What a member made that works without their sign-in (MemberAccess in @backcast/db). */
+export interface AccessToRevoke {
+  apiKeys: number;
+  shareLinks: number;
+  invitations: number;
+}
+
+/**
+ * What removing someone, or leaving, also revokes, in words for the confirmation: "2 API keys and
+ * 3 share links they made will stop working." Null when there's nothing.
+ */
+export function accessEnding(access: AccessToRevoke | undefined, self: boolean): string | null {
+  if (!access) return null;
+  const parts = [
+    access.apiKeys > 0 ? plural(access.apiKeys, "API key") : null,
+    access.shareLinks > 0 ? plural(access.shareLinks, "share link") : null,
+    access.invitations > 0 ? plural(access.invitations, "invitation") : null,
+  ].filter((p): p is string => p !== null);
+  if (parts.length === 0) return null;
+  const list =
+    parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `${list} ${self ? "you" : "they"} made will stop working.`;
+}

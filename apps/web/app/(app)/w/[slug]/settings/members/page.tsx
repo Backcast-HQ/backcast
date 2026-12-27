@@ -1,4 +1,4 @@
-import { listInvitations, listMembers } from "@backcast/db";
+import { listInvitations, listMembers, memberAccess } from "@backcast/db";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -11,6 +11,7 @@ import { RemoveForm, RoleForm } from "../../../../../../components/member-contro
 import { formatKeyTime } from "../../../../../../lib/api-keys.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
 import {
+  accessEnding,
   activeAgo,
   canChangeRoles,
   canInvite,
@@ -28,19 +29,22 @@ export const metadata: Metadata = { title: "Members" };
  * send once; the new invitation is marked New under "Waiting to join". Owners change
  * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list,
  * but for a member of the demo workspace, who sees only themselves (lib/demo-privacy.ts). Owners and
- * admins also see when each member was last active.
+ * admins also see when each member was last active. Removing someone, or leaving, revokes the API
+ * keys, share links and invitations they made, and the confirmation says how many.
  */
 export default async function MembersPage({ params }: PageProps<"/w/[slug]/settings/members">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  const { members, invitations, role } = await inWorkspace(ctx, async (tx, role) => ({
+  const { members, invitations, access, role } = await inWorkspace(ctx, async (tx, role) => ({
     members: visibleMembers(
       await listMembers(tx),
       ctx.user.id,
       hidesPeople(ctx.workspace.id, role),
     ),
     invitations: canInvite(role) ? await listInvitations(tx) : [],
+    // What removing each person also revokes, for the confirmation.
+    access: await memberAccess(tx),
     role,
   }));
   const me = { id: ctx.user.id, role };
@@ -112,6 +116,7 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                         self={self}
                         name={name}
                         id={id}
+                        revokes={accessEnding(access.get(m.userId), self)}
                       />
                     ) : null}
                   </Card>

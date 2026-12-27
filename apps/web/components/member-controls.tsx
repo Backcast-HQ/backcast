@@ -47,17 +47,22 @@ export function RoleForm({
   );
 }
 
-/** Removes someone, or lets a person leave, after a second click. */
+/**
+ * Removes someone, or lets a person leave, after a second click. `revokes` says what they made that
+ * stops working with it (accessEnding), or null.
+ */
 export function RemoveForm({
   action,
   self,
   name,
   id,
+  revokes = null,
 }: {
   action: Action;
   self: boolean;
   name: string;
   id: string;
+  revokes?: string | null;
 }) {
   const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
   return (
@@ -71,6 +76,7 @@ export function RemoveForm({
           {self
             ? "Leave this workspace? You'll need a new invitation to come back."
             : `Remove ${name}? They lose access to this workspace at once.`}
+          {revokes ? ` ${revokes}` : null}
         </p>
         {state.error ? (
           <Alert tone="danger" role="alert">

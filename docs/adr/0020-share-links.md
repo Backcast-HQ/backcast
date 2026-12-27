@@ -181,3 +181,15 @@ Links are made to saved reports only (#185): the brand's Overview lost its Share
 tab went, and the form takes no brand kind. The `brand_report` and `brand_overview` kinds stay in
 the check constraint and their resolvers stay, so every link already sent opens until it's revoked
 or expires; they are listed under Older brand links on the brand's Reports page.
+
+## Amended at build
+
+1. **A link ends with its maker's membership** (EJ, 2026-12-26). Migration 0036 set `created_by`
+   null when its member left, so a removed member's links kept working, with no end by default.
+   Now `removeMember` (team.ts), which both removing someone and leaving go through, sets
+   `revoked_at` on every link they made in that workspace, expired ones too, in the same
+   transaction as the membership's delete and before it clears `created_by`. The rows stay as the
+   record. The same step revokes their API keys (ADR 0021) and the invitations they sent that
+   aren't accepted. The remove and leave confirmations say how many will stop working
+   (`memberAccess`). Accounts are deleted only by the workspace purge, and only for people left in
+   no workspace (ADR 0039), so no account is deleted while it still has links to revoke.

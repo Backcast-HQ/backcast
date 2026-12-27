@@ -35,7 +35,7 @@ export const shareLinks = pgTable(
     secretHash: text("secret_hash").notNull(),
     /** The token, as vault ciphertext, to copy again. Never log it or send it to the browser. */
     tokenSealed: text("token_sealed").notNull(),
-    /** A member of this workspace; set null (only this column) when they leave. */
+    /** A member of this workspace; set null (only this column) when they leave, once revoked. */
     createdBy: uuid("created_by"),
     createdAt: instant("created_at").notNull().defaultNow(),
     expiresAt: instant("expires_at"),

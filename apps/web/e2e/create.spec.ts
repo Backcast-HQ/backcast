@@ -493,6 +493,20 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await them.goto(path);
   await expect(them.getByText("This invitation has already been used.")).toBeVisible();
 
+  // As an admin they make an API key, which ends when they're removed (below).
+  await them.goto(`/w/${slug}/settings/api-keys`);
+  const keyDialog = them.getByRole("dialog", { name: "Make an API key" });
+  await expect(async () => {
+    await them.getByRole("button", { name: "Make a key" }).click();
+    await expect(keyDialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await keyDialog.getByLabel("Name").fill("Their script");
+  await keyDialog.getByRole("button", { name: "Make key" }).click();
+  const shownKey = them.getByRole("dialog", { name: "Copy your key now" });
+  const theirKey = (await shownKey.getByTestId("new-key-token").textContent()) ?? "";
+  expect(theirKey).toMatch(/^bck_/);
+  await shownKey.getByRole("button", { name: "Done" }).click();
+
   // With a workspace of their own, they're still offered the demo, on the workspace list the
   // workspace card leads to, in light and dark.
   const offer = them.getByRole("button", { name: "Open the demo workspace" });
@@ -546,6 +560,20 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await expect(row).toContainText("Admin");
   await expect(page.getByRole("list", { name: "Invitations" })).toHaveCount(0);
   await row.getByText("Remove…").click();
+  // The confirmation says what else stops working.
+  await expect(row).toContainText("1 API key they made will stop working.");
+  await expectAccessible(page);
+  await screenshot(page, info, "members-remove-revokes");
   await row.getByRole("button", { name: "Remove Invited Person" }).click();
   await expect(people.getByRole("listitem")).toHaveCount(1);
+  // Their key was revoked with them: it's listed as revoked, and the API turns it away.
+  await page.goto(`/w/${slug}/settings/api-keys`);
+  await expect(page.getByRole("listitem").filter({ hasText: "Their script" })).toContainText(
+    "Revoked",
+  );
+  const refused = await page.request.post("/v1/query", {
+    headers: { authorization: `Bearer ${theirKey}` },
+    data: {},
+  });
+  expect(refused.status()).toBe(401);
 });

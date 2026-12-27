@@ -21,7 +21,7 @@ export const invitations = pgTable(
     email: text("email").notNull(),
     role: text("role", { enum: INVITATION_ROLES }).notNull(),
     tokenHash: text("token_hash").notNull().unique("invitations_token_hash_key"),
-    /** A member of this workspace; set null (only this column) when they leave. */
+    /** A member of this workspace; set null (only this column) when they leave, once revoked. */
     invitedBy: uuid("invited_by"),
     createdAt: instant("created_at").notNull().defaultNow(),
     expiresAt: instant("expires_at").notNull(),

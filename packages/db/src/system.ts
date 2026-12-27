@@ -264,7 +264,7 @@ export function systemDatabase(
           mcpEnabled: workspaces.mcpEnabled,
           workspaceSlug: workspaces.slug,
           canDraft: apiKeys.canDraft,
-          // Set null when the member leaves (migration 0012), so a key outlives its maker.
+          // Set null when the member leaves (migration 0012), after removeMember revoked the key.
           createdBy: apiKeys.createdBy,
         })
         .from(apiKeys)

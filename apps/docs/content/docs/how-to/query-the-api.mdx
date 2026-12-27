@@ -28,10 +28,14 @@ read**, which **Targets** it sees, when it was **Made** and **Last used**, in UT
 
 - **Active**: it works.
 - **Stopped**: its brand was archived, so it no longer works.
-- **Revoked**: someone revoked it, with when.
+- **Revoked**: someone revoked it, or the person who made it left the workspace, with when.
 
 To stop a key, select **Revoke…** on it, then **Revoke key**. Anything using it stops working at
 once, and it can't be undone. **Keep it** closes the question without revoking.
+
+A key lasts as long as its maker is in the workspace. When they're removed or leave, their keys are
+revoked with them ([Members](./members.mdx#change-a-role-remove-someone-or-leave)), so a
+key that a script relies on should be made by someone who's staying.
 
 ## Send a key
 

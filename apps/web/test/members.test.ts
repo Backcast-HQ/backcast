@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accessEnding,
   activeAgo,
   canChangeRoles,
   canInvite,
@@ -87,5 +88,25 @@ describe("last active", () => {
     expect(ago(60 * DAY)).toBe("Active 2 months ago");
     expect(ago(364 * DAY)).toBe("Active 12 months ago");
     expect(ago(365 * DAY)).toBe("Active over a year ago");
+  });
+});
+
+describe("what removal revokes", () => {
+  const none = { apiKeys: 0, shareLinks: 0, invitations: 0 };
+  it("says nothing when there's nothing", () => {
+    expect(accessEnding(undefined, false)).toBeNull();
+    expect(accessEnding(none, true)).toBeNull();
+  });
+
+  it("counts what stops working, for them or for you", () => {
+    expect(accessEnding({ ...none, apiKeys: 2, shareLinks: 3 }, false)).toBe(
+      "2 API keys and 3 share links they made will stop working.",
+    );
+    expect(accessEnding({ ...none, shareLinks: 1 }, true)).toBe(
+      "1 share link you made will stop working.",
+    );
+    expect(accessEnding({ apiKeys: 1, shareLinks: 2, invitations: 1 }, false)).toBe(
+      "1 API key, 2 share links and 1 invitation they made will stop working.",
+    );
   });
 });
