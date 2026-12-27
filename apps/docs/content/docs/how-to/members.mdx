@@ -64,7 +64,7 @@ started keeping track. Hover over it for the date and time (UTC).
 It counts any page they open and anything they do while signed in, and it's kept to the hour, so
 "Active in the last hour" is as close as it gets. It doesn't count:
 
-- API keys and the MCP server: a key belongs to the workspace, not to a person;
+- API keys and the MCP server: a key's calls come from a script or an assistant, not its maker;
 - people opening a share link, who aren't members;
 - anyone else viewing the workspace as them, such as support staff helping them.
 
@@ -75,3 +75,17 @@ Members don't see it.
 Owners change roles on **Members**. Owners can remove anyone, admins can remove members, and
 anyone can leave a workspace with **Leave…**. The only owner can't leave or step down: make someone
 else an owner first.
+
+Removing someone, or leaving, also revokes everything that person made that works without them
+signing in:
+
+- their [API keys](./query-the-api.mdx), the [MCP key](./connect-mcp-clients.mdx)
+  too if they made it;
+- their [share links](./share-links.mdx), expired ones included;
+- the invitations they sent that haven't been accepted yet.
+
+The confirmation says how many, for example "2 API keys and 3 share links they made will stop
+working." They stop at once, in the same step as the removal. Keys and links stay listed as
+**Revoked**, so you can see what was cut off. If a script, an assistant or a reader still needs access,
+make a new key or link as someone staying in the workspace, or invite the person again. What they
+made in other workspaces isn't touched.

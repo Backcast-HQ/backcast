@@ -3,8 +3,8 @@
 // hour per person and workspace, off the request's path: the write runs in its own short
 // transaction that the request never waits for, and a failed write is dropped.
 //
-// API keys don't count: a key belongs to the workspace, not to a person (its created_by is only who
-// made it, and is cleared when they leave), so a script's calls say nothing about anyone. Share
+// API keys don't count: a key's calls come from a script, not its maker (created_by is only who made
+// it; the key is revoked when they leave), so they say nothing about anyone. Share
 // links don't either: their reader isn't a member, and they never pass through withMember.
 import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { memberships } from "./schema/tenancy.ts";

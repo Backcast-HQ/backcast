@@ -2,8 +2,10 @@
 // inside the workspace (withMember), under RLS; the caller decides which roles may call it.
 // Accepting an invitation happens before the person is a member, so it's in system.ts.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { apiKeys } from "./schema/api-keys.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
+import { shareLinks } from "./schema/share-links.ts";
 import { memberships, users, workspaces, type MembershipRole } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -107,13 +109,106 @@ export async function setMemberRole(
   return true;
 }
 
-/** Takes someone out of the workspace. False if they weren't in it. Throws LastOwnerError. */
-export async function removeMember(tx: ScopedTx, userId: string): Promise<boolean> {
+/**
+ * What a member made that opens the workspace without their sign-in, still live: API keys (the MCP
+ * key too), share links not past their expiry, and invitations not yet accepted or expired.
+ * Removing someone, or their leaving, revokes all of it (removeMember).
+ */
+export interface MemberAccess {
+  apiKeys: number;
+  shareLinks: number;
+  invitations: number;
+}
+
+const NO_ACCESS: MemberAccess = { apiKeys: 0, shareLinks: 0, invitations: 0 };
+
+// Each takes `now` to keep to what still works, or null for everything not yet revoked: an expired
+// link or invitation is revoked too, so nothing a member made can be brought back after they go
+// (an expired invitation can be sent again).
+const liveKey = (userId?: string) =>
+  and(
+    isNull(apiKeys.revokedAt),
+    userId ? eq(apiKeys.createdBy, userId) : isNotNull(apiKeys.createdBy),
+  );
+const liveLink = (now: Date | null, userId?: string) =>
+  and(
+    isNull(shareLinks.revokedAt),
+    now ? or(isNull(shareLinks.expiresAt), gt(shareLinks.expiresAt, now)) : undefined,
+    userId ? eq(shareLinks.createdBy, userId) : isNotNull(shareLinks.createdBy),
+  );
+const openInvite = (now: Date | null, userId?: string) =>
+  and(
+    isNull(invitations.acceptedAt),
+    isNull(invitations.revokedAt),
+    now ? gt(invitations.expiresAt, now) : undefined,
+    userId ? eq(invitations.invitedBy, userId) : isNotNull(invitations.invitedBy),
+  );
+
+/** Each member's live access (MemberAccess), by user id; a member with none isn't in the map. */
+export async function memberAccess(
+  tx: ScopedTx,
+  now = new Date(),
+): Promise<Map<string, MemberAccess>> {
+  const n = sql<number>`count(*)::int`;
+  const keys = await tx
+    .select({ userId: apiKeys.createdBy, n })
+    .from(apiKeys)
+    .where(liveKey())
+    .groupBy(apiKeys.createdBy);
+  const links = await tx
+    .select({ userId: shareLinks.createdBy, n })
+    .from(shareLinks)
+    .where(liveLink(now))
+    .groupBy(shareLinks.createdBy);
+  const invites = await tx
+    .select({ userId: invitations.invitedBy, n })
+    .from(invitations)
+    .where(openInvite(now))
+    .groupBy(invitations.invitedBy);
+  const out = new Map<string, MemberAccess>();
+  const add = (rows: { userId: string | null; n: number }[], field: keyof MemberAccess) => {
+    for (const r of rows) {
+      if (r.userId) out.set(r.userId, { ...(out.get(r.userId) ?? NO_ACCESS), [field]: r.n });
+    }
+  };
+  add(keys, "apiKeys");
+  add(links, "shareLinks");
+  add(invites, "invitations");
+  return out;
+}
+
+/**
+ * Takes someone out of the workspace, removed or leaving, and in the same transaction revokes their
+ * API keys (the MCP key too), share links and invitations not yet accepted, expired ones included,
+ * keeping the rows as the record: their access ends with their membership, not only their sign-in.
+ * Null if they weren't in it; otherwise how many of each were revoked. Throws LastOwnerError.
+ */
+export async function removeMember(
+  tx: ScopedTx,
+  userId: string,
+  now = new Date(),
+): Promise<MemberAccess | null> {
   const current = await memberRole(tx, userId);
-  if (!current) return false;
+  if (!current) return null;
   if (current === "owner") await keepAnOwner(tx, userId);
+  // Before the delete, which sets created_by and invited_by null on everything they made.
+  const keys = await tx
+    .update(apiKeys)
+    .set({ revokedAt: now })
+    .where(liveKey(userId))
+    .returning({ id: apiKeys.keyId });
+  const links = await tx
+    .update(shareLinks)
+    .set({ revokedAt: now })
+    .where(liveLink(null, userId))
+    .returning({ id: shareLinks.linkId });
+  const invites = await tx
+    .update(invitations)
+    .set({ revokedAt: now })
+    .where(openInvite(null, userId))
+    .returning({ id: invitations.id });
   await tx.delete(memberships).where(eq(memberships.userId, userId));
-  return true;
+  return { apiKeys: keys.length, shareLinks: links.length, invitations: invites.length };
 }
 
 /**

@@ -339,8 +339,9 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
    operate-as session with `write` may accept (it's the builder's save), never discard.
 9. **MCP drafts (migration 0095).** `api_keys.can_draft`, off unless ticked as **Can draft** when
    the MCP tab makes the key; **Make a new key** keeps it. `authenticateApiKey` answers
-   `draftsFor`: the key's `created_by` when it can draft, which is null once that member leaves
-   (the column is set null), so the key keeps reading and drafts for nobody. Such a key's server
+   `draftsFor`: the key's `created_by` when it can draft. When that member leaves, the key is now
+   revoked with them (ADR 0021, amendment 4), so it stops reading too; a key whose `created_by` is
+   null anyway (one made before that change) keeps reading and drafts for nobody. Such a key's server
    lists `draft_custom_metric`, marked not read only and not destructive, which runs the
    assistant's `draftCustomMetric` as that member: their role is checked, the draft is theirs,
    every number in its text is flagged, and the result carries `url`, the Fields page's address for

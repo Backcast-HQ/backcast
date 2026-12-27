@@ -113,3 +113,9 @@ A maintainer accepted this ADR on December 9, 2026.
    URL use `/mcp` directly. If Claude Desktop users need a no-build setup, the path is OAuth on
    `/mcp`, so they can add it as a remote connector, not an npm package. This replaces the last
    bullet of Consequences above (#402 closed).
+4. **A key ends with its maker's membership** (EJ, 2026-12-26). Migration 0012 set `created_by`
+   null when its member left, so their API keys and the MCP key kept working after they were
+   removed. Now removing someone, or their leaving, revokes every live key they made in that
+   workspace, the MCP key included, in the same transaction as the membership's delete
+   (`removeMember`; ADR 0020's amendment has the rest). MCP stays on; someone else makes a new MCP
+   key. The confirmation says how many keys will stop working.

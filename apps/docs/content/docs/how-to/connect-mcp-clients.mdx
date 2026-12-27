@@ -41,6 +41,10 @@ last used. **Make a new key** keeps what the key reads and whether it can draft.
 The MCP key is also listed on the **API keys** tab, marked **MCP**. Make a new one or revoke it
 from the MCP tab.
 
+If the person who made the MCP key is removed from the workspace or leaves, the key is revoked with
+them, and every client using it stops. MCP stays on: someone else makes a new key with **Make an
+MCP key** and updates the clients.
+
 A workspace that had a live API key before the MCP tab existed starts with MCP on, so clients
 already connected keep working. It has no MCP key until you make one with **Make an MCP key**.
 
