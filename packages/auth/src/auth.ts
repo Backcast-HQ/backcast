@@ -506,7 +506,7 @@ export function createAuth(config: AuthConfig) {
       verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
       { userId },
     );
-    const base = `${config.baseURL.replace(/\/+$/, "")}/api/auth`;
+    const base = `${config.baseURL.replace(/(?<!\/)\/+$/, "")}/api/auth`;
     const url = `${base}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`;
     return { email: user.email, name: user.name ?? "", url };
   }

@@ -143,7 +143,7 @@ export function numberToDecimal(value: number): string {
   const padded = point <= 0 ? "0".repeat(1 - point) + digits : digits.padEnd(point, "0");
   const at = Math.max(point, 1);
   const int = padded.slice(0, at).replace(/^0+(?=\d)/, "");
-  const frac = padded.slice(at).replace(/0+$/, "");
+  const frac = padded.slice(at).replace(/(?<!0)0+$/, "");
   const out = frac ? `${int}.${frac}` : int;
   return sign && /[1-9]/.test(out) ? `-${out}` : out;
 }
@@ -156,7 +156,7 @@ export function addDecimal(a: string, b: string): string {
   const sum = BigInt(ai + af.padEnd(scale, "0")) + BigInt(bi + bf.padEnd(scale, "0"));
   const digits = sum.toString().padStart(scale + 1, "0");
   const int = digits.slice(0, digits.length - scale);
-  const frac = digits.slice(digits.length - scale).replace(/0+$/, "");
+  const frac = digits.slice(digits.length - scale).replace(/(?<!0)0+$/, "");
   return frac ? `${int}.${frac}` : int;
 }
 
