@@ -20,6 +20,7 @@ import {
   brandMetrics,
   BrandReader,
   brandTargets,
+  readerFor,
   checkCount,
   checkRequest,
   type BrandFailure,
@@ -147,7 +148,10 @@ export interface PortfolioQuery {
   compare?: Compare;
   /** The ISO 4217 code to answer amounts in. Default: each brand's own. */
   currency?: string;
-  /** `internal` also gives targets the team keeps to itself. Default: `shared`. */
+  /**
+   * `internal` also gives targets the team keeps to itself. Default: `shared`, which is all a
+   * client (ADR 0060) ever gets.
+   */
   reader?: TargetReader;
   /**
    * Told of each brand that couldn't be read, which is then left out. Without it, one rejects the
@@ -339,7 +343,7 @@ const checkQuery = (query: PortfolioQuery) =>
  * A row per brand the user can see, by name, in the caller's transaction. It must be one opened with
  * `withMember` for that user, which holds it to their brands (ADR 0060): any other, `withWorkspace`'s
  * above all, reads every brand of the workspace, so it's refused with an error rather than
- * answered. Brands are read one after another, each under a savepoint, with the transaction's own
+ * answered. For a client, open it with `clients: "read"`. Brands are read one after another, each under a savepoint, with the transaction's own
  * timeouts.
  */
 export async function portfolioRows(
@@ -369,10 +373,13 @@ export async function portfolioRows(
   const brands = (await listBrands(tx)).filter((b) => !asked || asked.has(b.id));
   checkCount(brands.length);
   const now = query.now ?? new Date();
+  const reader = readerFor(member.role, query.reader);
   const rows: PortfolioBrand[] = [];
   for (const brand of brands) {
     try {
-      rows.push(await tx.transaction((inner) => portfolioBrand(inner, brand, { ...query, now })));
+      rows.push(
+        await tx.transaction((inner) => portfolioBrand(inner, brand, { ...query, reader, now })),
+      );
     } catch (error) {
       if (!query.onFailed) throw new PortfolioError([brand.id], { cause: error });
       query.onFailed({ brandId: brand.id, reason: failureOf(error) });
@@ -395,8 +402,8 @@ async function portfolio(
 ): Promise<PortfolioBrand[]> {
   checkQuery(query);
   const now = reader.now();
-  const answers = await reader.each(query, (tx, brand) =>
-    portfolioBrand(tx, brand, { ...query, now }),
+  const answers = await reader.each(query, (tx, brand, role) =>
+    portfolioBrand(tx, brand, { ...query, reader: readerFor(role, query.reader), now }),
   );
   const failed = answers.flatMap((a) => ("ok" in a ? [a] : []));
   if (failed.length > 0 && !query.onFailed) {

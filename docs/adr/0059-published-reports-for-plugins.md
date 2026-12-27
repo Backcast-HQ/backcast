@@ -111,7 +111,8 @@ The open core would otherwise lend its operator's sending address to whoever hol
   secret's hash stored.
 - **Who it's from.** The sending address is always the install's. `fromName` changes only the name
   beside it, is refused if it looks like an address or a link, and the footer always names the
-  workspace. `replyTo` must be the confirmed address of someone who is a member at the time.
+  workspace. `replyTo` must be the confirmed address of someone who is a member at the time,
+  and never a client's (ADR 0060).
 - **`brandId`** puts the brand's name, logo and accent at the top. The logo travels in the message,
   so opening it tells nobody anything.
 - **One PDF**, `attachment`, up to 10 MB, whose bytes must be a PDF's.

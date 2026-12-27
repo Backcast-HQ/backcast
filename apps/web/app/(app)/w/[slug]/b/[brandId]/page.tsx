@@ -8,6 +8,7 @@ import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { ConnectionsDown } from "../../../../../../components/connections-down.tsx";
 import { PrintButton, PrintInLight } from "../../../../../../components/print-button.tsx";
 import { SavedReportBody } from "../../../../../../components/reports/saved-report-body.tsx";
+import { isClient, pageReader } from "../../../../../../lib/clients.ts";
 import { appNow } from "../../../../../../lib/clock.ts";
 import { downConnections } from "../../../../../../lib/connections.ts";
 import { loadDashboard } from "../../../../../../lib/dashboard.ts";
@@ -36,24 +37,32 @@ export default async function OverviewPage({
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const query = await searchParams;
-  const internal = one(query.internal) === "1";
+  const client = isClient(ctx.workspace.role);
+  const reader = pageReader(ctx.workspace.role, one(query.internal) === "1");
+  const internal = reader === "internal";
   const locale = pickLocale((await headers()).get("accept-language"));
-  // A read-only workspace saves nothing: a brand with no Dashboard yet shows the starter unsaved.
-  const make = (await readOnly(ctx.workspace)) === null;
+  // A read-only workspace saves nothing, nor does a client's visit (ADR 0060): a brand with no
+  // Dashboard yet shows the starter unsaved.
+  const make = !client && (await readOnly(ctx.workspace)) === null;
 
-  const loaded = await inWorkspace(ctx, async (tx) => {
-    const dashboard = await loadDashboard(tx, {
-      brandId,
-      userId: ctx.user.id,
-      make,
-      now: appNow(),
-      tabId: one(query.tab),
-      picks: one(query.c),
-      reader: internal ? "internal" : "shared",
-    });
-    if (!dashboard) return null;
-    return { dashboard, connections: await listBrandConnections(tx, brandId) };
-  });
+  const loaded = await inWorkspace(
+    ctx,
+    async (tx) => {
+      const dashboard = await loadDashboard(tx, {
+        brandId,
+        userId: ctx.user.id,
+        make,
+        now: appNow(),
+        tabId: one(query.tab),
+        picks: one(query.c),
+        reader,
+      });
+      if (!dashboard) return null;
+      // Which connections are down is the team's to know.
+      return { dashboard, connections: client ? [] : await listBrandConnections(tx, brandId) };
+    },
+    { clients: "read" },
+  );
   if (!loaded) notFound();
   const { dashboard } = loaded;
   const { brand, report } = dashboard;
@@ -80,7 +89,7 @@ export default async function OverviewPage({
         title={brand.name}
         actions={
           <>
-            {report ? (
+            {report && !client ? (
               <Button size="sm" variant="secondary" asChild className="print:hidden">
                 <Link href={`${base}/reports/${report.id}/edit`} aria-label="Edit the Dashboard">
                   Edit
@@ -105,7 +114,7 @@ export default async function OverviewPage({
           locale={locale}
           picks={one(query.c)}
           internal={internal}
-          internalToggle={`?${otherReader.toString()}`}
+          internalToggle={client ? undefined : `?${otherReader.toString()}`}
           overviewTab={dashboard.definition.tabs[0]?.id}
           notes={
             make

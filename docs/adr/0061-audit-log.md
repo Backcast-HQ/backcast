@@ -136,7 +136,14 @@ calls itself: how long to keep a log is the host's promise to make.
 - No actor columns were added. Who published a version is already in `report_versions.saved_by`, and
   a removed connection's row is deleted by its purge, so a column there would last minutes. The
   event names both.
-- `brand.archived` and `member.scope_changed` are in `AUDIT_ACTIONS`, but nothing in the core
-  archives a brand or limits a member to some brands yet.
+- `brand.archived` is in `AUDIT_ACTIONS`, but nothing in the core archives a brand yet.
+- `member.scope_changed` is written when someone's brands change (ADR 0060), beside
+  `member.role_changed` when their role does. What the change revokes is logged as when someone is
+  removed, saying that the person now sees less. An invitation to some brands, or as a client, has a
+  sentence of its own.
+- Under ADR 0060, only someone with every brand reads the log inside the app's own transactions: it
+  names other brands and people. Anyone writes to it: the policies are on reading alone, so a client
+  who leaves is logged. A client's other transactions are read-only and change nothing to log.
+  Sign-ins are written as the workspace, not as the member, since the log is the workspace's.
 - Making a workspace isn't recorded: the host can't be asked about a workspace that doesn't exist
   yet. A deletion is recorded when an owner schedules or cancels it, not when a host does.

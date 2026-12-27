@@ -1,4 +1,5 @@
 import { SettingsTabs } from "../../../../../components/settings-tabs.tsx";
+import { isClient } from "../../../../../lib/clients.ts";
 import { settingsNav } from "../../../../../lib/workspace-nav.ts";
 import { requireWorkspace } from "../../../../../lib/workspace.ts";
 
@@ -14,7 +15,9 @@ export default async function SettingsLayout({
   const { workspace } = await requireWorkspace(slug);
   return (
     <>
-      <SettingsTabs items={settingsNav(workspace.slug, workspace.role)} />
+      {isClient(workspace.role) ? null : (
+        <SettingsTabs items={settingsNav(workspace.slug, workspace.role)} />
+      )}
       {children}
     </>
   );

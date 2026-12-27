@@ -24,6 +24,28 @@ const NO_BRAND: Record<string, string> = {
   pseudonym_erasures: "one-way hashes, for the worker",
   "wh.fx_rates": "exchange rates, the same for everyone",
 };
+/** Tables a client (ADR 0060) reads as anyone with their brands does: what a report is made of. */
+const CLIENT_READS = new Set([
+  "workspaces",
+  "users", // through memberships, which shows a client only themselves
+  "brands",
+  "brand_logos",
+  "connections", // which sources a query may read; no page of a client's shows them
+  "sync_state", // how far each source is complete
+  "connection_field_picks",
+  "brand_lead_actions",
+  "brand_purchase_actions",
+  "engagements",
+  "efforts",
+  "effort_links",
+  "target_versions", // through targets, which shows only shared ones
+  "custom_dimensions",
+  "custom_metrics",
+  "lookup_tables",
+  "lookup_entries",
+]);
+/** Read by a client only where a condition holds: tested in client-role.test.ts. */
+const CLIENT_SOME = ["targets", "brand_notes", "reports", "report_versions"];
 /** Read by everyone where brand_id is null; each has rows with a brand too. */
 const WORKSPACE_WIDE = ["custom_dimensions", "custom_metrics", "lookup_tables"];
 /** Held to people rather than one brand's rows: tested in brand-scopes.test.ts. */
@@ -205,12 +227,12 @@ describe.runIf(adminUrl)("brand scope policies", () => {
     const { rows } = await admin.query<{ name: string; policy: string; expr: string }>(
       `select polrelid::regclass::text as name, polname as policy,
          coalesce(pg_get_expr(polqual, polrelid), pg_get_expr(polwithcheck, polrelid)) as expr
-       from pg_policy where polname like 'brand_scope%'`,
+       from pg_policy where polname ~ '^(brand|client)_scope'`,
     );
     for (const { name, policy, expr } of rows) {
       const bare = expr.replaceAll(/SELECT (app_\w+)\(\)/g, "");
       expect(bare, `${name} ${policy}`).not.toMatch(
-        /app_(all_brands|brand_ids|connection_ids|member_id)\(/,
+        /app_(all_brands|brand_ids|connection_ids|member_id|is_client)\(/,
       );
     }
   });
@@ -245,6 +267,38 @@ describe.runIf(adminUrl)("brand scope policies", () => {
     // Still only inside the workspace.
     await as({ ...member("*"), "app.workspace_id": randomUUID() }, async () => {
       for (const { name } of scoped) expect(await seen(name), name).toEqual([]);
+    });
+  });
+
+  it("hides from a client every table but those listed", async () => {
+    const reads = (name: string) =>
+      CLIENT_READS.has(name) || CLIENT_SOME.includes(name) || name.startsWith("wh.");
+    const { rows } = await admin.query<{ name: string }>(
+      `select polrelid::regclass::text as name from pg_policy
+       where polname = 'client_scope' and not polpermissive and polcmd in ('*', 'r')
+         and polroles = array['backcast_app'::regrole::oid]`,
+    );
+    const covered = new Set(rows.map((r) => r.name));
+    // A new table fails here until it has a client_scope policy or is listed as read, with care.
+    const undecided = tables.filter(
+      (t) => !covered.has(t.name) && !CLIENT_READS.has(t.name) && !t.name.startsWith("wh."),
+    );
+    expect(undecided.map((t) => t.name)).toEqual([]);
+    // A client whose role was never set is still one: the least anyone gets.
+    for (const role of ["client", undefined]) {
+      const { "app.member_role": _, ...rest } = member(`{${MINE}}`);
+      await as({ ...rest, ...(role ? { "app.member_role": role } : {}) }, async () => {
+        for (const { name } of scoped) {
+          // The rows seeded are internal, unpublished and undecided: nothing of these four shows,
+          // nor what hangs off them.
+          const some = CLIENT_SOME.includes(name) || name === "target_versions";
+          expect(await seen(name), name).toEqual(reads(name) && !some ? ["mine"] : []);
+        }
+      });
+    }
+    // Nobody else is touched by it.
+    await as({ ...member("*"), "app.member_role": "admin" }, async () => {
+      for (const { name } of scoped) expect(await seen(name), name).toEqual(["mine", "theirs"]);
     });
   });
 

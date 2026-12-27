@@ -41,7 +41,7 @@ export function invitationEmail(input: {
   to: string;
   workspace: string;
   inviter: string;
-  role: "admin" | "member";
+  role: "admin" | "member" | "client";
   link: string;
   days: number;
 }): EmailMessage {
@@ -52,7 +52,7 @@ export function invitationEmail(input: {
     workspace: clipName(input.workspace) || "a workspace",
     inviter: clipName(input.inviter) || "Someone",
   };
-  const role = input.role === "admin" ? "an admin" : "a member";
+  const role = { admin: "an admin", member: "a member", client: "a client" }[input.role];
   const subject = `${input.inviter} invited you to ${input.workspace} on Backcast`;
   const text = [
     `${input.inviter} invited you to join ${input.workspace} on Backcast as ${role}.`,

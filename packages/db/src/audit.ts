@@ -19,12 +19,14 @@ const INVITED: Record<InvitationRole | "member_scoped" | "resent", string> = {
   admin: "Invited someone to join as an admin.",
   member: "Invited someone to join as a member.",
   member_scoped: "Invited someone to join as a member who sees only some brands.",
+  client: "Invited someone to join as a client.",
   resent: "Sent an invitation again.",
 };
 const ROLE_CHANGED: Record<MembershipRole, string> = {
   owner: "Made someone an owner.",
   admin: "Made someone an admin.",
   member: "Made someone a member.",
+  client: "Made someone a client.",
 };
 
 /**

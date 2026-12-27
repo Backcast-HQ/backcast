@@ -521,6 +521,8 @@ export {
   discardDraft,
   ensureDashboard,
   getPublishedReport,
+  listReportsAsPublished,
+  type ReportAsPublished,
   getReport,
   KEEP_DRAFT_SAVES,
   listReportHistory,

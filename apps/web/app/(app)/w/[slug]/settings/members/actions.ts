@@ -206,7 +206,7 @@ export const changeRole = workspaceAction(
   ): Promise<MemberActionState> {
     const ctx = await requireWorkspace(slug);
     const next = text(form, "role");
-    const role = MEMBERSHIP_ROLES.find((r) => r === next);
+    const role = MEMBERSHIP_ROLES.find((r) => r === next && r !== "client");
     if (!role) return { error: "Choose owner, admin or member." };
     const outcome = await changePeople(() =>
       inWorkspace(ctx, async (tx, actor) => {
@@ -268,7 +268,8 @@ export const removeFromWorkspace = workspaceAction(
           }
           // Leaving a workspace scheduled for deletion is allowed (the wrapper lets only that by).
         },
-        { whileLocked: true },
+        // A client may leave (ADR 0060), and the wrapper lets them ask for nothing else.
+        { whileLocked: true, ...(userId === ctx.user.id ? { clients: "write" as const } : {}) },
       ),
     );
     if (outcome === null) return { error: NOT_SAVED };
@@ -285,5 +286,6 @@ export const removeFromWorkspace = workspaceAction(
     allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id,
     // And in one scheduled for deletion (ADR 0039).
     allowLocked: (ctx, _slug, userId) => userId === ctx.user.id,
+    allowClients: (ctx, _slug, userId) => userId === ctx.user.id,
   },
 );

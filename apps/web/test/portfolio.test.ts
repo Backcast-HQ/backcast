@@ -420,6 +420,28 @@ describe.runIf(adminUrl)("portfolioRows", () => {
         const through = await query.portfolio({ workspaceId: WS, userId: user, ...days, ...q });
         expect(through.map((b) => b.brandId)).toEqual([quiet]);
       }
+      // A client gets the shared targets of their brands alone, whatever the host asks for.
+      await c.tenant.withWorkspace(WS, (tx) =>
+        setMemberAccess(tx, user, { role: "client", brandIds: [demo] }),
+      );
+      const asked = { userId: user, ...days, reader: "internal" as const };
+      const inTx = await withMember(
+        c.tenant,
+        user,
+        WS,
+        (tx) => portfolioRows(tx, { ...asked, now }),
+        { clients: "read" },
+      );
+      const shared = await query.portfolio({ workspaceId: WS, ...asked });
+      for (const [row, ...rest] of [inTx, shared]) {
+        expect(rest).toEqual([]);
+        expect(row?.brandId).toBe(demo);
+        expect(row?.tiles.length).toBeGreaterThan(0);
+        expect(row?.targets.map((t) => t.metric).sort()).toEqual([
+          "aov@shopify",
+          "revenue@shopify",
+        ]);
+      }
       await hold([]);
       expect(await rows()).toEqual([]);
       expect(await query.portfolio({ workspaceId: WS, userId: user, ...days })).toEqual([]);

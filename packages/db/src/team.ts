@@ -98,7 +98,7 @@ export function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** Thrown for a role and brands that don't go together: an owner or admin has every brand. */
+/** Thrown for a role and brands that don't go together: owners and admins have every brand, clients never. */
 export class ScopeError extends Error {
   constructor(message: string) {
     super(message);
@@ -107,7 +107,8 @@ export class ScopeError extends Error {
 }
 
 /** Whether a role can be held to some of the workspace's brands (ADR 0060). */
-export const canBeScoped = (role: MembershipRole): boolean => role === "member";
+export const canBeScoped = (role: MembershipRole): boolean =>
+  role === "member" || role === "client";
 
 /** How long a change to someone's access waits for a row before it gives up. */
 const LOCK_TIMEOUT_MS = 2_000;
@@ -149,7 +150,10 @@ export function isLockFailure(error: unknown): boolean {
 
 /** The brand ids without repeats, or null for every brand, once they fit the role. */
 function checkScope(role: MembershipRole, brandIds: readonly string[] | null): string[] | null {
-  if (brandIds === null) return null;
+  if (brandIds === null) {
+    if (role === "client") throw new ScopeError("a client is given brands, never every one");
+    return null;
+  }
   if (!canBeScoped(role)) throw new ScopeError(`a workspace's ${role} has every brand`);
   return [...new Set(brandIds)];
 }
@@ -161,7 +165,7 @@ const SCOPE_BRAND = {
 };
 
 /**
- * The workspace's members: owners first, then admins, then members, each by name. Someone held to
+ * The workspace's members: owners first, then admins, then members, then clients, each by name. Someone held to
  * some brands gets only the people with every brand and those who share one of theirs, named with
  * the shared brands alone: RLS leaves out the rest.
  */
@@ -179,7 +183,7 @@ export async function listMembers(tx: ScopedTx): Promise<Member[]> {
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .orderBy(
-      sql`case ${memberships.role} when 'owner' then 0 when 'admin' then 1 else 2 end`,
+      sql`case ${memberships.role} when 'owner' then 0 when 'admin' then 1 when 'member' then 2 else 3 end`,
       asc(sql`coalesce(${users.name}, ${users.email})`),
       asc(users.email),
     );
@@ -234,9 +238,11 @@ async function keepAnOwner(tx: ScopedTx, userId: string): Promise<void> {
 }
 
 /**
- * Changes a member's role, and nothing else: a member stays held to the brands they were, and an
- * owner or admin gets every brand. Someone who may no longer invite loses the invitations they sent
- * (setMemberAccess). False if they aren't a member. Throws LastOwnerError.
+ * Changes a member's role, and nothing else: a member or client stays held to the brands they were,
+ * and an owner or admin gets every brand. Someone made a client keeps none that are archived, which
+ * nobody has chosen to show them. Someone who may no longer invite loses the invitations they sent
+ * (setMemberAccess). False if they aren't a member. Throws LastOwnerError, and ScopeError for making
+ * someone with every brand a client: setMemberAccess names their brands.
  */
 export async function setMemberRole(
   tx: ScopedTx,
@@ -244,7 +250,14 @@ export async function setMemberRole(
   role: MembershipRole,
   now = new Date(),
 ): Promise<boolean> {
-  const scope = canBeScoped(role) ? ((await getMembership(tx, userId))?.brandIds ?? null) : null;
+  let scope = canBeScoped(role) ? ((await getMembership(tx, userId))?.brandIds ?? null) : null;
+  if (scope && role === "client" && (await memberRole(tx, userId)) !== "client") {
+    const archived = await tx
+      .select({ id: brands.id })
+      .from(brands)
+      .where(and(inArray(brands.id, scope), isNotNull(brands.archivedAt)));
+    scope = scope.filter((id) => !archived.some((b) => b.id === id));
+  }
   return (await setMemberAccess(tx, userId, { role, brandIds: scope }, now)) !== null;
 }
 
@@ -272,10 +285,12 @@ export async function getMembership(tx: ScopedTx, userId: string): Promise<Membe
  * every brand or one they've lost, and share links to a brand they've lost. Someone whose role can't
  * invite loses the invitations they sent, whatever their brands: one they sent as an admin, to an
  * address of their own, would make them an admin again. An open invitation to them goes too, which
- * could give back what this takes. The rows stay as the record, as when someone is removed.
+ * could give back what this takes. Someone made a client loses every key and link they made: they're
+ * outside the team. The rows stay as the record, as when someone is removed.
  *
  * Null if they aren't a member; otherwise how many of each were revoked. Throws LastOwnerError,
- * and ScopeError for an owner or admin with a list. The caller decides who may.
+ * and ScopeError for an owner or admin with a list or a client without one. The caller decides who
+ * may.
  */
 export async function setMemberAccess(
   tx: ScopedTx,
@@ -306,7 +321,10 @@ export async function setMemberAccess(
     await recordAudit(tx, "member.role_changed", person, access.role);
   }
   if (!sameScope(current.brandIds, brandIds)) await recordAudit(tx, "member.scope_changed", person);
-  const made = brandIds === null ? NOTHING : await revokeMade(tx, userId, now, brandIds);
+  const made =
+    brandIds === null
+      ? NOTHING
+      : await revokeMade(tx, userId, now, access.role === "client" ? undefined : brandIds);
   await recordRevoked(tx, made, "access_changed");
   const { sent, to } = await revokeInvites(tx, userId, now, !mayInvite(access.role));
   await recordInvitesRevoked(tx, sent, "role_changed");
@@ -502,7 +520,8 @@ export async function memberAccess(
  * Locks a member's row before what they made is revoked, and gives their role: something they're
  * making right now (withMember's `hold`) is finished first, so it's among what's revoked, or waits
  * and finds their new access. Null if they aren't a member. Row level security applies the
- * policies on updating to a lock too, so a row that's there and can't be locked is an error.
+ * policies on updating to a lock too, so a row that's there and can't be locked is an error; but not
+ * a client's own as they leave, who may change no membership and has made nothing to wait for.
  *
  * Someone who'd stop being an owner (`unowned`) is refused if they're the only one. The owners are
  * locked before the row, in one order whoever is changed, so two owners changing each other wait
@@ -521,7 +540,8 @@ async function lockMember(
     .where(eq(memberships.userId, userId))
     .for("update");
   const role = locked[0]?.role ?? (await memberRole(tx, userId));
-  if (role && locked.length === 0) throw new Error("the membership couldn't be locked");
+  if (role && role !== "client" && locked.length === 0)
+    throw new Error("the membership couldn't be locked");
   // Made an owner since it was read.
   if (unowned && role === "owner" && before !== "owner") await keepAnOwner(tx, userId);
   return role;

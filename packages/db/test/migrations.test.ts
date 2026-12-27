@@ -1031,6 +1031,9 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await c.query(noBlends.down);
     await c.query(noOffers.down);
     await c.query(byBackcast.down);
+    // 0123's policies read the published version; its own down takes them away before these run.
+    await c.query("drop policy client_scope on reports");
+    await c.query("drop policy client_scope on report_versions");
     await c.query(dashboard.down);
     await c.query(lock.down);
     await c.query(versions.down);
@@ -1307,6 +1310,10 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
   it("0122 holds members to brands, and its down removes them rather than widening them", async () => {
     const migration = loadMigrations().find((m) => m.id === "0122_brand_scopes");
     if (!migration) throw new Error("0122_brand_scopes is missing");
+    // 0123 builds on it, so it goes first and comes back last.
+    const clients = loadMigrations().find((m) => m.id === "0123_client_role");
+    if (!clients) throw new Error("0123_client_role is missing");
+    await c.query(clients.down);
     const [ws, brand, owner, scoped, admin] = Array.from({ length: 5 }, () => randomUUID());
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0122')", [ws]);
     await c.query(
@@ -1366,6 +1373,51 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await c.query(migration.up);
     await c.query("delete from workspaces where id = $1", [ws]);
     await c.query("delete from users where id = any($1)", [[owner, scoped, admin]]);
+    await c.query(clients.up);
+  });
+
+  it("0123 adds the client role, always held to brands, and its down removes clients", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0123_client_role");
+    if (!migration) throw new Error("0123_client_role is missing");
+    const [ws, owner, client] = Array.from({ length: 3 }, () => randomUUID());
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0123')", [ws]);
+    const join = async (user: string | undefined, role: string, all: boolean) => {
+      await c.query("insert into users (id, email) values ($1, $2) on conflict do nothing", [
+        user,
+        `${user}@example.com`,
+      ]);
+      await c.query(
+        "insert into memberships (workspace_id, user_id, role, all_brands) values ($1, $2, $3, $4)",
+        [ws, user, role, all],
+      );
+    };
+    await join(owner, "owner", true);
+    await expect(join(client, "client", true)).rejects.toThrow(/memberships_scope_check/);
+    await join(client, "client", false);
+    for (const role of ["owner", "admin"]) {
+      await expect(
+        c.query("update memberships set role = $1 where user_id = $2", [role, client]),
+      ).rejects.toThrow(/memberships_scope_check/);
+    }
+    const invite = (all: boolean) =>
+      c.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at, all_brands)
+         values ($1, gen_random_uuid(), 'c@example.com', 'client', $2, now() + interval '1 day', $3)`,
+        [ws, "c".repeat(64), all],
+      );
+    await expect(invite(true)).rejects.toThrow(/invitations_scope_check/);
+    await invite(false);
+
+    await c.query(migration.down);
+    const { rows } = await c.query("select user_id from memberships where workspace_id = $1", [ws]);
+    expect(rows).toEqual([{ user_id: owner }]);
+    expect((await c.query("select 1 from invitations")).rows).toEqual([]);
+    await expect(join(client, "client", false)).rejects.toThrow(/memberships_role_check/);
+    const left = await c.query("select 1 from pg_policies where policyname like 'client_scope%'");
+    expect(left.rows).toEqual([]);
+    await c.query(migration.up);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = any($1)", [[owner, client]]);
   });
 
   // Before 0037's test, whose down and up put back 0037's own list of kinds.

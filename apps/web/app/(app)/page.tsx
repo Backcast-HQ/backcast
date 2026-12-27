@@ -16,7 +16,7 @@ import { workspaceUrl } from "../../lib/workspace-hosts.ts";
 export const metadata: Metadata = { title: "Workspaces" };
 
 const NAV: readonly NavItem[] = [{ href: "/", label: "Workspaces", icon: "overview" }];
-const ROLE = { owner: "Owner", admin: "Admin", member: "Member" } as const;
+const ROLE = { owner: "Owner", admin: "Admin", member: "Member", client: "Client" } as const;
 
 /**
  * The workspaces the signed-in person belongs to. With exactly one, it opens that one (the

@@ -1,10 +1,11 @@
-import { listInvitations, listMembers, memberAccess } from "@backcast/db";
+import { listBrands, listInvitations, listMembers, memberAccess } from "@backcast/db";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { InviteButton } from "../../../../../../components/invite-form.tsx";
 import { NewBadge, NewMarksProvider } from "../../../../../../components/new-marks.tsx";
+import { isClient } from "../../../../../../lib/clients.ts";
 import { hidesPeople, visibleMembers } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail } from "../../../../../../lib/email.ts";
 import { RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
@@ -19,7 +20,11 @@ import {
   canSeeActivity,
   ROLE_COPY,
 } from "../../../../../../lib/members.ts";
-import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import {
+  inWorkspace,
+  requireWorkspace,
+  type WorkspaceContext,
+} from "../../../../../../lib/workspace.ts";
 import { changeRole, inviteMember, removeFromWorkspace, revokeInvite } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Members" };
@@ -35,6 +40,7 @@ export const metadata: Metadata = { title: "Members" };
 export default async function MembersPage({ params }: PageProps<"/w/[slug]/settings/members">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
+  if (isClient(ctx.workspace.role)) return <ClientAccess ctx={ctx} />;
   const locale = pickLocale((await headers()).get("accept-language"));
   const { members, invitations, access, role } = await inWorkspace(ctx, async (tx, role) => ({
     members: visibleMembers(
@@ -162,6 +168,40 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
           </section>
         ) : null}
       </NewMarksProvider>
+    </>
+  );
+}
+
+/** A client's own page (ADR 0060): which brands they can open, and leaving. Nobody else is named. */
+async function ClientAccess({ ctx }: { ctx: WorkspaceContext }) {
+  const brands = await inWorkspace(ctx, (tx) => listBrands(tx), { clients: "read" });
+  return (
+    <>
+      <PageHeader eyebrow={ctx.workspace.name} title="Your access" />
+      <Card className="flex max-w-xl flex-col gap-3">
+        <p className="text-sm text-text-2">
+          You&apos;re signed in as {ctx.user.email}. You can read the dashboards and published
+          reports of {brands.length > 0 ? "these brands" : "the brands shared with you"}, and change
+          nothing in them.
+        </p>
+        {brands.length > 0 ? (
+          <ul aria-label="Your brands" className="flex flex-wrap gap-2">
+            {brands.map((b) => (
+              <li key={b.id}>
+                <Badge>{b.name}</Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-text-2">No brands are shared with you yet.</p>
+        )}
+        <RemoveForm
+          action={removeFromWorkspace.bind(null, ctx.workspace.slug, ctx.user.id)}
+          self
+          name={ctx.user.name ?? ctx.user.email}
+          id="you"
+        />
+      </Card>
     </>
   );
 }

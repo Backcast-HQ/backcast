@@ -2,6 +2,7 @@
 // workspace read only (lib/workspace-access.ts); then each action answers with the host's message
 // instead of running. test/workspace-actions.test.ts fails if a server action skips the wrapper.
 import "server-only";
+import { CLIENT_REFUSAL, isClient } from "./clients.ts";
 import { currentOperateAs, operateAsRefusal, type OperateAsUse } from "./operate-as.ts";
 import { hostServices } from "./plugins.ts";
 import { workspaceAccess } from "./workspace-access.ts";
@@ -10,8 +11,8 @@ import { requireWorkspace, type WorkspaceContext } from "./workspace.ts";
 
 /**
  * The workspace addresses an action's arguments name: a first argument that's a string (the slug,
- * bound by the page), and every `slug` in a FormData argument. All of them, not just the first: the
- * action may read a different one of two `slug` fields than this guard would.
+ * bound by the page), every `slug` in a FormData argument, and a plain object's own `slug`. All of
+ * them, not just the first: the action may read a different one than this guard would.
  */
 export function actionSlugs(args: readonly unknown[]): string[] {
   const slugs = new Set<string>();
@@ -19,9 +20,11 @@ export function actionSlugs(args: readonly unknown[]): string[] {
   for (const arg of args) {
     if (arg instanceof FormData) {
       for (const value of arg.getAll("slug")) if (typeof value === "string") slugs.add(value);
+    } else if (arg !== null && typeof arg === "object" && "slug" in arg) {
+      if (typeof arg.slug === "string") slugs.add(arg.slug);
     }
   }
-  // An empty slug names no workspace: the action's own checks refuse it.
+  // An empty slug names no workspace.
   slugs.delete("");
   return [...slugs];
 }
@@ -45,14 +48,19 @@ export interface WorkspaceActionOptions<A extends unknown[]> {
    * canceling the deletion, and leaving. Everything else is refused while it's locked.
    */
   allowLocked?: (ctx: WorkspaceContext, ...args: A) => boolean;
+  /**
+   * Runs the action for a client (ADR 0060) when this says so: leaving, alone. Without it a client
+   * is refused, whatever the action would have checked. test/client-role.test.ts holds the list.
+   */
+  allowClients?: (ctx: WorkspaceContext, ...args: A) => boolean;
 }
 
 /**
  * Wraps a server action that changes a workspace. Before it runs, each workspace its arguments
  * name is checked (membership, then the host's access, both once per request); if any is read
  * only, the action doesn't run and `refused` turns the host's message into what the form shows.
- * It fails closed: arguments it can't read a workspace from (no slug, or a list or Map posted
- * where a form belongs, which the action could still read a slug from) are refused.
+ * It fails closed, host or no host: arguments it can't read a workspace from (no slug, or a list or
+ * Map posted where a form belongs, which the action could still read a slug from) are refused.
  */
 export function workspaceAction<A extends unknown[], R>(
   refused: (message: string) => NoInfer<R>,
@@ -70,9 +78,14 @@ export function workspaceAction<A extends unknown[], R>(
     // refused host or no host: the action could read a locked workspace's slug from it.
     if (!args.every(readableArg)) return refused(UNCHECKED);
     const slugs = actionSlugs(args);
+    if (slugs.length === 0) return refused(UNCHECKED);
     // A workspace scheduled for deletion is locked (ADR 0039), host or no host.
     for (const slug of slugs) {
       const ctx = await requireWorkspace(slug);
+      // A client changes nothing, in any action that doesn't say otherwise.
+      if (isClient(ctx.workspace.role) && !options.allowClients?.(ctx, ...args)) {
+        return refused(CLIENT_REFUSAL);
+      }
       const after = ctx.workspace.deleteAfter;
       if (after && !(!operating && options.allowLocked?.(ctx, ...args))) {
         return refused(deletionLockMessage(after));
@@ -80,7 +93,6 @@ export function workspaceAction<A extends unknown[], R>(
     }
     // With no host service every workspace is full access: nothing to ask.
     if (!hostServices().workspaceAccess) return action(...args);
-    if (slugs.length === 0) return refused(UNCHECKED);
     for (const slug of slugs) {
       const ctx = await requireWorkspace(slug);
       const access = await workspaceAccess(ctx.workspace.id, ctx.workspace.slug);

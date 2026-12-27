@@ -12,6 +12,7 @@ import { DuplicateReportButton } from "../../../../../../../../components/report
 import { ShareLinkCard } from "../../../../../../../../components/share-link-card.tsx";
 import { ShareLinkButton } from "../../../../../../../../components/share-link-dialog.tsx";
 import { SavedReportBody } from "../../../../../../../../components/reports/saved-report-body.tsx";
+import { isClient, pageReader } from "../../../../../../../../lib/clients.ts";
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
@@ -52,51 +53,58 @@ export default async function SavedReportPage({
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
   const query = await searchParams;
-  const internal = one(query.internal) === "1";
+  const client = isClient(ctx.workspace.role);
+  const reader = pageReader(ctx.workspace.role, one(query.internal) === "1");
+  const internal = reader === "internal";
   const now = appNow();
   // A read-only workspace adds no notes from a chart.
-  const writable = (await readOnly(ctx.workspace)) === null;
-  const data = await inWorkspace(ctx, async (tx, role) => {
-    const brand = await getBrand(tx, brandId);
-    if (!brand) return null;
-    // The published version, or the draft of a report never published, labeled as one.
-    const report = await shownReport(tx, brandId, reportId);
-    if (!report) return null;
-    const read = readDefinition(report.definition);
-    // The brand's fields and lookups by name (ADR 0043).
-    const names = await brandDimensionNames(tx, brandId);
-    // This report's share links, as this member may see them (ADR 0020).
-    const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
-    const links = await loadShareLinks(tx, who, brandId, now, reportId);
-    if (!read.ok) return { brand, report, names, links, role, problems: read.problems } as const;
-    const definition = read.definition;
-    const today = todayIn(brand.reportingTimeZone, now);
-    const values = readControlValues(definition.controls, one(query.c));
-    const { all, pages } = await runReportPages(tx, {
-      brandId,
-      definition,
-      tabId: one(query.tab),
-      all: asksAllPages(one(query.pages)),
-      values,
-      today,
-      now,
-      reader: internal ? "internal" : "shared",
-    });
-    const resolved = pages[0].resolved;
-    const choices = await filterChoices(tx, { brandId, definition, resolved, now });
-    return {
-      brand,
-      report,
-      names,
-      links,
-      role,
-      definition,
-      all,
-      pages,
-      choices,
-      problems: null,
-    } as const;
-  });
+  const writable = !client && (await readOnly(ctx.workspace)) === null;
+  const data = await inWorkspace(
+    ctx,
+    async (tx, role) => {
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return null;
+      // The published version, or the draft of a report never published, labeled as one: which a
+      // client (ADR 0060) never gets, as RLS shows them published reports only.
+      const report = await shownReport(tx, brandId, reportId);
+      if (!report) return null;
+      const read = readDefinition(report.definition);
+      // The brand's fields and lookups by name (ADR 0043).
+      const names = await brandDimensionNames(tx, brandId);
+      // This report's share links, as this member may see them (ADR 0020).
+      const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
+      const links = await loadShareLinks(tx, who, brandId, now, reportId);
+      if (!read.ok) return { brand, report, names, links, role, problems: read.problems } as const;
+      const definition = read.definition;
+      const today = todayIn(brand.reportingTimeZone, now);
+      const values = readControlValues(definition.controls, one(query.c));
+      const { all, pages } = await runReportPages(tx, {
+        brandId,
+        definition,
+        tabId: one(query.tab),
+        all: asksAllPages(one(query.pages)),
+        values,
+        today,
+        now,
+        reader,
+      });
+      const resolved = pages[0].resolved;
+      const choices = await filterChoices(tx, { brandId, definition, resolved, now });
+      return {
+        brand,
+        report,
+        names,
+        links,
+        role,
+        definition,
+        all,
+        pages,
+        choices,
+        problems: null,
+      } as const;
+    },
+    { clients: "read" },
+  );
   if (!data) notFound();
   const { brand, report, names, links } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
@@ -109,37 +117,41 @@ export default async function SavedReportPage({
       }
       title={report.name}
       actions={
-        <>
-          <Badge className="print:hidden">
-            {report.version === null ? "Draft, not published" : `Version ${report.version}`}
-          </Badge>
-          <Button size="sm" variant="secondary" asChild className="print:hidden">
-            <Link href={`${base}/reports/${report.id}/edit`}>Edit</Link>
-          </Button>
-          <div className="print:hidden">
-            <ShareLinkButton
+        client ? (
+          <PrintButton size="sm" />
+        ) : (
+          <>
+            <Badge className="print:hidden">
+              {report.version === null ? "Draft, not published" : `Version ${report.version}`}
+            </Badge>
+            <Button size="sm" variant="secondary" asChild className="print:hidden">
+              <Link href={`${base}/reports/${report.id}/edit`}>Edit</Link>
+            </Button>
+            <div className="print:hidden">
+              <ShareLinkButton
+                slug={slug}
+                brandId={brandId}
+                target={{
+                  kind: "saved_report",
+                  reportId: report.id,
+                  name: report.name,
+                  published: report.version !== null,
+                }}
+                canShare={canShareReports(data.role)}
+                today={todayIn(brand.reportingTimeZone, now)}
+                sharingHref="#share-links"
+                sharingLabel="Share links"
+              />
+            </div>
+            <DuplicateReportButton
               slug={slug}
               brandId={brandId}
-              target={{
-                kind: "saved_report",
-                reportId: report.id,
-                name: report.name,
-                published: report.version !== null,
-              }}
-              canShare={canShareReports(data.role)}
-              today={todayIn(brand.reportingTimeZone, now)}
-              sharingHref="#share-links"
-              sharingLabel="Share links"
+              reportId={report.id}
+              name={report.name}
             />
-          </div>
-          <DuplicateReportButton
-            slug={slug}
-            brandId={brandId}
-            reportId={report.id}
-            name={report.name}
-          />
-          <PrintButton size="sm" />
-        </>
+            <PrintButton size="sm" />
+          </>
+        )
       }
     />
   );
@@ -207,7 +219,7 @@ export default async function SavedReportPage({
         locale={locale}
         picks={one(query.c)}
         internal={internal}
-        internalToggle={`?${otherReader.toString()}`}
+        internalToggle={client ? undefined : `?${otherReader.toString()}`}
         notes={
           writable
             ? { slug: ctx.workspace.slug, brandId: brand.id, canShare: canShareNotes(data.role) }

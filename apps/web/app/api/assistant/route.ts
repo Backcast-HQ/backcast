@@ -7,6 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { ask } from "../../../lib/assistant/ask.ts";
 import { fromThisSite, type ChatEvent } from "../../../lib/assistant/chat.ts";
+import { isClient } from "../../../lib/clients.ts";
 import { getDb, getVault } from "../../../lib/db.ts";
 import { currentOperateAs, operateAsRefusal } from "../../../lib/operate-as.ts";
 import { currentUser } from "../../../lib/session.ts";
@@ -56,7 +57,8 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return refuse(400, "That question couldn't be read. Reload the page.");
   const { slug, brandId, conversationId, question, page } = parsed.data;
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
-  if (!workspace) return refuse(404, "No such brand or conversation.");
+  // Nor for a client (ADR 0060): asking writes, and spends the team's allowance.
+  if (!workspace || isClient(workspace.role)) return refuse(404, "No such brand or conversation.");
   // A workspace scheduled for deletion is locked (ADR 0039): its assistant with it.
   if (workspace.deleteAfter) return refuse(423, deletionLockMessage(workspace.deleteAfter));
   // A read-only workspace keeps the assistant (ADR 0024): asking writes only the person's own

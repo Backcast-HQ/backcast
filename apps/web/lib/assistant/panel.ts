@@ -14,6 +14,7 @@ import {
   type BrandSummary,
   type MembershipRole,
 } from "@backcast/db";
+import { isClient } from "../clients.ts";
 import { inWorkspace, type WorkspaceContext } from "../workspace.ts";
 import { readCheck, readDrafts, type ChatMessage } from "./chat.ts";
 
@@ -49,17 +50,24 @@ export function chatMessage(m: AiMessage): ChatMessage {
   };
 }
 
-/** The launcher, or null when the brand isn't in the workspace. */
+/**
+ * The launcher, or null when the brand isn't in the workspace. For a client (ADR 0060) it has the
+ * brand, for its theme, and nothing to launch: asking writes, and spends the team's allowance.
+ */
 export async function loadAssistantLauncher(
   ctx: WorkspaceContext,
   brandId: string,
 ): Promise<AssistantLauncher | null> {
-  return inWorkspace(ctx, async (tx, role) => {
-    const brand = await getBrand(tx, brandId);
-    if (!brand) return null;
-    const settings = await getAiSettings(tx, ctx.workspace.id);
-    return { brand, role, model: settings?.model ?? null };
-  });
+  return inWorkspace(
+    ctx,
+    async (tx, role) => {
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return null;
+      const settings = isClient(role) ? null : await getAiSettings(tx, ctx.workspace.id);
+      return { brand, role, model: settings?.model ?? null };
+    },
+    { clients: "read" },
+  );
 }
 
 /**

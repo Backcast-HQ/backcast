@@ -80,7 +80,11 @@ export const users = pgTable("users", {
   signupSource: jsonb("signup_source").$type<SignupSource>(),
 });
 
-export const MEMBERSHIP_ROLES = ["owner", "admin", "member"] as const;
+/**
+ * `client` (migration 0123, ADR 0060) is someone the team reports to: read-only, always held to
+ * some brands, and refused by withMember unless its caller lets clients in.
+ */
+export const MEMBERSHIP_ROLES = ["owner", "admin", "member", "client"] as const;
 export type MembershipRole = (typeof MEMBERSHIP_ROLES)[number];
 
 export const memberships = pgTable(
@@ -95,7 +99,8 @@ export const memberships = pgTable(
     role: text("role", { enum: MEMBERSHIP_ROLES }).notNull(),
     /**
      * Whether they have every brand (migration 0122, ADR 0060). False: only those in
-     * membershipBrands, and none when it lists none. Always true for owners and admins.
+     * membershipBrands, and none when it lists none. Always true for owners and admins, and
+     * never for a client.
      */
     allBrands: boolean("all_brands").notNull().default(true),
     /** Whether an owner or admin gets connection alert emails (migration 0030). Their own choice. */

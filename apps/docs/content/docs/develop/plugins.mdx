@@ -689,8 +689,8 @@ These four are optional, and only for email to addresses:
 - `brandId` puts the brand's name and logo at the top and its accent on the button.
 - `fromName` is the sender's name, up to 60 characters. It can't hold an address or a link. The
   sending address stays the install's (`BACKCAST_EMAIL_FROM`).
-- `replyTo` is where replies go. It must be the confirmed address of someone who is a member of the
-  workspace now; one who hasn't confirmed theirs can't be used.
+- `replyTo` is where replies go. It must be the confirmed address of someone on the workspace's
+  team now; one who hasn't confirmed theirs, or a client, can't be used.
 - `attachment` is one PDF of up to 10 MB. The core checks the bytes, not the name.
 
 **Every copy can be stopped.** It has its own **Unsubscribe** link at the bottom, naming the
@@ -772,7 +772,8 @@ on the engagements running in `range`, as its own page shows them: `target`, `ac
 for a rate. `sources` names what each reads: one source, or several for a custom metric or a target
 on efforts across platforms. A target that can't be judged says why in `unmeasured`, and one
 whose `actual` is `null` for want of an exchange rate says which in `missingRates`. You get shared targets only,
-unless you pass `reader: "internal"`: do that only for the brand's own team.
+unless you pass `reader: "internal"`: do that only for the brand's own team. A
+client (role `client`) gets shared targets whatever you pass, here and in the portfolio.
 
 ### The Overview for every brand
 
@@ -816,7 +817,9 @@ In another currency, a target and its value so far both convert at one rate, the
 measured's, so the pace doesn't move with the exchange rate.
 
 A host's own service can get the same rows with `portfolioRows(tx, { userId, from, to, … })` from
-`@backcast/semantic`, in a transaction opened with `withMember` for that user. It reads the brands
+`@backcast/semantic`, in a transaction opened with `withMember` for that user, and with
+`{ clients: "read" }` if a client may be one of them. `withMember` is what holds them to their brands,
+so any other transaction is refused with an error. It reads the brands
 one after another under the transaction's own timeouts, so set a `statement_timeout`.
 
 ### When a brand can't be answered
@@ -1091,21 +1094,21 @@ same read, under row-level security. `AUDIT_ACTIONS` comes from there too.
 
 These changes are recorded:
 
-| Actions                                                                         | When                                                                                              |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `member.invited`, `.invitation_revoked`, `.joined`, `.role_changed`, `.removed` | Someone is invited (or sent the invitation again), joins, gets another role, is removed or leaves |
-| `connection.added`, `.reconnected`, `.changed`, `.removed`                      | An account is connected, connected or signed in to again, switched, set up differently or removed |
-| `login.added`, `.removed`                                                       | A login to a platform is added or removed                                                         |
-| `platform_app.added`, `.changed`, `.removed`                                    | One of the workspace's platform apps changes                                                      |
-| `report.published`, `.deleted`                                                  | A version of a report reaches its readers, or a report is deleted                                 |
-| `share_link.created`, `.revoked`                                                | A share link is made or revoked                                                                   |
-| `api_key.created`, `.revoked`                                                   | An API key, the MCP server's included, is made or revoked                                         |
-| `brand.added`, `.changed`                                                       | A brand is added, or its name, type, color, logo, leads, purchases or competitors change          |
-| `settings.changed`                                                              | The MCP server is turned on or off, or a platform is hidden or shown                              |
-| `ai_settings.changed`, `.removed`                                               | The AI provider's settings are saved or removed                                                   |
-| `workspace.deletion_scheduled`, `.deletion_canceled`                            | An owner schedules the workspace's deletion, or cancels it                                        |
-| `auth.signed_in`, `.signed_out`, `.sign_in_failed`                              | Someone signs in or out, or a sign-in to a member's account fails                                 |
-| `operate_as.started`, `.opened`, `.ended`                                       | Your staff start a session as a member, open its link, and it ends                                |
+| Actions                                                                                           | When                                                                                                              |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `member.invited`, `.invitation_revoked`, `.joined`, `.role_changed`, `.scope_changed`, `.removed` | Someone is invited (or sent the invitation again), joins, gets another role or other brands, is removed or leaves |
+| `connection.added`, `.reconnected`, `.changed`, `.removed`                                        | An account is connected, connected or signed in to again, switched, set up differently or removed                 |
+| `login.added`, `.removed`                                                                         | A login to a platform is added or removed                                                                         |
+| `platform_app.added`, `.changed`, `.removed`                                                      | One of the workspace's platform apps changes                                                                      |
+| `report.published`, `.deleted`                                                                    | A version of a report reaches its readers, or a report is deleted                                                 |
+| `share_link.created`, `.revoked`                                                                  | A share link is made or revoked                                                                                   |
+| `api_key.created`, `.revoked`                                                                     | An API key, the MCP server's included, is made or revoked                                                         |
+| `brand.added`, `.changed`                                                                         | A brand is added, or its name, type, color, logo, leads, purchases or competitors change                          |
+| `settings.changed`                                                                                | The MCP server is turned on or off, or a platform is hidden or shown                                              |
+| `ai_settings.changed`, `.removed`                                                                 | The AI provider's settings are saved or removed                                                                   |
+| `workspace.deletion_scheduled`, `.deletion_canceled`                                              | An owner schedules the workspace's deletion, or cancels it                                                        |
+| `auth.signed_in`, `.signed_out`, `.sign_in_failed`                                                | Someone signs in or out, or a sign-in to a member's account fails                                                 |
+| `operate_as.started`, `.opened`, `.ended`                                                         | Your staff start a session as a member, open its link, and it ends                                                |
 
 Removing someone also revokes the keys, share links and invitations they made, and each of those is an
 event too. Targets, engagements, metrics, lookups, notes and drafts of reports aren't in the log.

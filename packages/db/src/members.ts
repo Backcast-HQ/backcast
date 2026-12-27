@@ -105,14 +105,20 @@ export interface WithMemberOptions {
   hold?: boolean;
   /** Logs the changes `fn` makes, as withWorkspace's does (ADR 0061). */
   audit?: AuditContext | null | undefined;
+  /**
+   * Lets a client in (ADR 0060); without it they're refused, as if they weren't a member, so
+   * nothing opens to them by oversight. "read": in a read-only transaction, where Postgres refuses
+   * any change. "write": only for leaving the workspace.
+   */
+  clients?: "read" | "write";
 }
 
 /**
  * Runs `fn` inside the workspace as the member: after checking in the same transaction that they
  * are one, and held to the brands their membership gives (ADR 0060), which RLS enforces on every
- * table a brand owns. Throws NotAMemberError otherwise, before `fn` runs. Everything the app reads
- * or changes for a signed-in person goes through here, never `withWorkspace`, which reads the whole
- * workspace.
+ * table a brand owns. Throws NotAMemberError otherwise, and for a client unless `clients` lets
+ * them in, before `fn` runs. Everything the app reads or changes for a signed-in person goes through
+ * here, never `withWorkspace`, which reads the whole workspace.
  *
  * With `active`, notes the member as active (activity.ts): pass it only for a request the member
  * makes themselves, signed in through their own session. Anyone acting as them (support staff in an
@@ -130,6 +136,11 @@ export async function withMember<T>(
     userId,
     async (tx, member) => {
       if (!member) throw new NotAMemberError();
+      if (member.role === "client") {
+        if (!options.clients) throw new NotAMemberError();
+        // Postgres won't turn this back off once the transaction has read anything, which it has.
+        if (options.clients === "read") await tx.execute(sql`set transaction read only`);
+      }
       // Every signed-in page load, action and API call passes here: their last active time,
       // written at most hourly in the background, never holding up or failing this request.
       if (options.active) noteActive(tenant, workspaceId, userId);

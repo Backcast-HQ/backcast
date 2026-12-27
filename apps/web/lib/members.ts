@@ -13,6 +13,10 @@ export const ROLE_COPY: Record<MembershipRole, { label: string; help: string }> 
     label: "Member",
     help: "Sees every brand and report, drafts reports and writes notes. Owners and admins publish reports and make share links.",
   },
+  client: {
+    label: "Client",
+    help: "Reads the dashboards and published reports of the brands you choose, with shared targets and notes. Changes nothing, and never sees connections, settings, drafts or the team.",
+  },
 };
 
 /** Owners and admins invite people and revoke invitations. */
@@ -22,8 +26,8 @@ export const canInvite = (role: MembershipRole) => role === "owner" || role === 
 export const canChangeRoles = (role: MembershipRole) => role === "owner";
 
 /**
- * Who may take whom out: an owner anyone (the database keeps one owner), an admin only members,
- * and anyone themselves, to leave.
+ * Who may take whom out: an owner anyone (the database keeps one owner), an admin only members and
+ * clients, and anyone themselves, to leave.
  */
 export function canRemove(
   actor: { id: string; role: MembershipRole },
@@ -31,7 +35,7 @@ export function canRemove(
 ): boolean {
   if (actor.id === target.id) return true;
   if (actor.role === "owner") return true;
-  return actor.role === "admin" && target.role === "member";
+  return actor.role === "admin" && (target.role === "member" || target.role === "client");
 }
 
 const Invite = z.object({

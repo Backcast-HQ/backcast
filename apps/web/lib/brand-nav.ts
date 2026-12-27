@@ -12,7 +12,8 @@ export interface NavBrand {
   logoBackground?: string | null;
 }
 
-type BrandPage = Omit<NavItem, "href"> & { sub: string };
+/** `clients`: a page a client may open too (ADR 0060). The page itself decides; this is the menu. */
+type BrandPage = Omit<NavItem, "href"> & { sub: string; clients?: true };
 
 /**
  * A brand's pages, in sidebar order, in three runs: what the brand's results are (Overview, its
@@ -23,10 +24,10 @@ type BrandPage = Omit<NavItem, "href"> & { sub: string };
  */
 const GROUPS: readonly (readonly BrandPage[])[] = [
   [
-    { sub: "", label: "Overview", icon: "overview", exact: true },
-    { sub: "/reports", label: "Reports", icon: "report" },
+    { sub: "", label: "Overview", icon: "overview", exact: true, clients: true },
+    { sub: "/reports", label: "Reports", icon: "report", clients: true },
     // Organic posts beside how the account did (ADR 0052).
-    { sub: "/social", label: "Social posts", icon: "share" },
+    { sub: "/social", label: "Social posts", icon: "share", clients: true },
     // Notes pinned to days, shown as flags on the brand's charts (ADR 0053).
     { sub: "/notes", label: "Notes", icon: "flag" },
   ],
@@ -42,14 +43,16 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
   ],
 ];
 
-/** One brand's pages as nav items, grouped. */
-export function brandPages(brandHref: string): NavItem[][] {
+/** One brand's pages as nav items, grouped: with `client`, only those a client may open. */
+export function brandPages(brandHref: string, client = false): NavItem[][] {
   return GROUPS.map((group) =>
-    group.map(({ sub, ...item }) => ({
-      ...item,
-      href: `${brandHref}${sub}`,
-    })),
-  );
+    group
+      .filter((page) => !client || page.clients)
+      .map(({ sub, clients: _, ...item }) => ({
+        ...item,
+        href: `${brandHref}${sub}`,
+      })),
+  ).filter((group) => group.length > 0);
 }
 
 const trim = (path: string) => (path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path);

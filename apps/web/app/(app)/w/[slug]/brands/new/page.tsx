@@ -2,8 +2,10 @@ import { Alert, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { BrandForm } from "../../../../../../components/create-forms.tsx";
+import { isClient } from "../../../../../../lib/clients.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
 import {
   canAddBrands,
@@ -22,6 +24,8 @@ export const metadata: Metadata = { title: "Add a brand" };
 export default async function NewBrandPage({ params }: PageProps<"/w/[slug]/brands/new">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
+  // This page reads nothing, so it refuses a client itself (ADR 0060), as inWorkspace would.
+  if (isClient(ctx.workspace.role)) notFound();
   const header = <PageHeader eyebrow={ctx.workspace.name} title="Add a brand" />;
   if (!canAddBrands(ctx.workspace.role)) {
     return (

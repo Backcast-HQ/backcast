@@ -73,11 +73,18 @@ async function auditFor({ user, workspace }: WorkspaceContext): Promise<AuditCon
  * even where the layout's notice isn't drawn again (a tab open from before), unless `whileLocked`:
  * the layout, which draws the notice, and canceling or leaving. `hold` is for making a key, link or
  * invitation: a change to the person's access waits for it, and then revokes it if it must.
+ *
+ * A client (ADR 0060) gets a 404 too, unless `clients` lets them in: "read", in a transaction that
+ * can change nothing, or "write", for leaving alone.
  */
 export async function inWorkspace<T>(
   ctx: WorkspaceContext,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
-  { whileLocked = false, hold = false }: { whileLocked?: boolean; hold?: boolean } = {},
+  {
+    whileLocked = false,
+    hold = false,
+    clients,
+  }: { whileLocked?: boolean; hold?: boolean; clients?: "read" | "write" } = {},
 ): Promise<T> {
   if (ctx.workspace.deleteAfter && !whileLocked) notFound();
   // Asked before the transaction, so a slow host never holds its locks.
@@ -87,6 +94,7 @@ export async function inWorkspace<T>(
       active: ctx.user.own,
       audit,
       hold,
+      ...(clients ? { clients } : {}),
     });
   } catch (error) {
     if (error instanceof NotAMemberError) notFound();
