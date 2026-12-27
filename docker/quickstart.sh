@@ -118,7 +118,8 @@ deadline=$((SECONDS + ready_timeout))
   done
   if [ "$answered" = true ]; then
     if [ "$first_run" = true ]; then
-      say "ready ($version). Open $address and create the first account."
+      # The web app printed the first account's one-time setup code above, on startup.
+      say "ready ($version). Open $address and create the first account with the setup code above."
     else
       say "ready ($version). Open $address"
     fi

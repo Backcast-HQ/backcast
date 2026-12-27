@@ -9,13 +9,20 @@ import {
   serializeSignUp,
   signInProviders,
 } from "../../lib/auth.ts";
-import { authErrorMessage, confirmedUrl, safeNext } from "../../lib/auth-messages.ts";
+import {
+  authErrorMessage,
+  confirmedUrl,
+  safeNext,
+  SETUP_CODE_MISSING,
+  SETUP_CODE_WRONG,
+  signUpRefused,
+} from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { endCurrentOperateAs } from "../../lib/operate-as.ts";
 import { rateLimiter } from "../../lib/rate-limits.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
-export type AuthField = "name" | "email" | "password";
+export type AuthField = "name" | "email" | "password" | "setupCode";
 
 export interface AuthFormState {
   error?: string;
@@ -115,11 +122,14 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
 /** An invitation page's path, and the token in it. */
 const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]{43})$/;
 
-const SIGN_UP_ERRORS: Record<AuthField, string> = {
+const SIGN_UP_ERRORS: Record<Exclude<AuthField, "setupCode">, string> = {
   name: "Enter your name.",
   email: "Enter a valid email address.",
   password: "Use a password of 12 to 128 characters.",
 };
+
+/** Longer than any setup code however it's typed, so nothing longer is worth checking. */
+const SETUP_CODE_MAX = 64;
 
 export async function signUp(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
   const email = text(form, "email");
@@ -129,6 +139,12 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
     const path = parsed.error.issues[0]?.path[0];
     const field: AuthField = path === "name" || path === "email" ? path : "password";
     return { error: SIGN_UP_ERRORS[field], field, email, name };
+  }
+  // The form has a setup code field only while the install has no users (the sign-up page asks).
+  const askedForCode = form.has("setupCode");
+  const setupCode = text(form, "setupCode").trim().slice(0, SETUP_CODE_MAX);
+  if (askedForCode && setupCode === "") {
+    return { error: SETUP_CODE_MISSING, field: "setupCode", email, name };
   }
   const client = await requestClient();
   let fromClient: number;
@@ -151,11 +167,16 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
     // The emailed link lands on sign-in, which says the address is confirmed, goes on to `next`
     // once they sign in, and says why when the link has expired.
     const body = verify ? { ...parsed.data, callbackURL: confirmedUrl(next) } : parsed.data;
-    await serializeSignUp(
-      () => getAuth().api.signUpEmail({ body, headers: requestHeaders }),
-      invitationToken ? { invitationToken } : {},
-    );
+    // The first account brings the setup code the web app printed to its log.
+    await serializeSignUp(() => getAuth().api.signUpEmail({ body, headers: requestHeaders }), {
+      ...(invitationToken ? { invitationToken } : {}),
+      ...(setupCode ? { setupCode } : {}),
+    });
   } catch (error) {
+    // A refusal after the form asked for the code says only that the code didn't work.
+    if (askedForCode && signUpRefused(error)) {
+      return { error: SETUP_CODE_WRONG, field: "setupCode", email, name };
+    }
     return { error: authErrorMessage(error, "sign-up"), email, name };
   }
   if (verify) return { checkEmail: parsed.data.email };

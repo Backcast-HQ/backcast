@@ -24,6 +24,13 @@ export {
 } from "./hidden-connectors.ts";
 export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
+  clearSetupCode,
+  generateSetupCode,
+  issueSetupCode,
+  normalizeSetupCode,
+  setupCodeMatches,
+} from "./setup-code.ts";
+export {
   aiKeyContext,
   canKeepKey,
   getAiSettings,

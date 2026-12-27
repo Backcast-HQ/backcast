@@ -40,10 +40,20 @@ backcast: applied 69 database migrations
 backcast: started the worker
 backcast: started the web app
 backcast: demo workspace on: the worker loads it in the background the first time, in a minute or two
-backcast: ready (v0.14.0). Open http://localhost:3000 and create the first account.
+
+backcast: this install has no accounts yet. To create the first one, which owns it, open the
+backcast: sign-up page and enter this one-time setup code:
+backcast:
+backcast:     7K3QX-M2D9P-0A1BC-DEFGH-JKMNP
+backcast:
+backcast: It works once, and only until the first account exists. Restarting the web app
+backcast: prints a new one and retires this one.
+
+backcast: ready (v0.14.0). Open http://localhost:3000 and create the first account with the setup code above.
 ```
 
-Between those lines you'll also see the web app's and the worker's own log lines. The ready line
+Keep the setup code for the next step: yours is different from the one above. Between those lines
+you'll also see the web app's and the worker's own log lines. The ready line
 names the release that started. It's usually ready within a minute. If it ends with
 `backcast: not ready` or `backcast: stopped` instead, `docker logs backcast` shows the whole log,
 with what went wrong. `docker logs -f backcast` follows the log again any time.
@@ -61,8 +71,18 @@ instead, without `--pull always`.
 ### Create the first account
 
 Go to [http://localhost:3000](http://localhost:3000) and select **Create the first account**. Enter
-your name, email and a password of at least 12 characters, then **Create account**. The first
-person on an install can sign up; everyone after joins by invitation.
+the setup code from the log, your name, email and a password of at least 12 characters, then
+**Create account**. The first account owns the install; everyone after joins by invitation.
+
+The setup code is what keeps someone else from creating the first account before you, which
+matters as soon as the install can be reached from outside your machine. It's shown only in the
+log, works once, and stops working when the first account exists. Lost it? Restart the container
+to print a new one, which retires the old one, then show the newest:
+
+```sh
+docker restart backcast
+docker logs backcast 2>&1 | grep -A2 'one-time setup code' | tail -1
+```
 
 </Step>
 <Step>

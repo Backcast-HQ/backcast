@@ -1271,6 +1271,35 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await c.query("delete from release_check");
   });
 
+  it("0118 keeps one setup code hash for the system role only, and its down drops it", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0118_setup_code");
+    if (!migration) throw new Error("0118_setup_code is missing");
+    const hash = "a".repeat(64);
+    const add = (id: number, codeHash: string) =>
+      c.query("insert into setup_code (id, code_hash) values ($1, $2)", [id, codeHash]);
+    await add(1, hash);
+    await expect(add(2, hash)).rejects.toThrow(/check/);
+    await expect(add(1, hash)).rejects.toThrow(/duplicate key/);
+    await c.query("delete from setup_code");
+    // Only a SHA-256 in hex: never the code itself.
+    await expect(add(1, "7K3QX-M2D9P-0A1BC-DEFGH-JKMNP")).rejects.toThrow(/check/);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'setup_code'::regclass",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    const { rows: grants } = await c.query<{ app: boolean; system: boolean }>(
+      `select has_table_privilege('backcast_app', 'setup_code', 'select') as app,
+              has_table_privilege('backcast_system', 'setup_code', 'delete') as system`,
+    );
+    expect(grants).toEqual([{ app: false, system: true }]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.setup_code");
+    await c.query(migration.up);
+    await add(1, hash);
+    await c.query("delete from setup_code");
+  });
+
   // Before 0037's test, whose down and up put back 0037's own list of kinds.
   it("0069 drops Google Ads developer tokens and needs a client ID, and its down allows them again", async () => {
     const ws = "00000000-0000-4000-8000-000000000069";

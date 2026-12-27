@@ -48,6 +48,16 @@ export async function register(): Promise<void> {
     process.exit(1);
     return;
   }
+  // A new install's first account needs a one-time setup code: while there are no users, each
+  // start prints a fresh one to the log (lib/auth.ts).
+  if (
+    process.env.DATABASE_SYSTEM_URL &&
+    process.env.BACKCAST_AUTH_SECRET &&
+    process.env.BACKCAST_BASE_URL
+  ) {
+    const { announceSetupCode } = await import("./lib/auth.ts");
+    await announceSetupCode();
+  }
   // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a
   // time. A plugin's failure is logged; the app carries on.
   const { plugins } = await import("@backcast/plugins");

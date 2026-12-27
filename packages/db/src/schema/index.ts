@@ -37,6 +37,7 @@ import { syncRuns } from "./sync-runs.ts";
 import { pluginEmails } from "./plugin-emails.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
+import { setupCode } from "./setup-code.ts";
 import { workspaceDeletions } from "./workspace-deletions.ts";
 import { rawLiveIdListings, rawLiveIds, rawRecords } from "./raw.ts";
 import { reports, reportTemplates, reportVersions } from "./reports.ts";
@@ -141,6 +142,7 @@ export * from "./sync-runs.ts";
 export * from "./plugin-emails.ts";
 export * from "./rate-limits.ts";
 export * from "./release-check.ts";
+export * from "./setup-code.ts";
 export * from "./workspace-deletions.ts";
 export * from "./raw.ts";
 export * from "./reports.ts";
@@ -257,6 +259,7 @@ export const allTables = {
   pluginEmails,
   rateLimits,
   releaseCheck,
+  setupCode,
   invitations,
   platformApps,
   hiddenConnectors,

@@ -4,9 +4,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { SIGNUP_SOURCE_COOKIE, signupSourceFromCookieHeader } from "@backcast/core/signup-source";
 import {
   advisoryLock,
+  clearSetupCode,
   guardedPool,
   hashInvitationToken,
+  issueSetupCode,
   recordSignupSource,
+  setupCodeMatches,
   SIGN_UP_LOCK_KEY,
   type HeldLock,
 } from "@backcast/db";
@@ -20,8 +23,9 @@ export interface AuthConfig {
   /** Public URL of the web app, e.g. https://backcast.example.com. */
   baseURL: string;
   /**
-   * Whether this email may create an account. The default lets in the first person, who sets up
-   * the install, and after them only someone holding an open invitation's link for that address.
+   * Whether this email may create an account. The default, firstOrInvited, lets in the first
+   * person, who sets up the install, only with its one-time setup code (issueSetupCode), and after
+   * them only someone holding an open invitation's link for that address.
    */
   allowSignUp?: (email: string, db: pg.Pool, ctx: SignUpContext) => Promise<boolean>;
   /**
@@ -94,9 +98,13 @@ export const VERIFICATION_LINK_SECONDS = 60 * 60 * 24;
  */
 export const SIGN_UP_NOT_ALLOWED = "SIGN_UP_NOT_ALLOWED";
 
-/** What a sign-up brings with it besides the email: the invitation link's token, if any. */
+/**
+ * What a sign-up brings with it besides the email: the invitation link's token, and the setup
+ * code the first account needs, each if any.
+ */
 export interface SignUpContext {
   invitationToken?: string;
+  setupCode?: string;
 }
 
 export async function onlyFirstUser(_email: string, db: pg.Pool): Promise<boolean> {
@@ -133,16 +141,19 @@ async function invited(email: string, db: pg.Pool): Promise<boolean> {
 }
 
 /**
- * The first person, or someone with the link of an open invitation for this address. Knowing that
- * an address was invited isn't enough: the link's token must match, so nobody can claim an invited
- * address without the link.
+ * The first person, with the install's setup code, or someone with the link of an open invitation
+ * for this address. Being first isn't enough: whoever reaches a new install's sign-up page first
+ * could be anyone who found its address, so the first account must bring the code the web app
+ * printed to its log (issueSetupCode), which works only while there are no users. Knowing that an
+ * address was invited isn't enough either: the link's token must match, so nobody can claim an
+ * invited address without the link.
  */
 export async function firstOrInvited(
   email: string,
   db: pg.Pool,
   ctx: SignUpContext = {},
 ): Promise<boolean> {
-  if (await onlyFirstUser(email, db)) return true;
+  if (ctx.setupCode !== undefined && (await setupCodeMatches(db, ctx.setupCode))) return true;
   if (!ctx.invitationToken) return false;
   const { rows } = await db.query<{ invited: boolean }>(
     `select exists (
@@ -193,6 +204,8 @@ export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
   const pool = guardedPool({ connectionString: config.systemDatabaseUrl, max: 5 }, "auth");
   const allowSignUp = config.allowSignUp ?? firstOrInvited;
+  // Only the core's own policy asks the first account for a setup code; a plugin's decides itself.
+  const defaultPolicy = config.allowSignUp === undefined;
   const allowSocialSignUp =
     config.allowSocialSignUp ??
     (config.allowSignUp === undefined ? socialSignUpAllowed : async () => false);
@@ -388,6 +401,18 @@ export function createAuth(config: AuthConfig) {
           // request and on Google's or Microsoft's callback alike. Written once the account
           // exists; a failed write is logged and never fails the sign-up.
           after: async (user, context) => {
+            // The first account spends the setup code: it stops working once anyone has an
+            // account anyway, so a failed delete only leaves a dead row for the next start.
+            if (defaultPolicy) {
+              try {
+                await clearSetupCode(pool);
+              } catch (error) {
+                console.warn(
+                  "setup code not cleared:",
+                  error instanceof Error ? error.name : "unknown",
+                );
+              }
+            }
             const source = signupSourceFromCookieHeader(context?.headers?.get("cookie"));
             if (!source) return;
             try {
@@ -440,10 +465,29 @@ export function createAuth(config: AuthConfig) {
     return { email: user.email, name: user.name ?? "", url };
   }
 
+  /**
+   * Whether the sign-up page should ask for the setup code: the core's policy applies and the
+   * install has no users yet.
+   */
+  async function setupCodeRequired(): Promise<boolean> {
+    return defaultPolicy && (await onlyFirstUser("", pool));
+  }
+
+  /**
+   * A fresh setup code for the first account, replacing any earlier one, while the core's policy
+   * applies and the install has no users; null otherwise. The caller shows it to the operator
+   * (the web app prints it to its log at startup) and keeps it nowhere else.
+   */
+  async function newSetupCode(): Promise<string | null> {
+    return defaultPolicy ? issueSetupCode(pool) : null;
+  }
+
   return {
     auth,
     serializeSignUp,
     verificationLink,
+    setupCodeRequired,
+    newSetupCode,
     close: async () => {
       await Promise.all([pool.end(), signUpLock.close()]);
     },

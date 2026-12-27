@@ -385,7 +385,7 @@ jobs:
           healthy
           curl -fsS http://localhost:3100/api/health
           # The script says what it did on first start, then that it's ready, as the docs show.
-          wait_log "backcast: ready (dev). Open http://localhost:3000 and create the first account." 30 "$SECONDS"
+          wait_log "backcast: ready (dev). Open http://localhost:3000 and create the first account with the setup code above." 30 "$SECONDS"
           logs=$(docker logs quickstart 2>&1)
           grep -q "backcast: generated database passwords" <<< "$logs"
           grep -q "backcast: created the database" <<< "$logs"
@@ -395,10 +395,14 @@ jobs:
           # load that has grown slow; the job itself is kept alive by a heartbeat and only expires
           # after an hour (DEMO_QUEUE_OPTIONS in apps/worker/src/demo.ts), so slower machines finish.
           wait_log "demo workspace loaded" 300 "$booted"
-          # The first person can sign up through the form (as a browser without JavaScript does);
-          # the next is turned away. Better Auth's own HTTP routes for it are closed. The first
-          # person has no workspace yet, so home offers the demo: the web app sees BACKCAST_DEMO too.
-          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com --demo)" = "created demo" ]
+          # The first person can sign up through the form (as a browser without JavaScript does),
+          # only with the setup code the web app printed to the log; the next is turned away.
+          # Better Auth's own HTTP routes for it are closed. The first person has no workspace yet,
+          # so home offers the demo: the web app sees BACKCAST_DEMO too.
+          code=$(docker logs quickstart 2>&1 | grep -A2 'one-time setup code' | tail -1 | awk '{print $2}')
+          [[ "$code" =~ ^([0-9A-HJKMNP-TV-Z]{5}-){4}[0-9A-HJKMNP-TV-Z]{5}$ ]]
+          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 early@example.com --code 7K3QX-M2D9P-0A1BC-DEFGH-JKMNP)" = "wrong code" ]
+          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com --demo --code "$code")" = "created demo" ]
           [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 second@example.com)" = refused ]
           post() {
             curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
@@ -415,6 +419,11 @@ jobs:
           grep -q "backcast: the database is up to date" <<< "$logs"
           if grep -qE "backcast: (generated|created)" <<< "$logs"; then
             echo "::error::A restart repeated the first-start steps."
+            exit 1
+          fi
+          # With an account, no setup code is made or printed.
+          if grep -q "one-time setup code" <<< "$logs"; then
+            echo "::error::A restart with an account printed a setup code."
             exit 1
           fi
           # Loaded once: a restart doesn't load it again.

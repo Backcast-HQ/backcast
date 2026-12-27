@@ -68,6 +68,7 @@ describe.runIf(adminUrl)("auth", () => {
     password = PASSWORD,
     invitationToken?: string,
     headers?: Headers,
+    setupCode?: string,
   ) =>
     created.serializeSignUp(
       () =>
@@ -75,7 +76,7 @@ describe.runIf(adminUrl)("auth", () => {
           body: { email, password, name: "Owner" },
           ...(headers ? { headers } : {}),
         }),
-      invitationToken ? { invitationToken } : {},
+      { ...(invitationToken ? { invitationToken } : {}), ...(setupCode ? { setupCode } : {}) },
     );
 
   const storedSource = async (email: string) => {
@@ -86,8 +87,31 @@ describe.runIf(adminUrl)("auth", () => {
     return rows[0]?.source;
   };
 
-  it("lets the first person sign up, with the password hashed in accounts", async () => {
-    const result = await signUp("Owner@Example.com");
+  it("turns the first person away without the setup code, or with a wrong or replaced one", async () => {
+    expect(await created.setupCodeRequired()).toBe(true);
+    const replaced = await created.newSetupCode();
+    expect(replaced).toMatch(/^([0-9A-HJKMNP-TV-Z]{5}-){4}[0-9A-HJKMNP-TV-Z]{5}$/);
+    const current = await created.newSetupCode();
+    expect(current).not.toBe(replaced);
+    // Only the hash is kept.
+    const { rows } = await admin.query<{ code_hash: string }>("select code_hash from setup_code");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.code_hash).not.toContain(current?.replaceAll("-", ""));
+    for (const code of [undefined, "", "0000-0000", replaced ?? "", `${current}X`]) {
+      await expect(
+        signUp("owner@example.com", PASSWORD, undefined, undefined, code),
+      ).rejects.toMatchObject({ status: "FORBIDDEN" });
+    }
+    const { rows: users } = await admin.query("select 1 from users");
+    expect(users).toHaveLength(0);
+  });
+
+  it("lets the first person sign up with the setup code, with the password hashed in accounts", async () => {
+    const code = await created.newSetupCode();
+    if (!code) throw new Error("no setup code while the install has no users");
+    // Typed by hand: lower case, spaces for hyphens.
+    const typed = code.toLowerCase().replaceAll("-", " ");
+    const result = await signUp("Owner@Example.com", PASSWORD, undefined, undefined, typed);
     expect(result.user.email).toBe("owner@example.com");
     expect(result.user.id).toMatch(/^[0-9a-f-]{36}$/);
 
@@ -98,6 +122,14 @@ describe.runIf(adminUrl)("auth", () => {
     expect(rows[0]?.provider_id).toBe("credential");
     expect(rows[0]?.password).not.toContain(PASSWORD);
     expect(rows[0]?.password.length).toBeGreaterThan(40);
+    // The code is spent: its row is gone, and the form stops asking for one.
+    const { rows: codes } = await admin.query("select 1 from setup_code");
+    expect(codes).toHaveLength(0);
+    expect(await created.setupCodeRequired()).toBe(false);
+    expect(await created.newSetupCode()).toBeNull();
+    await expect(
+      signUp("again@example.com", PASSWORD, undefined, undefined, code),
+    ).rejects.toMatchObject({ status: "FORBIDDEN" });
   });
 
   it("turns everyone after the first away", async () => {

@@ -46,11 +46,14 @@ export function AuthForm({
   mode,
   next,
   email,
+  setupCode = false,
 }: {
   mode: "sign-in" | "sign-up";
   next?: string;
   /** Filled in to start with: the address an invitation was for. */
   email?: string;
+  /** Sign-up asks for the install's setup code: only while it has no accounts yet. */
+  setupCode?: boolean;
 }) {
   const [state, action, pending] = useActionState<AuthFormState, FormData>(
     mode === "sign-in" ? signIn : signUp,
@@ -74,6 +77,25 @@ export function AuthForm({
         </Alert>
       ) : null}
       {next ? <input type="hidden" name="next" value={next} /> : null}
+      {mode === "sign-up" && setupCode ? (
+        <Field
+          id="setup-code"
+          label="Setup code"
+          help="Printed in the web app's log when it started, as five groups of five letters and numbers."
+        >
+          <Input
+            id="setup-code"
+            name="setupCode"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            required
+            maxLength={64}
+            className="font-mono"
+            {...invalid("setupCode", "setup-code-help")}
+          />
+        </Field>
+      ) : null}
       {mode === "sign-up" ? (
         <Field id="name" label="Your name">
           <Input

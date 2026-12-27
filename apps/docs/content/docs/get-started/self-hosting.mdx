@@ -99,9 +99,27 @@ or ports 80 and 443 closed).
 
 ### Create the first account
 
-Open `https://<BACKCAST_DOMAIN>` and select **Create the first account**. Enter your name, email
-and a password of at least 12 characters, then **Create account**. Only the first account can sign
-up freely: everyone after joins by invitation (see [Invite your team](../how-to/members.mdx)).
+The first account owns the install, so creating it takes a one-time setup code that only someone
+who can read the server's logs has. Your domain shows up in public certificate logs minutes after
+Caddy gets its certificate, and without the code whoever found it first could sign up before you.
+While the install has no accounts, the web app prints a new code each time it starts. Show the
+newest:
+
+```sh
+docker compose -f docker/compose.yml logs --no-log-prefix web | grep -A2 'one-time setup code' | tail -1
+```
+
+Open `https://<BACKCAST_DOMAIN>` and select **Create the first account**. Enter the setup code,
+your name, email and a password of at least 12 characters, then **Create account**. Everyone after
+joins by invitation (see [Invite your team](../how-to/members.mdx)).
+
+The code works once, and stops working when the first account exists. If you've lost it, or it's
+been refused, restart the web app to print a new one, which retires the old one, and run the
+command above again:
+
+```sh
+docker compose -f docker/compose.yml restart web
+```
 
 Then select **Create a workspace**, for your team or agency, and add your first brand. The first
 time you open a workspace, a short walkthrough of how Backcast works opens; **How Backcast works**
@@ -281,8 +299,8 @@ on the sign-in page once it's set up.
   account types_, pick who may sign in; set `BACKCAST_MICROSOFT_TENANT_ID` to match if it's only
   your own organization.
 
-Who gets in doesn't change: the first account on an install is always made with a password, and
-after that people join by invitation (see [Invite your team](../how-to/members.mdx)). Someone
+Who gets in doesn't change: the first account on an install is always made with a password and
+the [setup code](#create-the-first-account), and after that people join by invitation (see [Invite your team](../how-to/members.mdx)). Someone
 invited can create their account with Google or Microsoft instead of a password, and then signs in
 with it each time.
 
