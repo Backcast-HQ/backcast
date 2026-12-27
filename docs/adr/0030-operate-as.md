@@ -3,6 +3,8 @@
 - Status: Accepted (2026-12-11)
 - Extends: [0017](0017-plugin-host-services.md): adds a core service a plugin calls
   (`sessions`) and a host hook (`onOperateAs`), with their failure modes.
+- Extended by: [0061](0061-audit-log.md): where a host keeps an audit log, a session's start, opening
+  and end are in it, and so is what it changes, under the staff member's address.
 - Date: 2026-12-11
 
 ## Context

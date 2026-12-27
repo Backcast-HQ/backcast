@@ -872,9 +872,21 @@ These changes are recorded:
 | `settings.changed`                                                              | The MCP server is turned on or off, or a platform is hidden or shown                              |
 | `ai_settings.changed`, `.removed`                                               | The AI provider's settings are saved or removed                                                   |
 | `workspace.deletion_scheduled`, `.deletion_canceled`                            | An owner schedules the workspace's deletion, or cancels it                                        |
+| `auth.signed_in`, `.signed_out`, `.sign_in_failed`                              | Someone signs in or out, or a sign-in to a member's account fails                                 |
+| `operate_as.started`, `.opened`, `.ended`                                       | Your staff start a session as a member, open its link, and it ends                                |
 
 Removing someone also revokes the keys, share links and invitations they made, and each of those is an
 event too. Targets, engagements, metrics, lookups, notes and drafts of reports aren't in the log.
+
+A sign-in is for an account, so it's in the log of every workspace the person is a member of that keeps
+one. A failed sign-in names the member it was aimed at as the `target`, and has an `actor` with no
+name, since whoever tried hasn't shown who they are; what they typed isn't kept, and an address with no
+account is recorded nowhere. A workspace's log keeps at most 20 failed sign-ins per member an hour, so
+someone guessing can't fill it. Sign-ins are written just after the response, and the IP address needs
+`BACKCAST_TRUSTED_PROXY_HOPS` set to the number of proxies in front of the web app.
+
+What your staff change in a [session as a member](#operate-as) has a `staff` actor: their address, and the
+member they were viewing as. The `reason` you gave isn't in the log.
 
 Each event is:
 

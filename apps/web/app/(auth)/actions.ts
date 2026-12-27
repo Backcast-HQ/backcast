@@ -15,8 +15,10 @@ import {
   safeNext,
   SETUP_CODE_MISSING,
   SETUP_CODE_WRONG,
+  signInFailed,
   signUpRefused,
 } from "../../lib/auth-messages.ts";
+import { noteSignIn } from "../../lib/audit-sign-ins.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { endCurrentOperateAs } from "../../lib/operate-as.ts";
 import { secureCookie } from "../../lib/operate-as-cookie.ts";
@@ -126,6 +128,11 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
       : parsed.data;
     await getAuth().api.signInEmail({ body, headers: await headers() });
   } catch (error) {
+    // For the audit logs of the account's workspaces, if there's such an account: looked up after
+    // the answer, which is the same either way.
+    if (signInFailed(error)) {
+      noteSignIn("auth.sign_in_failed", { email: address }, await headers());
+    }
     // A failure that can't be counted fails closed: the answer says nothing about the password.
     try {
       await failedSignIns.hit(account);

@@ -48,6 +48,15 @@ export function signUpRefused(error: unknown): boolean {
   return code === "SIGN_UP_NOT_ALLOWED" || status === "FORBIDDEN";
 }
 
+/**
+ * Whether a sign-in failed because of what was typed: a password that doesn't match, or the right
+ * one for an address that isn't confirmed yet. Not a database or a setting that failed.
+ */
+export function signInFailed(error: unknown): boolean {
+  const { status, code } = describe(error);
+  return status === "UNAUTHORIZED" || code === "EMAIL_NOT_VERIFIED";
+}
+
 /** The message for a Better Auth error, or a fallback for anything unexpected. */
 export function authErrorMessage(error: unknown, form: AuthForm): string {
   const { status, code } = describe(error);

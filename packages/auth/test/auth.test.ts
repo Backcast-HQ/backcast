@@ -87,6 +87,51 @@ describe.runIf(adminUrl)("auth", () => {
     return rows[0]?.source;
   };
 
+  it("tells of a sign-in and of signing out, but not of a session that ran out", async () => {
+    const told: [string, string, string | null][] = [];
+    const watched = createAuth({
+      systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+      secret: randomBytes(32).toString("hex"),
+      baseURL: "http://localhost:3000",
+      allowSignUp: async () => true,
+      onSession: (e) => told.push([e.type, e.userId, e.headers?.get("user-agent") ?? null]),
+    });
+    const email = "watched@example.com";
+    const headers = new Headers({ "user-agent": "agent" });
+    const signIn = async () => {
+      const { headers: set, response } = await watched.auth.api.signInEmail({
+        body: { email, password: PASSWORD },
+        headers,
+        returnHeaders: true,
+      });
+      const cookie = set.get("set-cookie")?.split(";")[0] ?? "";
+      return { id: response.user.id, headers: new Headers({ "user-agent": "agent", cookie }) };
+    };
+    try {
+      await watched.signUpWithPassword({ name: "W", email, password: PASSWORD }, headers);
+      told.length = 0;
+      const one = await signIn();
+      await watched.auth.api.signOut({ headers: one.headers });
+      expect(told).toEqual([
+        ["signed_in", one.id, "agent"],
+        ["signed_out", one.id, "agent"],
+      ]);
+      const two = await signIn();
+      told.length = 0;
+      await admin.query("update sessions set expires_at = now() - interval '1 day'");
+      expect(await watched.auth.api.getSession({ headers: two.headers })).toBeNull();
+      expect(told).toEqual([]);
+      await expect(
+        watched.auth.api.signInEmail({ body: { email, password: "not the password" } }),
+      ).rejects.toThrow();
+      expect(told).toEqual([]);
+    } finally {
+      await watched.close();
+      // The tests after this one start from an install with no users.
+      await admin.query("delete from users");
+    }
+  });
+
   it("turns the first person away without the setup code, or with a wrong or replaced one", async () => {
     expect(await created.setupCodeRequired()).toBe(true);
     const replaced = await created.newSetupCode();

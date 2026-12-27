@@ -7,10 +7,11 @@
 // once and for two minutes, and the cookie's token, made when the link is opened. Every time is
 // the database's own now(), so web processes with drifting clocks agree on when a session ends.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { operateAsSessions, type OperateAsEndReason } from "./schema/operate-as.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
+import { auditAs, OPERATE_AS_TARGET, recordAudit, recordSessionAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** The longest a session may last, and its default. The table refuses longer. */
@@ -157,9 +158,15 @@ export async function startOperateAs(
 ): Promise<StartedOperateAs> {
   const req = checkOperateAsRequest(request);
   const [member] = await tx
-    .select({ slug: workspaces.slug, deleteAfter: workspaces.deleteAfter })
+    .select({
+      slug: workspaces.slug,
+      deleteAfter: workspaces.deleteAfter,
+      name: users.name,
+      email: users.email,
+    })
     .from(memberships)
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+    .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.workspaceId, req.workspaceId), eq(memberships.userId, req.userId)));
   if (!member) throw new OperateAsRefusedError(NOT_A_MEMBER);
   // A workspace scheduled for deletion is locked (ADR 0039): no one starts a session in it.
@@ -184,6 +191,16 @@ export async function startOperateAs(
     })
     .returning();
   if (!row) throw new Error("starting a session returned no row");
+  // The staff member's, viewing as this one: what the session goes on to change is too.
+  auditAs(tx, {
+    kind: "staff",
+    staffEmail: req.staff.email,
+    userId: req.userId,
+    name: member.name,
+    email: member.email,
+  });
+  const target = { type: OPERATE_AS_TARGET, id: row.id, label: req.staff.name };
+  await recordAudit(tx, "operate_as.started", target, req.write ? "write" : "read");
   return {
     ...record(row),
     workspaceSlug: member.slug,
@@ -309,6 +326,37 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
         : sql<OperateAsEndReason>`case when ${s.expiresAt} <= now() then 'expired' else ${reason} end`,
   });
 
+  /** Ends the session `where` finds, with its audit event, in one transaction. */
+  async function endOne(
+    where: SQL | undefined,
+    reason: OperateAsEndReason,
+  ): Promise<OperateAsRecord | null> {
+    return db.transaction(async (tx) => {
+      const [row] = await tx.update(s).set(ending(reason)).where(where).returning();
+      if (!row) return null;
+      const why = row.endReason ?? reason;
+      await recordSessionAudit(tx, [row.id], "operate_as.ended", undefined, why);
+      return record(row);
+    });
+  }
+
+  /** Ends every running session `where` finds, as of the time in `at`, with their audit events. */
+  async function endAll(
+    reason: "link_unused" | "expired",
+    at: typeof s.linkExpiresAt | typeof s.expiresAt,
+    where: SQL | undefined,
+  ): Promise<void> {
+    await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(s)
+        .set({ endedAt: sql`${at}`, endReason: reason })
+        .where(and(isNull(s.endedAt), where))
+        .returning({ id: s.id });
+      const ids = rows.map((r) => r.id);
+      await recordSessionAudit(tx, ids, "operate_as.ended", undefined, reason);
+    });
+  }
+
   async function findActive(sessionToken: string): Promise<ActiveOperateAs | null> {
     if (!isOperateAsToken(sessionToken)) return null;
     const [row] = await db
@@ -331,57 +379,56 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
       if (!isOperateAsToken(linkToken) || !isOperateAsToken(sessionToken)) return null;
       // One statement: the row lock makes a second redemption waiting on it re-check
       // redeemed_at once the first commits, and find nothing.
-      const [row] = await db
-        .update(s)
-        .set({
-          redeemedAt: sql`now()`,
-          sessionTokenHash: hashOperateAsToken(sessionToken),
-          redeemedIp: clip(client?.ip, 64),
-          redeemedUserAgent: clip(client?.userAgent, 512),
-        })
-        .where(
-          and(
-            eq(s.linkTokenHash, hashOperateAsToken(linkToken)),
-            isNull(s.redeemedAt),
-            sql`${s.linkExpiresAt} > now()`,
-            running,
-            isMember,
-            ...(workspaceSlug === undefined
-              ? []
-              : [
-                  sql`exists (select 1 from ${workspaces} w
+      const opened = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(s)
+          .set({
+            redeemedAt: sql`now()`,
+            sessionTokenHash: hashOperateAsToken(sessionToken),
+            redeemedIp: clip(client?.ip, 64),
+            redeemedUserAgent: clip(client?.userAgent, 512),
+          })
+          .where(
+            and(
+              eq(s.linkTokenHash, hashOperateAsToken(linkToken)),
+              isNull(s.redeemedAt),
+              sql`${s.linkExpiresAt} > now()`,
+              running,
+              isMember,
+              ...(workspaceSlug === undefined
+                ? []
+                : [
+                    sql`exists (select 1 from ${workspaces} w
                     where w.id = ${s.workspaceId} and w.slug = ${workspaceSlug})`,
-                ]),
-          ),
-        )
-        .returning({ id: s.id });
-      if (!row) return null;
-      return findActive(sessionToken);
+                  ]),
+            ),
+          )
+          .returning({ id: s.id });
+        if (!row) return false;
+        const from = { ip: client?.ip ?? null, userAgent: client?.userAgent ?? null };
+        await recordSessionAudit(tx, [row.id], "operate_as.opened", from);
+        return true;
+      });
+      return opened ? findActive(sessionToken) : null;
     },
     active: findActive,
     async endByToken(sessionToken, reason) {
       if (!isOperateAsToken(sessionToken)) return null;
-      const [row] = await db
-        .update(s)
-        .set(ending(reason))
-        .where(and(eq(s.sessionTokenHash, hashOperateAsToken(sessionToken)), isNull(s.endedAt)))
-        .returning();
-      return row ? record(row) : null;
+      return endOne(
+        and(eq(s.sessionTokenHash, hashOperateAsToken(sessionToken)), isNull(s.endedAt)),
+        reason,
+      );
     },
     async end(sessionId, reason, startedBy) {
       if (!UUID.test(sessionId)) return null;
-      const [row] = await db
-        .update(s)
-        .set(ending(reason))
-        .where(
-          and(
-            eq(s.id, sessionId),
-            isNull(s.endedAt),
-            ...(startedBy === undefined ? [] : [eq(s.startedBy, startedBy)]),
-          ),
-        )
-        .returning();
-      return row ? record(row) : null;
+      return endOne(
+        and(
+          eq(s.id, sessionId),
+          isNull(s.endedAt),
+          ...(startedBy === undefined ? [] : [eq(s.startedBy, startedBy)]),
+        ),
+        reason,
+      );
     },
     async claimEndNotice(sessionId) {
       if (!UUID.test(sessionId)) return null;
@@ -393,14 +440,9 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
       return row ? record(row) : null;
     },
     async sweep(limit) {
-      await db
-        .update(s)
-        .set({ endedAt: s.linkExpiresAt, endReason: "link_unused" })
-        .where(and(isNull(s.endedAt), isNull(s.redeemedAt), sql`${s.linkExpiresAt} <= now()`));
-      await db
-        .update(s)
-        .set({ endedAt: s.expiresAt, endReason: "expired" })
-        .where(and(isNull(s.endedAt), sql`${s.expiresAt} <= now()`));
+      const unused = and(isNull(s.redeemedAt), sql`${s.linkExpiresAt} <= now()`);
+      await endAll("link_unused", s.linkExpiresAt, unused);
+      await endAll("expired", s.expiresAt, sql`${s.expiresAt} <= now()`);
       const due = db
         .select({ id: s.id })
         .from(s)

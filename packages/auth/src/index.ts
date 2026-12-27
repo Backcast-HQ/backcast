@@ -10,5 +10,6 @@ export {
   VERIFICATION_LINK_SECONDS,
   type AuthConfig,
   type EmailVerificationConfig,
+  type SessionEvent,
   type SignUpContext,
 } from "./auth.ts";

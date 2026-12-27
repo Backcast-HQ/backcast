@@ -74,6 +74,19 @@ export interface AuthConfig {
    * or not.
    */
   emailVerification?: EmailVerificationConfig;
+  /**
+   * Told when someone signs in, by any way, and when they sign out themselves (an expired session
+   * isn't a sign-out), with the request's headers. Called once the session is saved or deleted; it
+   * must return at once and never throw.
+   */
+  onSession?: (event: SessionEvent) => void;
+}
+
+/** What happened to an account's session. */
+export interface SessionEvent {
+  type: "signed_in" | "signed_out";
+  userId: string;
+  headers: Headers | null;
 }
 
 export interface EmailVerificationConfig {
@@ -215,6 +228,7 @@ export function createAuth(config: AuthConfig) {
     (config.allowSignUp === undefined ? socialSignUpAllowed : async () => false);
   const { google, microsoft } = config.socialProviders ?? {};
   const verification = config.emailVerification;
+  const onSession = config.onSession;
   // allowSignUp and Better Auth's insert of the user are separate statements, so two sign-ups at
   // once could both pass the check (two first users). Every sign-up holds one advisory lock from
   // just before the check until the sign-up is done. The user-create hook takes it (after the
@@ -357,6 +371,31 @@ export function createAuth(config: AuthConfig) {
       fields: { expiresAt: "expires_at", ...timestamps },
     },
     databaseHooks: {
+      ...(onSession
+        ? {
+            session: {
+              create: {
+                after: async (session, context) =>
+                  onSession({
+                    type: "signed_in",
+                    userId: session.userId,
+                    headers: context?.headers ?? null,
+                  }),
+              },
+              delete: {
+                // Deleting an expired session comes here too, from reading it.
+                after: async (session, context) => {
+                  if (context?.path !== "/sign-out") return;
+                  onSession({
+                    type: "signed_out",
+                    userId: session.userId,
+                    headers: context.headers ?? null,
+                  });
+                },
+              },
+            },
+          }
+        : {}),
       account: {
         // Sign-in reads the ID token once, at the callback; nothing needs it after.
         create: { before: async (account) => ({ data: { ...account, idToken: null } }) },
