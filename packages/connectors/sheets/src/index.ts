@@ -13,6 +13,8 @@ import {
   tableOptions,
   tableRow,
   tableRows,
+  TableTooLargeError,
+  tooLarge,
   type TableOptions,
   type TableRow,
 } from "@backcast/connector-csv";
@@ -178,12 +180,21 @@ export const connector = defineConnector<Config, GoogleCredentials>({
   identityKey: googleIdentity,
 
   async check(ctx) {
-    const { values, options } = await readTable(ctx);
+    let table: Awaited<ReturnType<typeof readTable>>;
+    try {
+      table = await readTable(ctx);
+    } catch (error) {
+      if (error instanceof TableTooLargeError) return { ok: false, reason: error.message };
+      throw error;
+    }
+    const { values, options } = table;
     const fields = [options.dateColumn, ...options.dimensions, ...options.measures];
     const { missing } = mapColumns(values[0] ?? [], fields);
-    return missing.length === 0
-      ? { ok: true }
-      : { ok: false, reason: `the sheet has no column for ${missing.join(", ")}` };
+    if (missing.length > 0) {
+      return { ok: false, reason: `the sheet has no column for ${missing.join(", ")}` };
+    }
+    const reason = tooLarge(values, options);
+    return reason === null ? { ok: true } : { ok: false, reason };
   },
 
   // A hand-kept sheet's days are the brand's reporting days, whatever zone the sheet's owner

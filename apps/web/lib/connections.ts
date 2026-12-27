@@ -203,6 +203,10 @@ const STREAM_ERROR_WORDS: Readonly<Record<string, string>> = {
     "Semrush refused the request: the key's plan may have no API access, or not include this market's database. Pick a market the plan includes under SEO settings.",
   "semrush/backlinks_monthly/platform_refused":
     "Semrush refused the request: the key's plan may have no API access to backlinks.",
+  "sheets/table_daily/platform_refused":
+    "The sheet couldn't be read. Its tab or a mapped column may have a new name, or it may be past the size limit: 50 MB, or 100,000 different rows in 90 days. Data already loaded stays as it is.",
+  "csv/table_daily/platform_refused":
+    "The file couldn't be read. Its link or a mapped column may have changed, or it may be past the size limit: 50 MB, or 100,000 different rows in 90 days. Data already loaded stays as it is.",
 };
 
 /** A stored sync error, in a sentence. Fixed words only: platform text is never shown. */

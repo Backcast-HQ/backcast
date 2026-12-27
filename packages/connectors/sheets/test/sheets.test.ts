@@ -5,7 +5,7 @@ import {
   recordedHttp,
   testContext,
 } from "@backcast/connectors-sdk/testing";
-import type { TableRow } from "@backcast/connector-csv";
+import { MAX_TABLE_BYTES, TableTooLargeError, type TableRow } from "@backcast/connector-csv";
 import { describe, expect, it } from "vitest";
 import {
   connector,
@@ -141,6 +141,25 @@ describe("the sheets stream", () => {
       reason: "the sheet has no column for Clicks",
     });
     expect((await sync(ctx)).result.error).toBeInstanceOf(PermanentError);
+  });
+
+  it("says a sheet is too large at check, and keeps what's loaded when it grows past it", async () => {
+    const ctx = context();
+    const http = ctx.http;
+    ctx.http = async (req) => {
+      const res = await http(req);
+      if (!req.url.includes("/values/")) return res;
+      return new Response("{}", { headers: { "content-length": String(MAX_TABLE_BYTES + 1) } });
+    };
+    expect(await connector.check(ctx)).toEqual({
+      ok: false,
+      reason: "the sheet is larger than 50 MB",
+    });
+    const { result, rows } = await sync(ctx);
+    expect(result.error).toBeInstanceOf(TableTooLargeError);
+    // No window was written, so the destination was never told to clear one.
+    expect(result.windows).toEqual([]);
+    expect(rows).toEqual([]);
   });
 });
 

@@ -3,11 +3,15 @@ import { PermanentError } from "@backcast/connectors-sdk";
 import { describe, expect, it } from "vitest";
 import {
   mapColumns,
+  MAX_TABLE_ROWS,
   normalizeHeader,
   parseCsv,
   parseDate,
   parseNumber,
+  readText,
   tableRows,
+  TableTooLargeError,
+  tooLarge,
 } from "../src/index.ts";
 
 describe("normalizeHeader", () => {
@@ -191,5 +195,58 @@ describe("tableRows", () => {
     expect(rows).toEqual([
       { date: "2026-12-01", key: "[]", dimensions: {}, measures: { A: "2", B: "1" } },
     ]);
+  });
+});
+
+describe("the size limits", () => {
+  const options = {
+    dateColumn: "Date",
+    dimensions: ["Store"],
+    measures: ["Spend"],
+    dateOrder: "mdy" as const,
+    decimalSeparator: "." as const,
+  };
+  const now = new Date("2026-12-27T12:00:00Z");
+  const rows = (n: number, store: (i: number) => string, date = "2026-12-01") => [
+    ["Date", "Store", "Spend"],
+    ...Array.from({ length: n }, (_, i) => [date, store(i), "1"]),
+  ];
+
+  it("counts different rows, so repeats that are summed don't add up to it", () => {
+    expect(tooLarge(rows(MAX_TABLE_ROWS, String), options, now)).toBeNull();
+    expect(
+      tooLarge(
+        rows(MAX_TABLE_ROWS + 1, () => "Main"),
+        options,
+        now,
+      ),
+    ).toBeNull();
+    expect(tooLarge(rows(MAX_TABLE_ROWS + 1, String), options, now)).toBe(
+      "the table has more than 100,000 different rows between 2026-09-29 and 2026-12-27. Mark fewer columns as text, or total the rows by day first",
+    );
+  });
+
+  it("leaves out rows outside the days read", () => {
+    expect(tooLarge(rows(MAX_TABLE_ROWS + 1, String, "2026-01-01"), options, now)).toBeNull();
+  });
+
+  it("stops a sync past the limit with an error that isn't retried", () => {
+    const read = () =>
+      tableRows(rows(MAX_TABLE_ROWS + 1, String), options, {
+        from: "2026-12-01",
+        to: "2026-12-01",
+      });
+    expect(read).toThrow(TableTooLargeError);
+    expect(read).toThrow(PermanentError);
+  });
+
+  it("refuses a body past its size, by its header or as it arrives", async () => {
+    const body = "x".repeat(2 * 1024 * 1024);
+    const limit = 1024 * 1024;
+    await expect(readText(new Response(body), limit, "the sheet")).rejects.toThrow(
+      "the sheet is larger than 1 MB",
+    );
+    const declared = new Response("x", { headers: { "content-length": String(limit + 1) } });
+    await expect(readText(declared, limit)).rejects.toThrow("the CSV is larger than 1 MB");
   });
 });
