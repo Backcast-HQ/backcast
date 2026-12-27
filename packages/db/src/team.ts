@@ -107,11 +107,17 @@ async function keepAnOwner(tx: ScopedTx, userId: string): Promise<void> {
   if (owners.length === 1 && owners[0]?.userId === userId) throw new LastOwnerError();
 }
 
-/** Changes a member's role. False if they aren't a member. Throws LastOwnerError. */
+/**
+ * Changes a member's role. Someone made a plain member may no longer invite, so in the same
+ * transaction the invitations they sent and nobody has used are revoked, expired ones included: one
+ * they sent as an admin, to an address of their own, would make them an admin again. False if they
+ * aren't a member. Throws LastOwnerError.
+ */
 export async function setMemberRole(
   tx: ScopedTx,
   userId: string,
   role: MembershipRole,
+  now = new Date(),
 ): Promise<boolean> {
   const current = await memberRole(tx, userId);
   if (!current) return false;
@@ -119,6 +125,19 @@ export async function setMemberRole(
   if (current === "owner") await keepAnOwner(tx, userId);
   await tx.update(memberships).set({ role }).where(eq(memberships.userId, userId));
   await recordAudit(tx, "member.role_changed", await memberTarget(tx, userId), role);
+  if (role === "member") {
+    const invites = await tx
+      .update(invitations)
+      .set({ revokedAt: now })
+      .where(openInvite(null, userId))
+      .returning({ id: invitations.id, label: invitations.email });
+    await recordAudit(
+      tx,
+      "member.invitation_revoked",
+      invites.map((i) => ({ type: "invitation", ...i })),
+      "role_changed",
+    );
+  }
   return true;
 }
 
