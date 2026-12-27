@@ -7,9 +7,12 @@ export const ROLE_COPY: Record<MembershipRole, { label: string; help: string }> 
   owner: { label: "Owner", help: "Everything an admin can do, and changes anyone's role." },
   admin: {
     label: "Admin",
-    help: "Adds brands, connections, targets and API keys, and invites people.",
+    help: "Adds brands, connections, targets and API keys, publishes and shares reports, and invites people.",
   },
-  member: { label: "Member", help: "Sees every brand and report, and changes nothing." },
+  member: {
+    label: "Member",
+    help: "Sees every brand and report, drafts reports and writes notes. Owners and admins publish reports and make share links.",
+  },
 };
 
 /** Owners and admins invite people and revoke invitations. */

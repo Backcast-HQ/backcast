@@ -26,12 +26,14 @@ interface Made {
 /**
  * "Share": a dialog that makes a read-only link to a saved report. Once made, the same dialog shows
  * the link once, with Copy; closing it puts the link away for good. Links are listed where
- * `sharingHref` points (the report's own page, under Share links), to copy again or revoke.
+ * `sharingHref` points (the report's own page, under Share links), to copy again or revoke. For a
+ * member, who can't make links, it says who can.
  */
 export function ShareLinkButton({
   slug,
   brandId,
   target,
+  canShare,
   today,
   sharingHref,
   sharingLabel,
@@ -39,6 +41,8 @@ export function ShareLinkButton({
   slug: string;
   brandId: string;
   target: ShareTarget;
+  /** Whether this person may make links (owners and admins). */
+  canShare: boolean;
   /** Today in the brand's time zone: the earliest day a link can run through. */
   today: string;
   sharingHref: string;
@@ -70,6 +74,18 @@ export function ShareLinkButton({
             sharingLabel={sharingLabel}
             onDone={close}
           />
+        ) : !canShare ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-text-2">
+              Only owners and admins make share links, since anyone with a link can open the report
+              without signing in. Ask one of them to share it.
+            </p>
+            <ModalButtons>
+              <Button variant="secondary" onClick={close}>
+                Close
+              </Button>
+            </ModalButtons>
+          </div>
         ) : !target.published ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-text-2">

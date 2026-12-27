@@ -7,6 +7,11 @@ import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./suppo
 const REPORTS = `/w/demo/b/${DEMO_BRAND_ID}/reports`;
 const PREFIX = "E2E builder";
 
+// Publishing, sharing, revoking and deleting reports are for owners and admins.
+test.beforeEach(async ({ request }) => {
+  await makeDemoAdmin(request);
+});
+
 // Each worker removes only its own project's: every name carries the project, so a phone run
 // finishing first never deletes a report the desktop run is still editing.
 // eslint-disable-next-line no-empty-pattern
@@ -108,7 +113,7 @@ async function addKeyNumbers(page: Page, metrics: string[], title?: string) {
   await closePanel(page);
 }
 
-test("a member builds a report, saves it and sees it", async ({ page }, info) => {
+test("a report is built, saved, published and seen", async ({ page }, info) => {
   const name = `${PREFIX} ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
   await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");

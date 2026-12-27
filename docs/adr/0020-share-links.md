@@ -193,3 +193,16 @@ or expires; they are listed under Older brand links on the brand's Reports page.
    aren't accepted. The remove and leave confirmations say how many will stop working
    (`memberAccess`). Accounts are deleted only by the workspace purge, and only for people left in
    no workspace (ADR 0039), so no account is deleted while it still has links to revoke.
+2. **Roles** (EJ, 2026-12-26). Making and revoking links is for owners and admins, replacing "Any member makes links" (Roles,
+   and the first point settled at acceptance), as the maintainer decided. A link opens a report to
+   anyone without signing in, which is more than a member's role should reach; deleting a report, which revokes its
+   links, is likewise kept from members unless they made it and it was never published (ADR 0019,
+   "Amended at build: roles").
+
+   - `makeShareLink` and `revokeLink` refuse a member before touching anything, inside the
+     transaction that would make or revoke the link, with the role that transaction read.
+   - A member's **Share** opens a dialog saying owners and admins make links. Revoking stays open in a
+     read-only workspace, for owners and admins.
+   - Links a member made before this keep working. The member still sees and copies them (copying
+     changes nothing), but can't revoke them; their cards say an owner or admin can. Owners and admins
+     see, copy and revoke every link, as before.

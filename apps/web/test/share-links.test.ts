@@ -1,5 +1,6 @@
-// The team's side of share links (ADR 0020): any member makes one; owners and admins see, copy and
-// revoke every link, a member only their own; another workspace sees none of them.
+// The team's side of share links (ADR 0020): owners and admins make, see, copy and revoke every
+// link; a member makes and revokes none, and sees and copies only links they made before that
+// changed; another workspace sees none of them.
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
@@ -28,7 +29,11 @@ import {
   makeShareLink,
   revokeLink,
 } from "../lib/share-links.ts";
-import { canManageAllShareLinks, NewShareLinkForm } from "../lib/share-link-forms.ts";
+import {
+  canManageAllShareLinks,
+  canShareReports,
+  NewShareLinkForm,
+} from "../lib/share-link-forms.ts";
 import { openShareLink, resolveShareLink } from "../lib/shared-view.ts";
 
 const W = randomUUID();
@@ -54,6 +59,14 @@ describe("canManageAllShareLinks", () => {
     expect(canManageAllShareLinks("owner")).toBe(true);
     expect(canManageAllShareLinks("admin")).toBe(true);
     expect(canManageAllShareLinks("member")).toBe(false);
+  });
+});
+
+describe("canShareReports", () => {
+  it("lets only owners and admins make and revoke links", () => {
+    expect(canShareReports("owner")).toBe(true);
+    expect(canShareReports("admin")).toBe(true);
+    expect(canShareReports("member")).toBe(false);
   });
 });
 
@@ -117,6 +130,22 @@ describe.runIf(adminUrl)("share links for the team", () => {
     label: "",
     through: "",
   });
+  /** A link a member made before members stopped making them: the form can't make one now. */
+  const membersOldLink = (label: string) =>
+    inW((tx) =>
+      createShareLink(
+        tx,
+        vault,
+        W,
+        {
+          brandId: brand,
+          view: { kind: "saved_report", id: ids.published, controls: {} },
+          label,
+          createdBy: member,
+        },
+        NOW,
+      ),
+    );
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_web_share_links");
@@ -174,14 +203,25 @@ describe.runIf(adminUrl)("share links for the team", () => {
     await db?.drop();
   });
 
-  it("lets any member make a link, ending at the end of the chosen day in the brand's zone", async () => {
+  it("lets an admin make a link, ending at the end of the chosen day in the brand's zone", async () => {
     const made = await inW((tx) =>
-      makeShareLink(tx, vault, as(member, "member"), { ...report(), through: "2026-12-31" }, NOW),
+      makeShareLink(tx, vault, as(admin, "admin"), { ...report(), through: "2026-12-31" }, NOW),
     );
-    expect(made.ok).toBe(true);
-    const [row] = await inW((tx) => loadShareLinks(tx, as(member, "member"), brand, NOW));
+    if (!made.ok) throw new Error("not made");
+    const rows = await inW((tx) => loadShareLinks(tx, as(admin, "admin"), brand, NOW));
+    const row = rows.find((l) => l.linkId === made.linkId);
     expect(row?.expiresAt?.toISOString()).toBe("2027-01-01T07:00:00.000Z");
-    expect(row?.madeBy).toBe("share-member@example.com");
+    expect(row?.madeBy).toBe("share-admin@example.com");
+    expect(row?.revocable).toBe(true);
+  });
+
+  it("refuses a member's link, and makes nothing", async () => {
+    const before = await inW((tx) => loadShareLinks(tx, as(owner, "owner"), brand, NOW));
+    expect(
+      await inW((tx) => makeShareLink(tx, vault, as(member, "member"), report(), NOW)),
+    ).toEqual({ ok: false, error: "Only owners and admins make and revoke share links." });
+    const after = await inW((tx) => loadShareLinks(tx, as(owner, "owner"), brand, NOW));
+    expect(after).toHaveLength(before.length);
   });
 
   it("refuses a day that has passed, and a report never published", async () => {
@@ -196,18 +236,17 @@ describe.runIf(adminUrl)("share links for the team", () => {
     ).toEqual({ ok: false, error: "Publish this report first: a link shows what's published." });
   });
 
-  it("shows, copies and revokes a member's own links only, and every link for an owner", async () => {
-    const mine = await inW((tx) =>
-      makeShareLink(tx, vault, as(member, "member"), { ...report(), label: "mine" }, NOW),
-    );
+  it("shows and copies a member's own links only, revoking none, and every link for an owner", async () => {
+    const mine = await membersOldLink("mine");
     const theirs = await inW((tx) =>
       makeShareLink(tx, vault, as(owner, "owner"), { ...report(), label: "theirs" }, NOW),
     );
-    if (!mine.ok || !theirs.ok) throw new Error("not made");
+    if (!theirs.ok) throw new Error("not made");
 
     const memberSees = await inW((tx) => loadShareLinks(tx, as(member, "member"), brand, NOW));
     expect(memberSees.map((l) => l.linkId)).toContain(mine.linkId);
     expect(memberSees.map((l) => l.linkId)).not.toContain(theirs.linkId);
+    expect(memberSees.every((l) => !l.revocable)).toBe(true);
     const ownerSees = await inW((tx) => loadShareLinks(tx, as(owner, "owner"), brand, NOW));
     expect(ownerSees.map((l) => l.linkId)).toEqual(
       expect.arrayContaining([mine.linkId, theirs.linkId]),
@@ -223,7 +262,12 @@ describe.runIf(adminUrl)("share links for the team", () => {
       mine.token,
     );
 
-    expect(await inW((tx) => revokeLink(tx, as(member, "member"), theirs.linkId, NOW))).toBe(false);
+    expect(await inW((tx) => revokeLink(tx, as(member, "member"), theirs.linkId, NOW))).toBe(
+      "forbidden",
+    );
+    expect(await inW((tx) => revokeLink(tx, as(member, "member"), mine.linkId, NOW))).toBe(
+      "forbidden",
+    );
     expect(await inW((tx) => revokeLink(tx, as(owner, "owner"), mine.linkId, NOW))).toBe(true);
     const after = await inW((tx) => loadShareLinks(tx, as(owner, "owner"), brand, NOW));
     expect(after.find((l) => l.linkId === mine.linkId)?.state).toBe("revoked");
@@ -234,27 +278,22 @@ describe.runIf(adminUrl)("share links for the team", () => {
     );
   });
 
-  it("lets an admin see, copy and revoke a member's link, and a member revoke their own", async () => {
-    const one = await inW((tx) => makeShareLink(tx, vault, as(member, "member"), report(), NOW));
-    const two = await inW((tx) => makeShareLink(tx, vault, as(member, "member"), report(), NOW));
-    if (!one.ok || !two.ok) throw new Error("not made");
+  it("lets an admin see, copy and revoke a member's link", async () => {
+    const one = await membersOldLink("one");
     const adminSees = await inW((tx) => loadShareLinks(tx, as(admin, "admin"), brand, NOW));
-    expect(adminSees.map((l) => l.linkId)).toEqual(
-      expect.arrayContaining([one.linkId, two.linkId]),
-    );
+    expect(adminSees.map((l) => l.linkId)).toContain(one.linkId);
     expect(await inW((tx) => copyLink(tx, vault, as(admin, "admin"), one.linkId, NOW))).toBe(
       one.token,
     );
     expect(await inW((tx) => revokeLink(tx, as(admin, "admin"), one.linkId, NOW))).toBe(true);
-    expect(await inW((tx) => revokeLink(tx, as(member, "member"), two.linkId, NOW))).toBe(true);
     // Revoked once is revoked: the second time stops nothing.
-    expect(await inW((tx) => revokeLink(tx, as(member, "member"), two.linkId, NOW))).toBe(false);
+    expect(await inW((tx) => revokeLink(tx, as(admin, "admin"), one.linkId, NOW))).toBe(false);
     expect(
-      await inW((tx) => copyLink(tx, vault, as(member, "member"), two.linkId, NOW)),
+      await inW((tx) => copyLink(tx, vault, as(member, "member"), one.linkId, NOW)),
     ).toBeNull();
   });
 
-  it("keeps an older brand link to the member who made it, until they revoke it", async () => {
+  it("lists an older brand link to the member who made it, for an admin to revoke", async () => {
     // Made as an earlier version did: the form can't make one now.
     const old = await inW((tx) =>
       createShareLink(
@@ -275,10 +314,15 @@ describe.runIf(adminUrl)("share links for the team", () => {
         (await loadShareLinks(tx, who, brand, NOW)).filter((l) => l.linkId === old.linkId),
       );
     expect(await listed(as(admin, "member"))).toEqual([]);
-    expect(await inW((tx) => revokeLink(tx, as(admin, "member"), old.linkId, NOW))).toBe(false);
+    expect(await inW((tx) => revokeLink(tx, as(admin, "member"), old.linkId, NOW))).toBe(
+      "forbidden",
+    );
     const [mine] = await listed(as(member, "member"));
-    expect(mine).toMatchObject({ kind: "brand_report", state: "live" });
-    expect(await inW((tx) => revokeLink(tx, as(member, "member"), old.linkId, NOW))).toBe(true);
+    expect(mine).toMatchObject({ kind: "brand_report", state: "live", revocable: false });
+    expect(await inW((tx) => revokeLink(tx, as(member, "member"), old.linkId, NOW))).toBe(
+      "forbidden",
+    );
+    expect(await inW((tx) => revokeLink(tx, as(admin, "admin"), old.linkId, NOW))).toBe(true);
   });
 
   it("keeps each workspace's links to itself", async () => {

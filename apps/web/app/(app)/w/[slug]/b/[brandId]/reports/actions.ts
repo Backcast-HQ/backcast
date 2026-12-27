@@ -32,8 +32,10 @@ import { dashboardStarter } from "../../../../../../../lib/dashboard.ts";
 import { starterContext } from "../../../../../../../lib/starter-sources.ts";
 import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import {
+  canDeleteAnyReport,
   canDetachReports,
   canManageTemplates,
+  canPublishReports,
 } from "../../../../../../../lib/report-template-roles.ts";
 import {
   hostTemplateId,
@@ -117,6 +119,11 @@ const Name = z
 
 const reportsPath = (slug: string, brandId: string) => workspacePath(slug, `/b/${brandId}/reports`);
 
+const PUBLISH_REFUSED =
+  "Only owners and admins can publish a report. Your changes are saved in the draft.";
+const DELETE_REFUSED =
+  "Only owners and admins can delete a report someone else made, or one that's been published.";
+
 /**
  * A new report's name: what was typed, or with nothing typed, the name of what it starts with.
  */
@@ -129,7 +136,7 @@ const named = (typed: string, fallback: string) => typed || fallback.slice(0, MA
 
 /**
  * Makes a report for the brand from what was picked (blank, starters or a template) and opens it
- * in the builder. Any member may.
+ * in the builder. Any member may: it starts as a draft nobody outside the team sees.
  */
 export const createReportAction = workspaceAction(
   asError,
@@ -286,6 +293,7 @@ export const saveReportAction = workspaceAction(
 /**
  * Publishes the saved draft as the report's next version, exactly as the person saw it: refused
  * if anyone changed the report since. Readers see it from now on (ADR 0019, draft and publish).
+ * Owners and admins only, the role read in the same transaction as the publish.
  */
 export const publishReportAction = workspaceAction(
   asError,
@@ -299,14 +307,16 @@ export const publishReportAction = workspaceAction(
     const { slug, brandId, reportId, loadedAt } = parsed.data;
     const ctx = await requireWorkspace(slug);
     try {
-      const done = await inWorkspace(ctx, (tx) =>
-        publishReport(tx, {
+      const done = await inWorkspace(ctx, async (tx, role) => {
+        if (!canPublishReports(role)) return "forbidden" as const;
+        return publishReport(tx, {
           brandId,
           id: reportId,
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
-        }),
-      );
+        });
+      });
+      if (done === "forbidden") return { error: PUBLISH_REFUSED };
       if (!done) return { error: "This report was deleted, so it can't be published.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
@@ -329,7 +339,8 @@ export const publishReportAction = workspaceAction(
 
 /**
  * Makes a copy of one of the brand's reports, as it is in the builder (its template and lock come
- * with it), and opens the copy in the builder. Any member may, as with a new report.
+ * with it), and opens the copy in the builder. Any member may, as with a new report: the copy is
+ * theirs, and unpublished.
  */
 export const duplicateReportAction = workspaceAction(
   asError,
@@ -360,7 +371,11 @@ export const duplicateReportAction = workspaceAction(
   { operateAs: "write" },
 );
 
-/** Deletes one of the brand's reports and goes back to the list. Any member may. */
+/**
+ * Deletes one of the brand's reports and goes back to the list. Owners and admins delete any; a
+ * member only one they made that was never published (the role read, and the report checked, in
+ * the same transaction as the delete), since deleting takes it from readers and stops its links.
+ */
 export const deleteReportAction = workspaceAction(
   asError,
   async function deleteReportAction(form: FormData): Promise<{ error: string }> {
@@ -368,15 +383,20 @@ export const deleteReportAction = workspaceAction(
     if (!parsed.success) notFound();
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const refused = await inWorkspace(ctx, async (tx) => {
+    const refused = await inWorkspace(ctx, async (tx, role) => {
+      // A member's delete names them, so the statement itself keeps to their unpublished drafts.
+      const only = canDeleteAnyReport(role) ? {} : { unpublishedBy: ctx.user.id };
       // Its links stop the moment it goes, rather than opening on nothing.
-      if (await deleteReport(tx, brandId, reportId)) {
+      if (await deleteReport(tx, brandId, reportId, only)) {
         await revokeReportLinks(tx, ctx.workspace.id, reportId, appNow());
-        return false;
+        return null;
       }
-      return (await getReport(tx, brandId, reportId))?.dashboard === true;
+      const report = await getReport(tx, brandId, reportId);
+      if (!report) return null;
+      if (report.dashboard) return "The Dashboard can't be deleted: it goes only with its brand.";
+      return DELETE_REFUSED;
     });
-    if (refused) return { error: "The Dashboard can't be deleted: it goes only with its brand." };
+    if (refused) return { error: refused };
     revalidatePath(reportsPath(slug, brandId));
     redirect(reportsPath(slug, brandId));
   },
@@ -624,7 +644,8 @@ const Purpose = z
 
 /**
  * Save as a template: a page of the report or the whole of it, kept in this workspace for anyone in
- * it to start from (ADR 0019, "Saved templates"). Any member may.
+ * it to start from (ADR 0019, "Saved templates"). Owners and admins only, the role read in the same
+ * transaction as the insert.
  */
 export const saveTemplateAction = workspaceAction(
   asError,
@@ -653,9 +674,11 @@ export const saveTemplateAction = workspaceAction(
     }
     const ctx = await requireWorkspace(slug);
     try {
-      const made = await inWorkspace(ctx, (tx) =>
-        createReportTemplate(tx, { kind, name, purpose, definition, userId: ctx.user.id }),
-      );
+      const made = await inWorkspace(ctx, async (tx, role) => {
+        if (!canManageTemplates(role)) return "forbidden" as const;
+        return createReportTemplate(tx, { kind, name, purpose, definition, userId: ctx.user.id });
+      });
+      if (made === "forbidden") return { error: "Only owners and admins can save templates." };
       revalidatePath(reportsPath(slug, brandId));
       return { done: true, name: made.name };
     } catch (e) {

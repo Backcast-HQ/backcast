@@ -15,6 +15,7 @@ import {
   getReport,
   listReports,
   memberships,
+  publishReport,
   postgresError,
   ReportConflictError,
   ReportInvalidError,
@@ -289,6 +290,36 @@ describe.runIf(adminUrl)("reports", () => {
       expect(await inA((tx) => deleteReport(tx, brandA, reportA))).toBe(true);
       expect(await inA((tx) => getReport(tx, brandA, reportA))).toBeNull();
     });
+  });
+
+  it("deletes, for one person, only a report they made that was never published", async () => {
+    const make = (userId: string, name: string) =>
+      inA((tx) => createReport(tx, { brandId: brandA, name, definition, userId }));
+    const theirs = await make(userA, "Theirs");
+    const mine = await make(userA, "Mine");
+    const shown = await make(userA, "Shown");
+    expect(mine.createdBy).toBe(userA);
+    await inA((tx) =>
+      publishReport(tx, {
+        brandId: brandA,
+        id: shown.id,
+        loadedAt: shown.updatedAt,
+        userId: userA,
+      }),
+    );
+    const only = { unpublishedBy: userA };
+    // Someone else's draft, and one of theirs that readers see, stay.
+    const someoneElse = { unpublishedBy: randomUUID() };
+    expect(await inA((tx) => deleteReport(tx, brandA, theirs.id, someoneElse))).toBe(false);
+    expect(await inA((tx) => deleteReport(tx, brandA, shown.id, only))).toBe(false);
+    expect(await inA((tx) => getReport(tx, brandA, theirs.id))).not.toBeNull();
+    expect(await inA((tx) => getReport(tx, brandA, shown.id))).not.toBeNull();
+    // Their own draft goes.
+    expect(await inA((tx) => deleteReport(tx, brandA, mine.id, only))).toBe(true);
+    expect(await inA((tx) => getReport(tx, brandA, mine.id))).toBeNull();
+    // Another workspace, with the right person named, still can't.
+    expect(await inB((tx) => deleteReport(tx, brandA, theirs.id, only))).toBe(false);
+    for (const r of [theirs, shown]) await inA((tx) => deleteReport(tx, brandA, r.id));
   });
 
   it("goes with its brand", async () => {
