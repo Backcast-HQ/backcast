@@ -1,11 +1,11 @@
 "use client";
 
-import { Alert, Button, Modal, ModalButtons, Select, useToast } from "@backcast/ui";
-import { useId, useState, useTransition } from "react";
-import type { CopyFieldsResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/actions.ts";
-import { copiedText } from "../../lib/fields.ts";
+import { Alert, Button, Modal, ModalButtons, Select } from "@backcast/ui";
+import { useId, useState, useEffect } from "react";
+import type { FieldActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/actions.ts";
+import { useAct } from "../../lib/use-action.ts";
 
-type Copy = (fromBrandId: string, replace: boolean) => Promise<CopyFieldsResult>;
+type Copy = (fromBrandId: string, replace: boolean) => Promise<FieldActionResult>;
 
 /**
  * Copies another brand's own fields to this one, in a dialog: pick the brand, and whether fields
@@ -48,32 +48,20 @@ function CopyForm({
   onBusy: (busy: boolean) => void;
 }) {
   const id = useId();
-  const toast = useToast();
   const [from, setFrom] = useState(brands[0]?.id ?? "");
   const [replace, setReplace] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
+  // Never closed while it's copying, which would hide what was refused.
+  useEffect(() => {
+    onBusy(pending);
+    // It closes before the answer has settled, and mustn't open locked next time.
+    return () => onBusy(false);
+  }, [pending]);
 
   const submit = () => {
     setError(null);
-    onBusy(true);
-    startTransition(async () => {
-      let result: CopyFieldsResult;
-      try {
-        result = await copy(from, replace);
-      } catch {
-        result = { error: "The copy didn't go through. Try again." };
-      } finally {
-        // Never leave the dialog locked, whatever the answer.
-        onBusy(false);
-      }
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      toast(copiedText({ copied: result.copied ?? 0, skipped: result.skipped ?? 0 }));
-      close();
-    });
+    act(() => copy(from, replace), { onError: setError, onDone: close });
   };
 
   return (

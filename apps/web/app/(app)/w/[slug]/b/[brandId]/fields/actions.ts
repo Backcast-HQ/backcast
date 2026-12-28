@@ -27,14 +27,16 @@ import {
   FIELD_DRAFT_GONE,
 } from "../../../../../../../lib/field-drafts.ts";
 import { dimensionPreviews, previewDays } from "../../../../../../../lib/field-previews.ts";
-import { type DimensionPreview } from "../../../../../../../lib/fields.ts";
+import { type DimensionPreview, copiedText } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
 
-export interface FieldActionResult {
-  error?: string;
-}
+export type FieldActionResult = ActionResult;
+
+/** Why a change can't be made, or what it did. */
+type Outcome = string | { done: string };
 
 /** What the editor sends: the whole field, as it stands. */
 export interface FieldDraft {
@@ -53,26 +55,28 @@ export interface FieldDraft {
 async function changeFields(
   slug: string,
   brandId: string,
-  change: (tx: ScopedTx, workspaceId: string, userId: string) => Promise<string | null>,
+  change: (tx: ScopedTx, workspaceId: string, userId: string) => Promise<Outcome>,
 ): Promise<FieldActionResult> {
   const ctx = await requireWorkspace(slug);
   if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+  let outcome: Outcome;
   try {
-    const error = await inWorkspace(ctx, async (tx, role) => {
+    outcome = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change fields.";
       if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
       return change(tx, ctx.workspace.id, ctx.user.id);
     });
-    if (error) return { error };
   } catch (error) {
     if (error instanceof FieldRuleError) return { error: error.message };
     throw error;
   }
+  if (typeof outcome === "string") return { error: outcome };
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-  return {};
+  return outcome;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GONE = "That field is gone. Reload the page.";
 const BAD_DRAFT = "That field can't be saved as it is. Reload the page and try again.";
 
 /**
@@ -102,19 +106,18 @@ export const saveField = workspaceAction(
     const parsed = parseDraft(draft);
     if (!parsed) return { error: BAD_DRAFT };
     const { key, definition } = parsed;
+    const done = `Field ${quoted(definition.label)} saved.`;
     return changeFields(slug, brandId, async (tx, workspaceId) => {
       const existing = (await listBrandFields(tx, brandId)).find((f) => f.key === key);
       if (existing?.source === "brand") {
-        return (await updateField(tx, existing.id, definition))
-          ? null
-          : "That field is gone. Reload the page.";
+        return (await updateField(tx, existing.id, definition)) ? { done } : GONE;
       }
       await createField(tx, workspaceId, brandId, {
         key,
         ...definition,
         ...(existing ? { enabled: existing.enabled } : {}),
       });
-      return null;
+      return { done };
     });
   },
   { operateAs: "write" },
@@ -136,7 +139,7 @@ export const addField = workspaceAction(
         return `There's already a field with the key ${key}. Pick another.`;
       }
       await createField(tx, workspaceId, brandId, { key, ...definition });
-      return null;
+      return { done: `Field ${quoted(definition.label)} added.` };
     });
   },
   { operateAs: "write" },
@@ -159,9 +162,17 @@ export const acceptFieldDraft = workspaceAction(
     if (!parsed) return { error: BAD_DRAFT };
     if (typeof draftId !== "string" || !UUID.test(draftId)) return { error: FIELD_DRAFT_GONE };
     const { key, definition } = parsed;
-    return changeFields(slug, brandId, (tx, workspaceId, userId) =>
-      acceptNewFieldDraft(tx, { workspaceId, userId }, brandId, draftId, { key, ...definition }),
-    );
+    return changeFields(slug, brandId, async (tx, workspaceId, userId) => {
+      const field = { key, ...definition };
+      const problem = await acceptNewFieldDraft(
+        tx,
+        { workspaceId, userId },
+        brandId,
+        draftId,
+        field,
+      );
+      return problem ?? { done: `Field ${quoted(definition.label)} accepted and added.` };
+    });
   },
   { operateAs: "write" },
 );
@@ -182,9 +193,12 @@ export const acceptFieldChange = workspaceAction(
     const parsed = parseDraft(draft);
     if (!parsed) return { error: BAD_DRAFT };
     if (typeof draftId !== "string" || !UUID.test(draftId)) return { error: FIELD_DRAFT_GONE };
-    return changeFields(slug, brandId, (tx, workspaceId, userId) =>
-      acceptFieldChangeDraft(tx, { workspaceId, userId }, brandId, draftId, parsed.definition),
-    );
+    const { definition } = parsed;
+    return changeFields(slug, brandId, async (tx, workspaceId, userId) => {
+      const who = { workspaceId, userId };
+      const problem = await acceptFieldChangeDraft(tx, who, brandId, draftId, definition);
+      return problem ?? { done: `Field ${quoted(definition.label)} accepted and saved.` };
+    });
   },
   { operateAs: "write" },
 );
@@ -199,11 +213,11 @@ export const setFieldEnabled = workspaceAction(
     enabled: boolean,
   ): Promise<FieldActionResult> {
     if (typeof enabled !== "boolean" || typeof key !== "string") return { error: BAD_DRAFT };
-    return changeFields(slug, brandId, async (tx, workspaceId) =>
-      (await setBrandFieldEnabled(tx, workspaceId, brandId, key, enabled))
-        ? null
-        : "That field is gone. Reload the page.",
-    );
+    return changeFields(slug, brandId, async (tx, workspaceId) => {
+      if (!(await setBrandFieldEnabled(tx, workspaceId, brandId, key, enabled))) return GONE;
+      const label = (await listBrandFields(tx, brandId)).find((f) => f.key === key)?.label ?? key;
+      return { done: `Field ${quoted(label)} turned ${enabled ? "on" : "off"}.` };
+    });
   },
   { operateAs: "write" },
 );
@@ -224,9 +238,13 @@ export const removeField = workspaceAction(
       const own = (await listBrandFields(tx, brandId)).find(
         (f) => f.key === key && f.source === "brand",
       );
-      if (!own) return "That field is gone. Reload the page.";
+      if (!own) return GONE;
       await deleteField(tx, own.id);
-      return null;
+      return {
+        done: own.overridesTemplate
+          ? `Field ${quoted(own.label)} reset to the workspace's.`
+          : `Field ${quoted(own.label)} removed.`,
+      };
     });
   },
 );
@@ -247,17 +265,12 @@ export const shareField = workspaceAction(
       const own = (await listBrandFields(tx, brandId)).find(
         (f) => f.key === key && f.source === "brand",
       );
-      if (!own) return "That field is gone. Reload the page.";
+      if (!own) return GONE;
       await makeFieldTemplate(tx, workspaceId, own.id);
-      return null;
+      return { done: `Field ${quoted(own.label)} is now the workspace's, for every brand.` };
     });
   },
 );
-
-export interface CopyFieldsResult extends FieldActionResult {
-  copied?: number;
-  skipped?: number;
-}
 
 /**
  * Copies another brand's own fields to this one. A key this brand already has is kept unless
@@ -271,7 +284,7 @@ export const copyFields = workspaceAction(
     brandId: string,
     fromBrandId: string,
     replace: boolean,
-  ): Promise<CopyFieldsResult> {
+  ): Promise<FieldActionResult> {
     if (
       typeof fromBrandId !== "string" ||
       !UUID.test(fromBrandId) ||
@@ -279,14 +292,13 @@ export const copyFields = workspaceAction(
     ) {
       return { error: "Pick a brand to copy from." };
     }
-    let counts = { copied: 0, skipped: 0 };
-    const result = await changeFields(slug, brandId, async (tx, workspaceId) => {
+    return changeFields(slug, brandId, async (tx, workspaceId) => {
       if (!(await getBrand(tx, fromBrandId))) return "That brand is gone or archived.";
       const done = await copyBrandFields(tx, workspaceId, fromBrandId, brandId, { replace });
-      counts = { copied: done.copied.length, skipped: done.skipped.length };
-      return null;
+      return {
+        done: copiedText({ copied: done.copied.length, skipped: done.skipped.length }),
+      };
     });
-    return result.error ? result : counts;
   },
 );
 

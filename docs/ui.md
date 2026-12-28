@@ -510,7 +510,8 @@ server checks again (Zod in `@backcast/core`, references in the db helpers). Rul
 and down buttons, since order is meaning. The switch on each card turns a field on or off; a
 brand's own field can be removed, and one that overrides a workspace field is reset instead. Every
 action checks the role and the brand in the transaction that changes the field, and a
-`FieldRuleError` comes back as the card's or dialog's error after the rollback.
+`FieldRuleError` comes back, after the rollback, as the dialog's error or, from a card's button, a
+toast.
 
 The e2e spec makes one field per Playwright project, keyed `e2e_fields_<project>_channel`, and removes
 it at the end.

@@ -2,9 +2,9 @@
 
 import type { AiDraftFlag } from "@backcast/core/ai-drafts";
 import type { FieldOutput, FieldRule } from "@backcast/core/fields";
-import { Alert, Button, useToast } from "@backcast/ui";
+import { Alert, Button } from "@backcast/ui";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type {
   FieldActionResult,
   FieldDraft,
@@ -13,6 +13,7 @@ import { flagRuns, flagWords } from "../../lib/assistant/chat.ts";
 import { outputText, ruleText, type FieldView } from "../../lib/fields.ts";
 import { FieldEditor, type EditorContext, type FieldStart } from "./field-editor.tsx";
 import type { ActionResult } from "../../lib/action-result.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 /** What the panel shows of the person's open field draft. */
 export interface FieldDraftProps {
@@ -47,12 +48,10 @@ export function FieldDraftPanel({
   accept: (field: FieldDraft) => Promise<FieldActionResult>;
   discard: () => Promise<ActionResult>;
 }) {
-  const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
-  const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   if (gone) return null;
   const close = () => {
     setGone(true);
@@ -141,27 +140,11 @@ export function FieldDraftPanel({
       <p className="text-xs text-text-2">
         Drafts change nothing until you accept them. Change anything first in the editor.
       </p>
-      {error ? (
-        <Alert tone="danger" role="alert">
-          {error}
-        </Alert>
-      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <Button
           variant="secondary"
           pending={pending}
-          onClick={() =>
-            startTransition(async () => {
-              setError(null);
-              const result = await discard().catch(() => ({ error: "It wasn't discarded." }));
-              if (result.error) {
-                setError(result.error);
-                return;
-              }
-              toast("Draft discarded.");
-              close();
-            })
-          }
+          onClick={() => act(discard, { onDone: close, repeatable: true })}
         >
           {pending ? "Discarding…" : "Discard draft"}
         </Button>
@@ -170,18 +153,8 @@ export function FieldDraftPanel({
             field={change?.field ?? null}
             draft={{ values, flagged: draft.flagged }}
             context={context}
-            save={async (field) => {
-              const result = await accept(field);
-              if (!result.error) {
-                toast(
-                  change
-                    ? `${field.label} accepted and saved.`
-                    : `${field.label} accepted and added.`,
-                );
-                close();
-              }
-              return result;
-            }}
+            save={accept}
+            onSaved={close}
             trigger={{ label: "Review and accept", variant: "primary" }}
           />
         )}

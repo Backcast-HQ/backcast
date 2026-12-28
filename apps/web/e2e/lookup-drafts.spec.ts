@@ -132,7 +132,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await card.getByLabel("Name, row 2").fill("Page viewed");
     await card.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and made.`);
+    await expect(toast(page)).toHaveText(`Lookup “${label}” accepted and made.`);
     const made = page.getByRole("region", { name: label, exact: true });
     await expect(made.getByText("Change log (1)", { exact: true })).toBeVisible();
     await expect(made.getByText("AI draft", { exact: true })).toHaveCount(0);
@@ -207,7 +207,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await card.getByRole("checkbox", { name: /I checked the numbers in “Page view 2”/ }).check();
     await card.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and saved.`);
+    await expect(toast(page)).toHaveText(`Lookup “${label}” accepted and saved.`);
     const saved = page.getByRole("region", { name: label, exact: true });
     await expect(saved.getByText("Showing 3 of 3 entries.", { exact: true })).toBeVisible();
     await expect(saved.getByRole("button", { name: "Accept" })).toHaveCount(0);

@@ -1,17 +1,7 @@
 "use client";
 
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  cn,
-  Confirm,
-  PendingButton,
-  useSwapFocus,
-  useToast,
-} from "@backcast/ui";
-import { useState, useTransition } from "react";
+import { Badge, Button, Card, cn, Confirm, PendingButton, useSwapFocus } from "@backcast/ui";
+import { useState } from "react";
 import {
   removeField,
   shareField,
@@ -22,6 +12,8 @@ import { fieldLabel, outputText, ruleText, type FieldView } from "../../lib/fiel
 import { FieldEditor, type EditorContext } from "./field-editor.tsx";
 import { FieldPreview } from "./field-preview.tsx";
 import { customReads, fieldReads } from "@backcast/core/fields";
+import type { ActionResult } from "../../lib/action-result.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 /**
  * One field: what it resolved to over the last 30 days first, since the question people arrive
@@ -39,11 +31,10 @@ export function FieldCard({
   editable: boolean;
   target: { slug: string; brandId: string };
 }) {
-  const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"remove" | "share" | null>(null);
   const removing = useSwapFocus(confirming === "remove");
   const sharing = useSwapFocus(confirming === "share");
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   const labels = new Map([
     ...context.dimensions.labels,
     ...context.fields.map((f) => [f.key, f.label] as const),
@@ -51,17 +42,9 @@ export function FieldCard({
   const others = new Map(context.fields.filter((f) => f.key !== field.key).map((f) => [f.key, f]));
   const reads = fieldReads(field).map((f) => fieldLabel(f, labels));
   const readBy = context.fields.filter((f) => customReads(f).includes(field.key));
-  const toast = useToast();
-  /** Runs a change; a success says `done` in a toast, a failure stays on the card. */
-  const run = (change: () => Promise<{ error?: string }>, done?: string) => {
-    setError(null);
-    startTransition(async () => {
-      const result = await change();
-      if (result.error) setError(result.error);
-      else if (done) toast(done);
-      setConfirming(null);
-    });
-  };
+  /** Runs a change. The question it answers stays while it's on its way, and if it's refused. */
+  const run = (change: () => Promise<ActionResult>) =>
+    act(change, { onDone: () => setConfirming(null), repeatable: true });
   const headingId = `field-${field.key}`;
   return (
     <Card
@@ -115,12 +98,6 @@ export function FieldCard({
           </div>
         ) : null}
       </div>
-
-      {error ? (
-        <Alert tone="danger" role="alert">
-          {error}
-        </Alert>
-      ) : null}
 
       <FieldPreview
         fieldKey={field.key}
@@ -189,12 +166,7 @@ export function FieldCard({
               <Button
                 size="sm"
                 pending={pending}
-                onClick={() =>
-                  run(
-                    () => shareField(target.slug, target.brandId, field.key),
-                    `${field.label} is now the workspace's, for every brand.`,
-                  )
-                }
+                onClick={() => run(() => shareField(target.slug, target.brandId, field.key))}
               >
                 Use for every brand
               </Button>

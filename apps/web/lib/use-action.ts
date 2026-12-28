@@ -64,9 +64,9 @@ function useMounted(): RefObject<boolean> {
   return mounted;
 }
 
-/** Whether a form is on the page with its fields showing: not in a closed `<details>`. */
-const showing = (form: HTMLFormElement | null) =>
-  form !== null && form.isConnected && form.getClientRects().length > 0;
+/** Whether something is on the page and open: not in a closed `<details>` or `<dialog>`. */
+const showing = (el: HTMLElement | null) =>
+  el !== null && el.isConnected && el.getClientRects().length > 0;
 
 /** Empties a form's password boxes, as a browser does on any refused sign-in. */
 function clearSecrets(form: HTMLFormElement | null): void {
@@ -191,6 +191,8 @@ export interface ActOptions<R extends ActionResult> {
   onDone?: ((result: R) => void) | undefined;
   /** Shows an error where it was asked for. Without it, or once that has gone, it's a toast. */
   onError?: ((message: string, result: R) => void) | undefined;
+  /** What `onError` shows it in, when that can close and stay on the page: a `<dialog>`, say. */
+  within?: RefObject<HTMLElement | null> | undefined;
   /** As in `FormActionOptions`. */
   repeatable?: boolean | undefined;
   moved?: string | undefined;
@@ -218,7 +220,7 @@ export function useAct(): [act: Act, pending: boolean] {
               toast,
               onDone: options.onDone,
               onError: options.onError,
-              shown: () => mounted.current,
+              shown: () => mounted.current && (!options.within || showing(options.within.current)),
               repeat: options.repeatable ? run : undefined,
               moved: options.moved,
               superseded: () => asked.current !== turn,

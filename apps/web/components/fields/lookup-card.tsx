@@ -11,7 +11,6 @@ import {
   Icon,
   Input,
   useSwapFocus,
-  useToast,
 } from "@backcast/ui";
 import {
   LookupKey,
@@ -20,7 +19,7 @@ import {
   type LookupEntry,
   type LookupFallback,
 } from "@backcast/core/lookups";
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
 import {
   archiveLookup,
   copyLookup,
@@ -51,6 +50,7 @@ import { FallbackPicker } from "./lookup-fallback.tsx";
 import { LookupNew } from "./lookup-new.tsx";
 import { LookupUnnamed } from "./lookup-unnamed.tsx";
 import type { ActionResult } from "../../lib/action-result.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 /** Rows shown at a time; "Show more" adds as many again. */
 const PAGE = 100;
@@ -101,7 +101,6 @@ export function LookupCard({
   };
 }) {
   const id = useId();
-  const toast = useToast();
   const next = useRef(0);
   const rowsOf = (entries: readonly LookupEntry[]): Row[] =>
     entries.map((e) => ({ ...e, rid: next.current++ }));
@@ -123,7 +122,7 @@ export function LookupCard({
   const [confirming, setConfirming] = useState(false);
   const confirm = useSwapFocus(confirming);
   const card = useRef<HTMLDivElement>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   // A workspace lookup the brand inherits is read here; it's changed by a copy for the brand.
   const own = !lookup.template;
   const editing = editable && own && !lookup.archived;
@@ -187,17 +186,18 @@ export function LookupCard({
     setTouched(true);
     setError(null);
     if (blocked) return focusProblemNext(card.current);
-    startTransition(async () => {
-      const result = await saveLookup(target.slug, target.brandId, lookup.id, {
-        label: label.trim(),
-        fallback,
-        entries: entries.map((e) => ({ key: e.key.trim(), value: e.value.trim() })),
-        imported,
-      }).catch(() => ({ error: "The lookup wasn't saved. Try again." }));
-      if (result.error) return setError(result.error);
-      setImported(false);
-      setTouched(false);
-      toast(`${label.trim()} saved.`);
+    const edited = {
+      label: label.trim(),
+      fallback,
+      entries: entries.map((e) => ({ key: e.key.trim(), value: e.value.trim() })),
+      imported,
+    };
+    act(() => saveLookup(target.slug, target.brandId, lookup.id, edited), {
+      onError: setError,
+      onDone: () => {
+        setImported(false);
+        setTouched(false);
+      },
     });
   };
   const accept = () => {
@@ -205,51 +205,31 @@ export function LookupCard({
     setError(null);
     if (!active) return;
     if (blocked || unvouched) return focusProblemNext(card.current);
-    startTransition(async () => {
-      const result = await active
-        .accept({
-          ...(isNew ? { key } : {}),
-          label: label.trim(),
-          fallback,
-          entries: entries.map((e) => ({ key: e.key.trim(), value: e.value.trim() })),
-        })
-        .catch(() => ({ error: "The draft wasn't accepted. Try again." }));
-      if (result.error) return setError(result.error);
-      toast(`${label.trim()} accepted and ${isNew ? "made" : "saved"}.`);
-    });
+    const edited = {
+      ...(isNew ? { key } : {}),
+      label: label.trim(),
+      fallback,
+      entries: entries.map((e) => ({ key: e.key.trim(), value: e.value.trim() })),
+    };
+    act(() => active.accept(edited), { onError: setError });
   };
   const discardDraft = () => {
-    setError(null);
     if (!active) return;
-    startTransition(async () => {
-      const result = await active.discard().catch(() => ({ error: "It wasn't discarded." }));
-      if (result.error) return setError(result.error);
-      toast("Draft discarded.");
-      if (isNew) return setGone(true);
-      setDrafting(false);
-      discard();
+    act(active.discard, {
+      onDone: () => {
+        if (isNew) return setGone(true);
+        setDrafting(false);
+        discard();
+      },
+      repeatable: true,
     });
   };
-  const setArchived = (archived: boolean) => {
-    setError(null);
-    startTransition(async () => {
-      const result = await archiveLookup(target.slug, target.brandId, lookup.id, archived);
-      if (result.error) setError(result.error);
-      else toast(archived ? `${lookup.label} is archived.` : `${lookup.label} is back.`);
+  const setArchived = (archived: boolean) =>
+    act(() => archiveLookup(target.slug, target.brandId, lookup.id, archived), {
+      repeatable: true,
     });
-  };
-  /** Runs one action on the lookup, and says so in a toast when it's done. */
-  const run = (action: () => Promise<LookupActionResult>, done: string) => {
-    setError(null);
-    startTransition(async () => {
-      const result = await action().catch(() => ({ error: "That didn't work. Try again." }));
-      if (result.error) setError(result.error);
-      else toast(done);
-    });
-  };
   const { slug, brandId } = target;
-  const remove = () =>
-    run(() => removeLookup(slug, brandId, lookup.id), `${lookup.label} is deleted.`);
+  const remove = () => act(() => removeLookup(slug, brandId, lookup.id), { repeatable: true });
   const download = () => {
     const blob = new Blob([entriesCsv(lookup.entries, lookup.dimensionLabel)], {
       type: "text/csv;charset=utf-8",
@@ -315,12 +295,7 @@ export function LookupCard({
                   variant="secondary"
                   size="sm"
                   pending={pending}
-                  onClick={() =>
-                    run(
-                      () => shareLookup(slug, brandId, lookup.id),
-                      `${lookup.label} is now a workspace lookup for every brand with ${lookup.sourceName}.`,
-                    )
-                  }
+                  onClick={() => act(() => shareLookup(slug, brandId, lookup.id))}
                 >
                   Save as template
                 </Button>
@@ -342,12 +317,7 @@ export function LookupCard({
               variant="secondary"
               size="sm"
               pending={pending}
-              onClick={() =>
-                run(
-                  () => overrideLookupTemplate(slug, brandId, lookup.id),
-                  `${lookup.label} is now this brand's own to change.`,
-                )
-              }
+              onClick={() => act(() => overrideLookupTemplate(slug, brandId, lookup.id))}
             >
               Change for this brand
             </Button>
@@ -695,12 +665,7 @@ export function LookupCard({
                   className="self-start"
                   pending={pending}
                   aria-label={`Undo the change of ${c.atText}`}
-                  onClick={() =>
-                    run(
-                      () => undoLookupChange(slug, brandId, lookup.id, c.id),
-                      `${lookup.label} is back as it was before ${c.atText}.`,
-                    )
-                  }
+                  onClick={() => act(() => undoLookupChange(slug, brandId, lookup.id, c.id))}
                 >
                   Undo
                 </Button>
@@ -723,10 +688,9 @@ export function LookupCard({
                   size="sm"
                   pending={pending}
                   onClick={() =>
-                    run(
-                      () => resetLookupToTemplate(slug, brandId, lookup.id),
-                      `${lookup.label} is the workspace's again.`,
-                    )
+                    act(() => resetLookupToTemplate(slug, brandId, lookup.id), {
+                      repeatable: true,
+                    })
                   }
                 >
                   Reset

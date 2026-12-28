@@ -40,10 +40,12 @@ import { appNow } from "../../../../../../../lib/clock.ts";
 import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { stateBefore, UNNAMED_DAYS, type UnnamedView } from "../../../../../../../lib/lookups.ts";
 import { sameLookupState, withDraftedNames } from "../../../../../../../lib/lookup-drafts.ts";
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
 
-export interface LookupActionResult {
-  error?: string;
-}
+export type LookupActionResult = ActionResult;
+
+/** Why a change can't be made, or what it did. */
+type Outcome = string | { done: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GONE = "That lookup is gone. Reload the page.";
@@ -59,25 +61,26 @@ const Entries = z.array(LookupEntry).max(MAX_LOOKUP_ENTRIES);
 async function changeLookups(
   slug: string,
   brandId: string,
-  change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<string | null>,
+  change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<Outcome>,
 ): Promise<LookupActionResult> {
   const ctx = await requireWorkspace(slug);
   if (typeof brandId !== "string" || !UUID.test(brandId)) {
     return { error: "This brand is gone or archived." };
   }
+  let outcome: Outcome;
   try {
-    const error = await inWorkspace(ctx, async (tx, role) => {
+    outcome = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change lookups.";
       if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
       return change(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id });
     });
-    if (error) return { error };
   } catch (error) {
     if (error instanceof LookupError) return { error: error.message };
     throw error;
   }
+  if (typeof outcome === "string") return { error: outcome };
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-  return {};
+  return outcome;
 }
 
 /** The brand's own lookup of that id, or null: never another brand's, nor a template. */
@@ -107,7 +110,7 @@ export const addLookup = workspaceAction(
         return "The brand has no source in reports with that dimension.";
       }
       await createLookup(tx, who.workspaceId, brandId, parsed.data, [], who.userId);
-      return null;
+      return { done: `Lookup ${quoted(parsed.data.label)} added. Add its entries on its card.` };
     });
   },
   { operateAs: "write" },
@@ -143,7 +146,7 @@ export const saveLookup = workspaceAction(
         who.userId,
         imported ? "imported" : "edited",
       );
-      return saved ? null : GONE;
+      return saved ? { done: `Lookup ${quoted(parsedEdit.data.label)} saved.` } : GONE;
     });
   },
   { operateAs: "write" },
@@ -160,8 +163,9 @@ export const archiveLookup = workspaceAction(
   ): Promise<LookupActionResult> {
     if (typeof archived !== "boolean") return { error: BAD_DRAFT };
     return changeLookups(slug, brandId, async (tx, who) => {
-      if (!(await ownLookup(tx, brandId, lookupId))) return GONE;
-      return (await setLookupArchived(tx, lookupId, archived, who.userId)) ? null : GONE;
+      const lookup = await ownLookup(tx, brandId, lookupId);
+      if (!lookup || !(await setLookupArchived(tx, lookupId, archived, who.userId))) return GONE;
+      return { done: `Lookup ${quoted(lookup.label)} ${archived ? "archived" : "restored"}.` };
     });
   },
   { operateAs: "write" },
@@ -179,8 +183,9 @@ export const removeLookup = workspaceAction(
     lookupId: string,
   ): Promise<LookupActionResult> {
     return changeLookups(slug, brandId, async (tx) => {
-      if (!(await ownLookup(tx, brandId, lookupId))) return GONE;
-      return (await deleteLookup(tx, lookupId)) ? null : GONE;
+      const lookup = await ownLookup(tx, brandId, lookupId);
+      if (!lookup || !(await deleteLookup(tx, lookupId))) return GONE;
+      return { done: `Lookup ${quoted(lookup.label)} deleted.` };
     });
   },
 );
@@ -253,7 +258,7 @@ export const undoLookupChange = workspaceAction(
       if (!before) return "That change can't be undone. Edit the list instead.";
       const { label, fallback, entries } = before;
       return (await updateLookup(tx, lookup.id, { label, fallback }, entries, who.userId))
-        ? null
+        ? { done: `Lookup ${quoted(label)} is back as it was before that change.` }
         : GONE;
     });
   },
@@ -285,7 +290,7 @@ export const copyLookup = workspaceAction(
       }
       const entries = await listLookupEntries(tx, lookup.id);
       await createLookup(tx, who.workspaceId, brandId, parsed.data, entries, who.userId);
-      return null;
+      return { done: `Lookup ${quoted(parsed.data.label)} copied with its entries.` };
     });
   },
   { operateAs: "write" },
@@ -318,7 +323,9 @@ export const shareLookup = workspaceAction(
         entries,
         who.userId,
       );
-      return null;
+      return {
+        done: `Lookup ${quoted(label)} is now a workspace lookup, for every brand with its source.`,
+      };
     });
   },
 );
@@ -350,7 +357,7 @@ export const overrideLookupTemplate = workspaceAction(
         entries,
         who.userId,
       );
-      return null;
+      return { done: `Lookup ${quoted(label)} is now this brand's own to change.` };
     });
   },
 );
@@ -367,9 +374,10 @@ export const resetLookupToTemplate = workspaceAction(
     lookupId: string,
   ): Promise<LookupActionResult> {
     return changeLookups(slug, brandId, async (tx) => {
-      if (!(await ownLookup(tx, brandId, lookupId))) return GONE;
+      const lookup = await ownLookup(tx, brandId, lookupId);
+      if (!lookup) return GONE;
       return (await resetLookup(tx, lookupId))
-        ? null
+        ? { done: `Lookup ${quoted(lookup.label)} is the workspace's again.` }
         : "There's no workspace lookup to go back to.";
     });
   },
@@ -448,7 +456,8 @@ export const acceptLookupDraft = workspaceAction(
       );
       // Thrown, not returned: the lookup just made or saved rolls back with it.
       if (!accepted) throw new LookupError(DRAFT_GONE);
-      return null;
+      const made = proposed.mode === "new" ? "made" : "saved";
+      return { done: `Lookup ${quoted(edit.label)} accepted and ${made}.` };
     });
   },
   { operateAs: "write" },

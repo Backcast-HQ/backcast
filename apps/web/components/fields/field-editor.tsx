@@ -2,7 +2,7 @@
 
 import type { FieldOutput, FieldRule } from "@backcast/core/fields";
 import { Alert, Button, Field, focusProblemNext, Icon, Input } from "@backcast/ui";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
   FieldActionResult,
   FieldDraft,
@@ -18,6 +18,7 @@ import {
 } from "../../lib/fields.ts";
 import { FieldPreview, type DimensionPreviews } from "./field-preview.tsx";
 import { RuleEditor } from "./rule-editor.tsx";
+import { useAct } from "../../lib/use-action.ts";
 
 /** What a new field starts from. */
 export interface FieldStart {
@@ -63,6 +64,7 @@ export function FieldEditor({
   draft: drafted,
   context,
   save,
+  onSaved,
   trigger,
 }: {
   /** Null to add a field. */
@@ -73,6 +75,8 @@ export function FieldEditor({
   draft?: FieldDraftStart;
   context: EditorContext;
   save: (draft: FieldDraft) => Promise<FieldActionResult>;
+  /** Once it's saved and the dialog has closed. */
+  onSaved?: () => void;
   trigger: {
     label: string;
     variant: "primary" | "secondary" | "ghost";
@@ -91,7 +95,7 @@ export function FieldEditor({
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [vouched, setVouched] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
 
   const others = useMemo(
     () => new Map(context.fields.filter((f) => f.key !== key).map((f) => [f.key, f] as const)),
@@ -139,10 +143,13 @@ export function FieldEditor({
     setTouched(true);
     setError(null);
     if (problems.size > 0 || unvouched) return;
-    startTransition(async () => {
-      const result = await save({ key, ...draft });
-      if (result.error) setError(result.error);
-      else dialog.current?.close();
+    act(() => save({ key, ...draft }), {
+      onError: setError,
+      within: dialog,
+      onDone: () => {
+        dialog.current?.close();
+        onSaved?.();
+      },
     });
   };
 

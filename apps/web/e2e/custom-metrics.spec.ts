@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
+import { clickUntilShown, expectAccessible, screenshot, toast } from "./support.ts";
 
 // Custom metrics on the Fields page (ADR 0044, Decision 9). Each Playwright project puts in and
 // takes out its own metrics, keyed e2emetrics_<project>_…, so phone and desktop never change each
@@ -85,6 +85,7 @@ test("a filtered metric counts only the rows its conditions keep, and shows like
 
   // Archived, it leaves the list and comes back, each change logged.
   await card.getByRole("button", { name: "Archive" }).click();
+  await expect(toast(page)).toHaveText(/^Metric “.+” archived\.$/);
   await page.getByText(/Archived metrics \(\d+\)/).click();
   await card.getByRole("button", { name: "Restore" }).click();
   await expect(card.getByRole("button", { name: "Archive" })).toBeVisible();

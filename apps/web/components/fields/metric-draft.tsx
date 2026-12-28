@@ -1,8 +1,8 @@
 "use client";
 
-import { Alert, Button, useToast } from "@backcast/ui";
+import { Alert, Button } from "@backcast/ui";
 import type { AiDraftFlag } from "@backcast/core/ai-drafts";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { flagRuns, flagWords } from "../../lib/assistant/chat.ts";
 import { MetricBuilder, type BuilderChoices, type BuiltMetric } from "./metric-builder.tsx";
 import type {
@@ -10,6 +10,7 @@ import type {
   MetricPreview,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
 import type { ActionResult } from "../../lib/action-result.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 /** What the panel shows of the person's open draft. */
 export interface MetricDraftProps {
@@ -44,10 +45,8 @@ export function MetricDraftPanel({
   preview: (key: string, definition: BuiltMetric["definition"]) => Promise<MetricPreview>;
   discard: () => Promise<ActionResult>;
 }) {
-  const toast = useToast();
-  const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   if (gone) return null;
   const summaryFlags = draft.flags
     .filter((f) => f.field === "summary")
@@ -88,27 +87,11 @@ export function MetricDraftPanel({
       <p className="text-xs text-text-2">
         Drafts change nothing until you accept them. Change anything first in the builder.
       </p>
-      {error ? (
-        <Alert tone="danger" role="alert">
-          {error}
-        </Alert>
-      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <Button
           variant="secondary"
           pending={pending}
-          onClick={() =>
-            startTransition(async () => {
-              setError(null);
-              const result = await discard().catch(() => ({ error: "It wasn't discarded." }));
-              if (result.error) {
-                setError(result.error);
-                return;
-              }
-              toast("Draft discarded.");
-              setGone(true);
-            })
-          }
+          onClick={() => act(discard, { onDone: () => setGone(true), repeatable: true })}
         >
           {pending ? "Discarding…" : "Discard"}
         </Button>
