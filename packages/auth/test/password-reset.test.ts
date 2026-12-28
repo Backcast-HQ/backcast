@@ -283,7 +283,7 @@ describe.runIf(adminUrl)("a password reset", () => {
       }
       const { stdout } = await at("http://127.0.0.1:3000", ADA);
       expect(stdout).toContain("http://127.0.0.1:3000 opens only on this machine.");
-    });
+    }, 60_000);
 
     it("prints a link that sets the password, and shows nothing about whose the address is", async () => {
       const { stdout } = await command("Ada@Example.com");

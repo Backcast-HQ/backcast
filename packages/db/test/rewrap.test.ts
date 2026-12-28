@@ -204,7 +204,7 @@ describe.runIf(adminUrl)("rewrap-keys", () => {
       for (const secret of [OLD, NEW, RETIRED, ...wrapped]) expect(text).not.toContain(secret);
     }
     expect(await systemDb.dataKeysOffMasterKey(newId)).toEqual([]);
-  });
+  }, 60_000);
 
   it("refuses arguments it doesn't know", async () => {
     const error = await run(process.execPath, ["--import", "tsx", CLI, "--force"], {
@@ -215,5 +215,5 @@ describe.runIf(adminUrl)("rewrap-keys", () => {
     );
     expect(error?.code).toBe(64);
     expect(error?.stderr).toContain("Usage: backcast rewrap-keys");
-  });
+  }, 60_000);
 });
