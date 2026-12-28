@@ -88,6 +88,18 @@ export async function savePassword(tx: ScopedTx, userId: string, hash: string): 
   });
 }
 
+/** The ways someone has in whose provider never vouched for the address. */
+export async function unvouchedWays(
+  db: Pick<ScopedTx, "select">,
+  userId: string,
+): Promise<SocialWay[]> {
+  const rows = await db
+    .select({ provider: accounts.providerId })
+    .from(accounts)
+    .where(isUnvouched(userId));
+  return [...new Set(rows.map(wayIn))];
+}
+
 const isUnvouched = (userId: string) =>
   and(eq(accounts.userId, userId), eq(accounts.unvouched, true));
 const wayIn = ({ provider }: { provider: string }) => provider as SocialWay;
@@ -146,11 +158,7 @@ export function passwordResets(deps: ResetDeps): PasswordResets {
       if (ends) {
         return { email: user.email, takeOver: await leftBehind(db, user.id), removes: [] };
       }
-      const going = await db
-        .select({ provider: accounts.providerId })
-        .from(accounts)
-        .where(isUnvouched(user.id));
-      return { email: user.email, takeOver: null, removes: [...new Set(going.map(wayIn))] };
+      return { email: user.email, takeOver: null, removes: await unvouchedWays(db, user.id) };
     },
 
     async reset(token, password, keep, headers) {

@@ -27,6 +27,7 @@ import {
 import { callbackHook } from "./callback.ts";
 import { heldSignIns } from "./held.ts";
 import { passwordResets } from "./reset.ts";
+import { waysToSignIn } from "./ways.ts";
 
 export interface AuthConfig extends AccountHooks {
   /** Postgres URL for backcast_system: sign-in happens before a workspace is chosen, outside RLS. */
@@ -271,6 +272,8 @@ export function createAuth(config: AuthConfig) {
   const signUpLock = advisoryLock(config.systemDatabaseUrl, SIGN_UP_LOCK_KEY);
   /** Set while an account is made for an address its owner has just proven with a mailed link. */
   const provenSignUp = new AsyncLocalStorage<true>();
+  /** Set while a sign-in gets a new cookie, having ended every other (ways.ts). */
+  const renewing = new AsyncLocalStorage<true>();
   const signUpScope = new AsyncLocalStorage<{ lock?: HeldLock; ctx: SignUpContext }>();
 
   /**
@@ -431,12 +434,15 @@ export function createAuth(config: AuthConfig) {
         ? {
             session: {
               create: {
-                after: async (session, context) =>
+                after: async (session, context) => {
+                  // The same sign-in going on under a new cookie.
+                  if (renewing.getStore()) return;
                   onSession({
                     type: "signed_in",
                     userId: session.userId,
                     headers: context?.headers ?? null,
-                  }),
+                  });
+                },
               },
               delete: {
                 // Deleting an expired session comes here too, from reading it.
@@ -558,9 +564,36 @@ export function createAuth(config: AuthConfig) {
   const handle = auth.handler;
   auth.handler = (request) => callback.run(() => handle(request));
 
-  const resets = passwordResets({
+  const hash = async (password: string) => (await auth.$context).password.hash(password);
+  const resets = passwordResets({ ...deps, hash });
+  const ways = waysToSignIn({
     ...deps,
-    hash: async (password) => (await auth.$context).password.hash(password),
+    hash,
+    verify: async (input) => (await auth.$context).password.verify(input),
+    async renew(userId, startedAt, headers) {
+      const made = await renewing.run(true, () => startSession(auth.api, userId, headers));
+      if (!made) return null;
+      await deps.db
+        .update(sessions)
+        .set({ createdAt: startedAt })
+        .where(eq(sessions.token, made.token));
+      return made.token;
+    },
+    offered: (
+      [
+        ["google", google],
+        ["microsoft", microsoft],
+      ] as const
+    ).flatMap(([way, app]) => (app ? [way] : [])),
+    mustConfirm: verification !== undefined,
+    async session(headers) {
+      const found = await auth.api.getSession({ headers });
+      // One someone else started as them isn't theirs to change anything with.
+      if (!found || (found.session as { impersonatedBy?: unknown }).impersonatedBy) return null;
+      const { id, userId, createdAt } = found.session;
+      return { id, userId, createdAt: new Date(createdAt) };
+    },
+    link: (body, headers) => auth.api.linkSocialAccount({ body, headers }),
   });
   const held = heldSignIns({
     ...deps,
@@ -667,6 +700,8 @@ export function createAuth(config: AuthConfig) {
     held,
     /** Links that set a new password (ADR 0065). */
     resets,
+    /** The ways the signed-in person has in, and changing them (ADR 0065). */
+    ways,
     /** Puts a rule about a provider's sign-ups the question, for an address its provider vouches for. */
     ask: (rule: NonNullable<AuthConfig["allowSocialSignUp"]>, email: string) =>
       rule({ email, emailVerified: true }, pool),

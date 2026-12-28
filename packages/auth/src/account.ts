@@ -33,7 +33,7 @@ export function passwordProblem(password: string): PasswordProblem | null {
 
 /** A change to how someone signs in, once it's saved: for telling them by email. */
 export interface AccountChange {
-  type: "way_added" | "taken_over" | "password_reset";
+  type: "way_added" | "way_removed" | "password_changed" | "password_reset" | "taken_over";
   way: SignInWay;
   user: { id: string; email: string; name: string | null };
   /** What a takeover revoked. */
