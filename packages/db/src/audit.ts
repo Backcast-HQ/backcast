@@ -117,6 +117,10 @@ const EVENTS = {
   "auth.signed_in": "Signed in.",
   "auth.signed_out": "Signed out.",
   "auth.handed_off": "Signed in on the workspace's own domain.",
+  "auth.sso_provider_added": "Added an identity provider for signing in.",
+  "auth.sso_provider_changed": "Changed an identity provider for signing in.",
+  "auth.sso_provider_removed":
+    "Removed an identity provider, and signed out everyone who came through it.",
   "auth.sign_in_failed": {
     failed: "A sign-in to a member's account failed.",
     last: "A sign-in to a member's account failed. Later failures this hour aren't listed.",

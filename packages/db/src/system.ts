@@ -16,6 +16,7 @@ import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { releaseStore, type ReleaseStore } from "./releases.ts";
 import { unsubscribeStore, type UnsubscribeStore } from "./unsubscribe.ts";
 import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace-deletion.ts";
+import { ssoProviderStore, type SsoProviderStore } from "./sso-providers.ts";
 import { workspaceSessionStore, type WorkspaceSessionStore } from "./workspace-sessions.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
@@ -236,6 +237,8 @@ export interface SystemDatabase {
   releases: ReleaseStore;
   /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
   operateAs: OperateAsStore;
+  /** Workspaces' identity providers (ADR 0064). */
+  sso: SsoProviderStore;
   /** Sessions held to one workspace on one host (ADR 0063). */
   workspaceSessions: WorkspaceSessionStore;
   /** Pruning a workspace's audit log (ADR 0061). */
@@ -815,6 +818,7 @@ export function systemDatabase(
     rateLimits: rateLimitStore(db),
     releases: releaseStore(db),
     operateAs: operateAsStore(db),
+    sso: ssoProviderStore(db),
     workspaceSessions: workspaceSessionStore(db),
     audit: auditStore(db),
     pluginMail: pluginMailStore(db),

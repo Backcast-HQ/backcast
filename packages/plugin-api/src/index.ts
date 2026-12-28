@@ -24,6 +24,7 @@ import type {
   PublishedReportSummary,
   RateLimiter,
   RateLimitSpec,
+  SsoServices,
   TemplateReport,
   TemplateReportServices,
 } from "@backcast/db";
@@ -39,6 +40,7 @@ import type {
 
 export type { OperateAsRequest, OperateAsStaff, OperateAsWriteCheck, ProposalOutcome };
 export type { TemplateReport };
+export type { SsoRegistration, SsoServiceProvider, SsoServices } from "@backcast/db";
 export type {
   AuditAction,
   AuditActor,
@@ -879,6 +881,11 @@ export interface CoreServices {
    * than this release, so check for it before use.
    */
   goals?: GoalServices;
+  /**
+   * Workspaces' SAML identity providers (ADR 0064). In the web app and the worker, and in either only
+   * with DATABASE_SYSTEM_URL. A plugin reaches only the ones it registered.
+   */
+  sso?: SsoServices;
 }
 
 export interface BackcastPlugin {

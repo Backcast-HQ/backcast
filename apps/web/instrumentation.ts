@@ -71,6 +71,7 @@ export async function register(): Promise<void> {
     pluginMailServices,
     pluginShareLinkServices,
     publishedReports,
+    ssoServices,
     templateReportServices,
     workspaceDeletionServices,
   } = await import("@backcast/db");
@@ -142,6 +143,12 @@ export async function register(): Promise<void> {
             request,
           ),
       },
+      // Workspaces' identity providers (ADR 0064), as backcast_system.
+      sso: ssoServices(
+        () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
+        (id) => auditLog().system(id),
+        plugin.name,
+      ),
       // Email through the core's setup, as backcast_system.
       mail: pluginMailServices(
         {

@@ -22,6 +22,10 @@ vi.mock("@backcast/db", () => ({
     listFromTemplate: async () => [],
     proposeDraft: async () => `bound to ${source}`,
   }),
+  ssoServices: () => ({
+    register: async () => ({ providerId: "p", serviceProvider: {} }),
+    remove: async () => false,
+  }),
   workspaceDeletionServices: () => ({
     deleteWorkspace: async () => ({ status: "missing" }),
     cancelWorkspaceDeletion: async () => false,

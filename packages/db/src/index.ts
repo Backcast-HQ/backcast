@@ -333,6 +333,17 @@ export {
   type CustomHostDeps,
   type CustomHosts,
 } from "./custom-hosts.ts";
+export {
+  emailDomain,
+  SsoRefusedError,
+  ssoServiceProvider,
+  ssoServices,
+  type SsoProvider,
+  type SsoProviderStore,
+  type SsoRegistration,
+  type SsoServiceProvider,
+  type SsoServices,
+} from "./sso-providers.ts";
 export { hashToken, isToken, newToken } from "./one-time-tokens.ts";
 export {
   beginOperateAs,

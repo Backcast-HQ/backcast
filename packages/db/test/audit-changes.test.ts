@@ -572,6 +572,10 @@ const ELSEWHERE: AuditAction[] = [
   "auth.signed_out",
   // workspace-sessions.test.ts
   "auth.handed_off",
+  // sso-providers.test.ts
+  "auth.sso_provider_added",
+  "auth.sso_provider_changed",
+  "auth.sso_provider_removed",
   "auth.sign_in_failed",
   "operate_as.started",
   "operate_as.opened",
