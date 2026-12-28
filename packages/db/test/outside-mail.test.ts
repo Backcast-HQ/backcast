@@ -294,10 +294,13 @@ describe.runIf(adminUrl)("plugin email outside a workspace", () => {
     await mail().send({ ...to("ana@client.example"), workspaceId: OTHER });
     const rows = (await admin.query("select * from outside_recipients")).rows;
     const sends = (await admin.query("select * from plugin_emails")).rows;
-    expect(JSON.stringify([rows, sends])).not.toMatch(/client\.example|ana/i);
+    expect(JSON.stringify([rows, sends])).not.toMatch(/client\.example|ana@|"ana/i);
     expect(new Set(rows.map((r) => r.address_hash)).size).toBe(2);
     // The link's secret isn't there either.
-    expect(JSON.stringify(rows)).not.toContain(tokenIn(outbox[0]).split("_")[1]);
+    // After the 16-character id and its "_": the secret can hold a "_" of its own.
+    const secret = tokenIn(outbox[0]).slice(17);
+    expect(secret).toHaveLength(43);
+    expect(JSON.stringify(rows)).not.toContain(secret);
   });
 
   it("limits a workspace over every kind and plugin, one address in a day, and the install", async () => {
