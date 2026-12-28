@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # A download that stalls gives up after 30 seconds, and actions/checkout tries it again. Without
-  # this, git waits until the job's time limit.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  # A download that stays under 1 MB a second for 30 seconds gives up, and actions/checkout tries it
+  # again. The repo is over 100 MB, so at a crawl it outlasts the job's time limit.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
