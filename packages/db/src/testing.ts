@@ -95,3 +95,36 @@ export async function migratedDatabase(
   systemUrl.password = TEST_SYSTEM_PASSWORD;
   return { ...db, appUrl: appUrl.toString(), systemUrl: systemUrl.toString() };
 }
+
+/**
+ * Fails the next write of a kind to a table as Postgres does the one it ends in a deadlock, and no
+ * later one. `writes` counts them from then on, the failed one too.
+ */
+export async function deadlockOnce(
+  admin: { query(sql: string): Promise<{ rows: { n: number }[] }> },
+  write: "insert" | "update" | `update of ${string}`,
+  table: string,
+): Promise<{ writes: () => Promise<number>; end: () => Promise<void> }> {
+  // A sequence, since a rollback doesn't take back what it gave out.
+  await admin.query(`
+    create sequence deadlock_once;
+    create function deadlock_once() returns trigger language plpgsql security definer as $$
+    begin
+      if nextval('public.deadlock_once') = 1 then
+        raise exception 'deadlock detected' using errcode = '40P01';
+      end if;
+      return new;
+    end $$;
+    create trigger deadlock_once before ${write} on ${table}
+      for each row execute function deadlock_once();`);
+  return {
+    writes: async () => {
+      const sql =
+        "select case when is_called then last_value else 0 end::int as n from deadlock_once";
+      return (await admin.query(sql)).rows[0]?.n ?? 0;
+    },
+    end: async () => {
+      await admin.query("drop function deadlock_once() cascade; drop sequence deadlock_once;");
+    },
+  };
+}
