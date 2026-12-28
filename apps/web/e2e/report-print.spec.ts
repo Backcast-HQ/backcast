@@ -98,6 +98,9 @@ test("lays the whole report out in light, with nothing to click, and says when i
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Report pages" })).toHaveCount(0);
   await expect(page.getByText("Read-only", { exact: true })).toHaveCount(0);
+  // The charts' closed tables aren't laid out, so no chart's name sends its reader to one.
+  await expect(page.getByText("Show as a table").first()).toBeHidden();
+  await expect(page.getByRole("img", { name: /table below/ })).toHaveCount(0);
   await expectAccessible(page);
   await screenshot(page, info, "shared-report-print");
   if (info.project.name === "desktop") {

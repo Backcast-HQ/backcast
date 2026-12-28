@@ -136,6 +136,7 @@ export function SavedReportBody({
         csvHref: csvHref ? (moduleId) => csvHref(moduleId, page.tab.id) : undefined,
         titleLevel: all ? 3 : undefined,
         unnamedHref,
+        paper,
         flagOverview: overviewTab !== undefined && page.tab.id === overviewTab,
         notes,
       }}

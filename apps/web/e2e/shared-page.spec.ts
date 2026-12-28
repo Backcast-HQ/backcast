@@ -127,7 +127,11 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(r, theme);
     await r.goto(path);
     await expect(r.getByRole("img", { name: /by day/ }).locator("svg")).toBeVisible();
+    // The chart's numbers are in a table under it, open to the keyboard.
+    await r.getByText("Show as a table").press("Enter");
+    await expect(r.getByRole("region", { name: /by day, as a table$/ })).toBeVisible();
     await expectAccessible(r);
+    await r.getByText("Show as a table").press("Enter");
     await screenshot(r, info, `shared-report-${theme}`);
     await r.context().close();
   });

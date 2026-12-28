@@ -112,7 +112,7 @@ export function FlagRow(props: FlagRowProps) {
                 aria-label={markerWords(m.flags.length, days(m.first, m.last))}
                 onClick={() => setOpen(open === m.first ? null : m.first)}
                 className={cn(
-                  "absolute top-0.5 flex h-6 min-w-6 -translate-x-1/2 items-center justify-center gap-0.5 rounded-full px-1",
+                  "absolute top-0.5 flex h-6 min-w-6 -translate-x-1/2 items-center justify-center gap-0.5 rounded-full px-0.5",
                   "hover:bg-sunken focus-visible:outline-2 focus-visible:outline-focus",
                   open === m.first && "bg-sunken",
                 )}

@@ -122,28 +122,36 @@ export interface Marker {
 /** The narrowest a marker is, in pixels: a tap target (WCAG 2.2's 24 by 24). */
 export const MARKER_PX = 24;
 
+/** How wide a marker is drawn (flag-row.tsx): its dot, and from two flags their count beside it. */
+export const markerWidth = (flags: number): number =>
+  flags < 2 ? MARKER_PX : Math.max(MARKER_PX, 16 + 7.5 * String(flags).length);
+
 /**
- * The markers along the row: one per period with flags, and periods whose markers would sit closer
- * than MARKER_PX joined into one, so every marker can be tapped on a phone.
+ * The markers along the row: one per period with flags, and any that would overlap joined into
+ * one, halfway along the periods it covers, so every marker can be tapped on a phone. Joining
+ * moves a marker and can widen it, so what it's now too close to joins as well.
  */
 export function markersAt(
   byPeriod: ReadonlyMap<number, QueryFlag[]>,
   xs: readonly number[],
 ): Marker[] {
   const out: Marker[] = [];
+  const room = (a: Marker, b: Marker) =>
+    (markerWidth(a.flags.length) + markerWidth(b.flags.length)) / 2;
   for (const i of [...byPeriod.keys()].sort((a, b) => a - b)) {
     const x = xs[i];
-    const flags = byPeriod.get(i) ?? [];
     if (x === undefined) continue;
-    const last = out.at(-1);
-    const start = last ? (xs[last.first] ?? last.x) : 0;
-    if (last && x - start < MARKER_PX) {
-      last.last = i;
-      last.flags.push(...flags);
-      last.x = (start + x) / 2;
-      continue;
+    let next: Marker = { first: i, last: i, x, flags: [...(byPeriod.get(i) ?? [])] };
+    for (let last = out.at(-1); last && next.x - last.x < room(last, next); last = out.at(-1)) {
+      out.pop();
+      next = {
+        first: last.first,
+        last: next.last,
+        x: ((xs[last.first] ?? last.x) + x) / 2,
+        flags: [...last.flags, ...next.flags],
+      };
     }
-    out.push({ first: i, last: i, x, flags: [...flags] });
+    out.push(next);
   }
   return out;
 }

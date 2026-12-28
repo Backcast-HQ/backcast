@@ -7,6 +7,7 @@ import {
   flagDetail,
   flagsByPeriod,
   markersAt,
+  markerWidth,
   markerWords,
   MARKER_PX,
   placeOf,
@@ -82,6 +83,32 @@ describe("timeline flags", () => {
     const wide = markersAt(byPeriod, [0, MARKER_PX, MARKER_PX * 2, MARKER_PX * 3]);
     expect(wide).toHaveLength(3);
     expect(markerWords(2, "Mar 1 – Mar 2")).toBe("2 flags, Mar 1 – Mar 2");
+  });
+
+  it("never leaves two markers overlapping, however joining moves or widens one", () => {
+    const on = (periods: number[], each = 1) =>
+      new Map(periods.map((i) => [i, Array.from({ length: each }, () => flag({}))]));
+    // 0 and 20 join at 10, which is only 15 from the next day's 25: that joins too.
+    expect(markersAt(on([0, 1, 2]), [0, 20, 25]).map((m) => [m.first, m.last, m.x])).toEqual([
+      [0, 2, 12.5],
+    ]);
+    // Every day for a quarter, at a few widths and flags a day.
+    for (const step of [3, 7.6, 11, 13, 23]) {
+      for (const each of [1, 4, 30]) {
+        const days = Array.from({ length: 90 }, (_, i) => i).filter((i) => i % 5 !== 3);
+        const markers = markersAt(
+          on(days, each),
+          Array.from({ length: 90 }, (_, i) => i * step),
+        );
+        markers.slice(1).forEach((m, i) => {
+          const before = markers[i];
+          if (!before) return;
+          const room = (markerWidth(m.flags.length) + markerWidth(before.flags.length)) / 2;
+          expect(m.x - before.x).toBeGreaterThanOrEqual(room);
+        });
+        expect(markers.reduce((n, m) => n + m.flags.length, 0)).toBe(days.length * each);
+      }
+    }
   });
 
   it("words a flag: what changed, on what, from where, and how precise", () => {

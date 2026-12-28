@@ -6,6 +6,7 @@ import {
   removedByRetention,
   removedFor,
 } from "../lib/retention.ts";
+import { inTable } from "./chart-table.tsx";
 import { EmptyValue } from "./empty-value.tsx";
 import type { OverviewData } from "../lib/overview-data.ts";
 import { COMPARES, formatDay, formatDays, type OverviewView } from "../lib/overview.ts";
@@ -31,11 +32,14 @@ export function OverviewBody({
   view,
   locale,
   tileHref,
+  paper = false,
 }: {
   data: OverviewData;
   view: OverviewView;
   locale: string | undefined;
   tileHref?: (metric: string) => string;
+  /** Laid out for a renderer to print (ADR 0059). */
+  paper?: boolean;
 }) {
   const { tiles, totals, unbound, charted, series, granularity } = data;
   const { meta } = totals;
@@ -126,7 +130,7 @@ export function OverviewBody({
           </div>
           <LineChart
             className="h-56 w-full sm:h-72"
-            label={`${chartMetric.label} by ${granularity}, ${shown ?? ""}. The same numbers are in the table below.`}
+            label={`${chartMetric.label} by ${granularity}, ${shown ?? ""}.${inTable(paper)}`}
             name={chartMetric.label}
             compareName={series.compare_rows ? COMPARES[view.compare] : undefined}
             labels={series.rows.map((r) => formatDay(r.from, locale))}

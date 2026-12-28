@@ -79,6 +79,22 @@ test("adds a note from a chart, lists it under its marker, and edits and deletes
   await expect(page.getByText(`${text(info.project.name)}, edited`)).toHaveCount(0);
 });
 
+test("no two markers overlap, and each is big enough to tap", async ({ page }) => {
+  await page.goto(`${BRAND}/social`);
+  const markers = page.getByRole("group", { name: /^Flags under/ }).getByRole("button");
+  await expect(markers.first()).toBeVisible();
+  const boxes = await markers.evaluateAll((all) =>
+    all.map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.right, r.height] as const),
+  );
+  expect(boxes.length).toBeGreaterThan(3);
+  boxes.forEach(([left, right, height], i) => {
+    expect(right - left).toBeGreaterThanOrEqual(24);
+    expect(height).toBeGreaterThanOrEqual(24);
+    // A hair of rounding aside, each starts where the one before has ended.
+    if (i > 0) expect(left).toBeGreaterThanOrEqual((boxes[i - 1]?.[1] ?? 0) - 0.1);
+  });
+});
+
 test("edits and deletes a note from the chart, keeping where it's shown", async ({
   page,
 }, info) => {

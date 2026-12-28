@@ -143,7 +143,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
             internalChoice={false}
           />
         )}
-        <ReportBody report={report} view={view} locale={locale} />
+        <ReportBody report={report} view={view} locale={locale} paper={paper} />
       </SharedFrame>
     );
   }
@@ -163,7 +163,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
           <PrintButton />
         </div>
       )}
-      <OverviewBody data={data.overview} view={data.view} locale={locale} />
+      <OverviewBody data={data.overview} view={data.view} locale={locale} paper={paper} />
     </SharedFrame>
   );
 }

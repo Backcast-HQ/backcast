@@ -1,6 +1,7 @@
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
-import { removedByRetention, removedFor } from "../lib/retention.ts";
+import { emptyLabel, removedByRetention, removedFor } from "../lib/retention.ts";
+import { ChartTable, inTable } from "./chart-table.tsx";
 import { EmptyValue } from "./empty-value.tsx";
 import { formatDay, formatDays } from "../lib/overview.ts";
 import {
@@ -27,10 +28,13 @@ export function ReportBody({
   report,
   view,
   locale,
+  paper = false,
 }: {
   report: ReportData;
   view: ReportView;
   locale: string | undefined;
+  /** Laid out for a renderer to print (ADR 0059). */
+  paper?: boolean;
 }) {
   const { month, previous, lastYear, tiles, unbound, charted, series } = report;
   const currency = month.meta.currency;
@@ -147,7 +151,7 @@ export function ReportBody({
           <CardTitle>{chartMetric.label} by day</CardTitle>
           <LineChart
             className="h-56 w-full sm:h-72"
-            label={`${chartMetric.label} by day, ${monthLabel(view.month, locale)}.`}
+            label={`${chartMetric.label} by day, ${monthLabel(view.month, locale)}.${inTable(paper)}`}
             name={chartMetric.label}
             labels={series.rows.map((r) => formatDay(r.from, locale))}
             values={series.rows.map((r) => r.values[chartMetric.key] ?? null)}
@@ -155,6 +159,19 @@ export function ReportBody({
             unit={chartMetric.unit}
             currency={currency}
             locale={locale}
+          />
+          <ChartTable
+            caption={`${chartMetric.label} by day, as a table`}
+            head={["Day", chartMetric.label]}
+            rows={series.rows.map((r) => [
+              formatDay(r.from, locale),
+              formatValue(r.values[chartMetric.key] ?? null, {
+                unit: chartMetric.unit,
+                currency,
+                locale,
+                approximate: isApproximate(chartMetric.key),
+              }) ?? emptyLabel(removed, r.to),
+            ])}
           />
         </Card>
       ) : null}
