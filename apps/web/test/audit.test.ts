@@ -143,8 +143,8 @@ describe.runIf(adminUrl)("the audit log in the web app", () => {
       asked.push(w);
       return true;
     });
-    expect(await setRole("member")).toEqual({});
-    expect(await setRole("admin")).toEqual({});
+    expect(await setRole("member")).toEqual({ done: "Bo is now a member." });
+    expect(await setRole("admin")).toEqual({ done: "Bo is now an admin." });
     expect(asked).toEqual([{ id: ws, slug }]);
     const actor = { kind: "user", userId: owner.id, name: "Ada", email: owner.email };
     const target = { type: "member", id: bo.id, label: "Bo" };
@@ -184,7 +184,7 @@ describe.runIf(adminUrl)("the audit log in the web app", () => {
     plugin(() => {
       throw new Error("a secret detail");
     });
-    expect(await setRole("member")).toEqual({});
+    expect(await setRole("member")).toEqual({ done: "Bo is now a member." });
     expect(await boRole()).toBe("member");
     expect(await events()).toMatchObject([{ action: "member.role_changed" }]);
     expect(error.mock.calls).toEqual([["The host's auditLog service failed:", "Error"]]);

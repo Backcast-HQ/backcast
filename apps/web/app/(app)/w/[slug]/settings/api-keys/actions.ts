@@ -9,14 +9,13 @@ import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.t
 import { quoted, type ActionResult } from "../../../../../../lib/action-result.ts";
 import { listApiKeys } from "@backcast/db";
 
-export interface NewKeyState {
+export interface NewKeyState extends ActionResult {
   /** The whole key, shown once. Lives only in this response; never stored or logged. */
   token?: string;
   /** The made key's name, to say which key the token is for. */
   made?: string;
   /** The made key's id, to mark it as new in the list. Not secret: the list shows it too. */
   keyId?: string;
-  error?: string;
   field?: KeyField;
   /** What was typed and picked, kept after an error so a retry doesn't widen the key. */
   name?: string;

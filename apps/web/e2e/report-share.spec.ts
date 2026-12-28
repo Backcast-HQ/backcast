@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { clickUntilShown, expectAccessible, screenshot, useTheme, toast } from "./support.ts";
 
 // Sharing a saved report from its own page (ADR 0020): the link shows the latest published
 // version, every page of it, to anyone with the link; the report's page lists its links to copy or
@@ -73,6 +73,12 @@ test("a published report is shared from its page, opens at the link, and is revo
   const made = page.getByRole("dialog", { name: "Your link is ready" });
   const link = (await made.getByTestId("new-share-link").textContent()) ?? "";
   expect(link).toMatch(/\/r\/[a-z0-9]{16}_[A-Za-z0-9_-]{43}$/);
+  // Copied, a toast says so over the dialog, and the clipboard has it.
+  await made.getByRole("button", { name: "Copy link" }).click();
+  await expect(toast(page)).toHaveText("Copied to the clipboard.");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await expectAccessible(page);
+  await screenshot(page, info, "toast-copied-in-dialog", { fullPage: false });
   // The dialog points at the report's own list, and lands focus on it.
   await made.getByRole("link", { name: "Share links" }).click();
   await expect(made).toBeHidden();
@@ -82,6 +88,18 @@ test("a published report is shared from its page, opens at the link, and is revo
   const card = section.getByRole("listitem").filter({ hasText: "Board pack" });
   await expect(card).toContainText("Live");
   await expect(card).toContainText(report.name);
+
+  // The list fetches the link again to copy it. A browser that refuses gets it to select by hand.
+  const again = card.getByRole("button", { name: "Copy link: Board pack" });
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await again.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await page.evaluate(() => {
+    navigator.clipboard.write = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  await again.click();
+  await expect(toast(page)).toHaveText("Couldn't copy. Select the link and copy it yourself.");
+  await expect(card.getByText(link)).toBeVisible();
 
   // Someone outside the team, with no account, opens it: the report, its pages and no internals.
   const outside = await browser.newContext();
@@ -99,6 +117,7 @@ test("a published report is shared from its page, opens at the link, and is revo
 
   await card.getByText("Revoke…").click();
   await card.getByRole("button", { name: "Revoke link" }).click();
+  await expect(toast(page)).toHaveText("Share link “Board pack” revoked. It no longer works.");
   await expect(card).toContainText("Revoked");
   await reader.reload();
   await expect(reader.getByRole("heading", { level: 1 })).not.toHaveText(report.name);

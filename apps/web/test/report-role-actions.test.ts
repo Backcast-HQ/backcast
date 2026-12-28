@@ -53,6 +53,7 @@ vi.mock("@backcast/db", async (importOriginal) => {
     getPublishedReport: record("getPublishedReport", () => ({ version: 1 })),
     createShareLink: record("createShareLink", () => ({ linkId: LINK, token: "secret" })),
     revokeShareLink: record("revokeShareLink", () => true),
+    listShareLinks: record("listShareLinks", () => [{ linkId: LINK, label: "Board pack" }]),
   };
 });
 vi.mock("../lib/db.ts", () => ({ getDb: vi.fn(), getVault: () => ({}) }));
@@ -205,7 +206,9 @@ describe("share links", () => {
 
   it("revokes an owner's", async () => {
     const { revokeShareLinkAction } = await sharing();
-    expect(await revokeShareLinkAction({}, revoke())).toEqual({ revoked: true });
+    expect(await revokeShareLinkAction({}, revoke())).toEqual({
+      done: "Share link “Board pack” revoked. It no longer works.",
+    });
     expect(called("revokeShareLink")).toHaveLength(1);
   });
 });

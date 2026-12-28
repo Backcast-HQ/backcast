@@ -25,21 +25,18 @@ export interface ActionResult {
 
 const MAX_NAME = 60;
 
-/**
- * A name in a sentence: “Looker”, on one line and cut to a readable length. Names are data, from
- * people and platforms.
- */
-export function quoted(name: string): string {
+/** A person's name or email in a sentence, on one line and cut to a readable length. */
+export function short(name: string): string {
   const chars = [...name.replace(/\s+/g, " ").trim()];
-  const text =
-    chars.length > MAX_NAME
-      ? `${chars
-          .slice(0, MAX_NAME - 1)
-          .join("")
-          .trimEnd()}…`
-      : chars.join("");
-  return `“${text}”`;
+  if (chars.length <= MAX_NAME) return chars.join("");
+  return `${chars
+    .slice(0, MAX_NAME - 1)
+    .join("")
+    .trimEnd()}…`;
 }
+
+/** Anything else's name in a sentence: “Looker”. Names are data, from people and platforms. */
+export const quoted = (name: string) => `“${short(name)}”`;
 
 /** What to say when an action gave no answer: the connection dropped, or it failed on the server. */
 export const NO_ANSWER = {

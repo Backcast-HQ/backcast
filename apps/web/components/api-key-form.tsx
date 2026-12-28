@@ -1,10 +1,12 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createKey, type NewKeyState } from "../app/(app)/w/[slug]/settings/api-keys/actions.ts";
 import { ALL_BRANDS } from "../lib/api-key-forms.ts";
 import { useMarkNew } from "./new-marks.tsx";
+import { useCopy } from "../lib/use-copy.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 interface Made {
   name: string;
@@ -85,57 +87,21 @@ function KeyForm({
   onSending: (sending: boolean) => void;
   onMade: (made: Made) => void;
 }) {
-  const [state, action, pending] = useActionState<NewKeyState, FormData>(createKey, {});
+  const { state, pending, form } = useFormAction<NewKeyState>(createKey);
   useEffect(() => {
     onSending(pending);
   }, [pending]);
-  // Each answer starts the fields afresh from it (React resets the form after an action anyway).
-  const [seen, setSeen] = useState(state);
-  const [round, setRound] = useState(0);
-  if (state !== seen) {
-    setSeen(state);
-    setRound((r) => r + 1);
-  }
+  // Handed up with the refreshed page behind the dialog, which has the key in its list by then.
   useEffect(() => {
-    if (state.token && state.keyId) {
-      onMade({ name: state.made ?? "", keyId: state.keyId, token: state.token });
-    }
-    // Only a new answer reports a key, never a new onMade.
+    const { token, keyId, made } = state;
+    if (token && keyId) onMade({ name: made ?? "", keyId, token });
   }, [state]);
-  return (
-    <KeyFields
-      key={round}
-      slug={slug}
-      brands={brands}
-      state={state}
-      action={action}
-      pending={pending}
-      onCancel={onCancel}
-    />
-  );
-}
-
-function KeyFields({
-  slug,
-  brands,
-  state,
-  action,
-  pending,
-  onCancel,
-}: {
-  slug: string;
-  brands: readonly { id: string; name: string }[];
-  state: NewKeyState;
-  action: (form: FormData) => void;
-  pending: boolean;
-  onCancel: () => void;
-}) {
   const invalid = (field: NewKeyState["field"]) =>
     state.field === field
       ? { "aria-invalid": true as const, "aria-describedby": "key-form-error" }
       : {};
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Make an API key">
+    <form {...form} className="flex flex-col gap-4" aria-label="Make an API key">
       {state.error ? (
         <Alert tone="danger" role="alert" id="key-form-error">
           {state.error}
@@ -156,7 +122,6 @@ function KeyFields({
       </Field>
       <ScopeFields
         brands={brands}
-        state={state}
         invalid={invalid}
         scopeHelp="A key for one brand can query only that brand."
       />
@@ -175,23 +140,18 @@ function KeyFields({
  */
 export function ScopeFields({
   brands,
-  state,
   invalid,
   scopeHelp,
 }: {
   brands: readonly { id: string; name: string }[];
-  /** What was picked before an error, if anything. */
-  state: { scope?: string; visibility?: "shared" | "internal" };
   invalid: (field: "scope" | "visibility") => object;
   scopeHelp: string;
 }) {
-  // After an error, start from what was picked. A brand no longer on offer starts at no choice,
-  // never at "All brands", so a retry can't quietly widen the key.
-  const [scope, setScope] = useState<string>(() => {
-    if (state.scope === undefined || state.scope === ALL_BRANDS) return ALL_BRANDS;
-    return brands.some((c) => c.id === state.scope) ? state.scope : "";
-  });
-  const [visibility, setVisibility] = useState<"shared" | "internal">(state.visibility ?? "shared");
+  const [picked, setScope] = useState<string>(ALL_BRANDS);
+  // A brand no longer on offer goes back to no choice, never to "All brands", so sending again can't
+  // quietly widen the key.
+  const scope = picked === ALL_BRANDS || brands.some((c) => c.id === picked) ? picked : "";
+  const [visibility, setVisibility] = useState<"shared" | "internal">("shared");
   return (
     <>
       <Field id="key-scope" label="Can read" help={scopeHelp}>
@@ -288,15 +248,7 @@ function Choice({
 
 /** The new key, shown once, with Copy and Done. */
 function NewToken({ made, onDone }: { made: Made; onDone: () => void }) {
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(made.token);
-      setCopied("yes");
-    } catch {
-      setCopied("failed");
-    }
-  };
+  const copy = useCopy("key");
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-text-2">
@@ -312,19 +264,12 @@ function NewToken({ made, onDone }: { made: Made; onDone: () => void }) {
         >
           {made.token}
         </code>
-        <span role="status" className="min-h-4 text-xs text-muted">
-          {copied === "yes"
-            ? "Copied to the clipboard."
-            : copied === "failed"
-              ? "Couldn't copy. Select the key and copy it yourself."
-              : ""}
-        </span>
       </div>
       <ModalButtons>
         <Button variant="secondary" onClick={onDone}>
           Done
         </Button>
-        <Button onClick={copy}>{copied === "yes" ? "Copied" : "Copy key"}</Button>
+        <Button onClick={() => void copy(made.token)}>Copy key</Button>
       </ModalButtons>
     </div>
   );

@@ -23,6 +23,7 @@ vi.mock("@backcast/db", () => ({
     expect(tx).toBe(TX);
     return roles.get(userId) ?? null;
   },
+  listMembers: async () => [{ userId: THEM, name: "Dana Lee", email: "dana@example.com" }],
   removeMember: async (tx: unknown, userId: string) => {
     if (locked) throw LOCKED;
     removed.push([tx, userId]);
@@ -67,7 +68,9 @@ describe("removing a member", () => {
   it("removes them, and so revokes what they made, in the action's transaction", async () => {
     roles.set(ME, "owner").set(THEM, "admin");
     const remove = await action();
-    expect(await remove("acme", THEM, {}, new FormData())).toEqual({});
+    expect(await remove("acme", THEM, {}, new FormData())).toEqual({
+      done: "Dana Lee removed from this workspace.",
+    });
     expect(removed).toEqual([[TX, THEM]]);
   });
 
