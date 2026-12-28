@@ -115,6 +115,7 @@ and name both plugins.
 | `frame`               | Backcast's name and logo on share links and to clients | web             |
 | `customHost`          | Nothing: serves a workspace on a domain of its own     | web, worker     |
 | `customOrigin`        | Nothing: puts a workspace's links on that domain       | web, worker     |
+| `sso`                 | Nothing: sends addresses to an identity provider       | web (sign-in)   |
 
 ### masterKeyring
 
@@ -640,6 +641,72 @@ that domain wherever they're made, and so do the links your plugin makes with `c
 paths in email it sends with `core.mail`, and that email's unsubscribe page. Without it, a link does
 only while the person making it is on the domain. It's used only when `customHost` says the domain is this workspace's. `null`, a failure, or
 no answer within two seconds leaves links on the workspace's usual address.
+
+### sso
+
+Sign-in through a customer's own SAML identity provider (Okta, Microsoft Entra ID, Google Workspace).
+Your plugin registers each provider with `core.sso`, and `sso.providerFor` says which one an email
+address goes to.
+
+```ts
+definePlugin({
+  name: "@example/sso",
+  services: {
+    sso: { providerFor: (email) => connections.forDomain(email.split("@")[1]) },
+  },
+  async start(core) {
+    connections.onSave(async (c) => {
+      const { providerId, serviceProvider } = await core.sso.register({
+        workspaceId: c.workspaceId,
+        providerId: c.providerId, // left out the first time
+        entityId: c.entityId,
+        ssoUrl: c.ssoUrl,
+        certificate: c.certificate,
+        domains: c.verifiedDomains,
+        defaultRole: "member",
+      });
+      // Show serviceProvider to the customer: { entityId, acsUrl, metadataUrl }.
+      await connections.saved(c.id, providerId, serviceProvider);
+    });
+  },
+});
+```
+
+**Only pass domains the customer has proved are theirs.** A provider may sign in any address in its
+domains, and Backcast can't check who owns one. A domain belongs to one provider. `register` rejects
+with an `SsoRefusedError`, whose message you can show, for one it won't have: an address that isn't
+`https`, a certificate that isn't RSA of at least 2048 bits or has expired, or a domain another
+provider has. It works in the web app and the worker, with `DATABASE_SYSTEM_URL` set.
+
+With the service set, signing in asks for an email address first. `providerFor` gets it and returns
+`{ providerId, workspaceId }`, or `null` for a password. Go by its domain and never by whether it has an
+account, since the answer shows. If it fails, takes longer than two seconds (`SSO_TIMEOUT_MS`), or
+names a provider that isn't registered for that domain, the person is asked for a password. They can
+always choose one.
+
+A provider signs people in to **its own workspace and nothing else**, even someone who belongs to
+others. A member keeps their role and brands. The first time, someone new gets an account with no
+password and joins with `defaultRole`; they can only ever sign in through that provider. If you set
+`auth.allowSocialSignUp`, it's asked before an account is made. With `auth.allowSignUp` and not that
+one, none are.
+
+A provider's word doesn't settle everything, so some people don't just join:
+
+- Someone who was invited to the workspace joins with the latest invitation's role and brands. If it ran
+  out or was withdrawn, they need a new one. `defaultRole` is for people who were never invited.
+- Someone who left the workspace, or was removed from it, needs an invitation to come back.
+- Someone whose address already has an account here with a password, or Google or Microsoft, signs in to
+  that account once first, in the same browser. Whoever made it may not be them.
+
+If a browser is already signed in as someone else, it's asked before it switches accounts.
+
+In the customer's provider: the name ID is the person's email address, assertions are signed with
+SHA-256, and nothing is encrypted. Sign-in has to start at Backcast. A tile in the provider's own
+dashboard should open your workspace's address instead.
+
+Changing a provider, or removing it with `core.sso.remove`, signs out everyone who came through it, at
+once. To turn one off, remove it. Someone removed from the workspace stays out, whatever the provider
+says, until they're invited again.
 
 ## Operate as
 

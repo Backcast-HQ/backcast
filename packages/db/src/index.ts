@@ -321,6 +321,7 @@ export {
   type HeldAt,
   type HeldSession,
   type SignInAt,
+  type SignInSource,
   type WorkspaceSessionStore,
 } from "./workspace-sessions.ts";
 export {
@@ -344,6 +345,7 @@ export {
   type SsoServiceProvider,
   type SsoServices,
 } from "./sso-providers.ts";
+export type { SignedInThere, SsoFinish, SsoRefusal, SsoSignIns } from "./sso-sign-in.ts";
 export { hashToken, isToken, newToken } from "./one-time-tokens.ts";
 export {
   beginOperateAs,

@@ -41,6 +41,15 @@ describe("the browser checks' stand-in host", () => {
     expect(await serves("other.agency.test")).toBeNull();
   });
 
+  it("has an identity provider only where it's told to, for one domain", async () => {
+    const on = { BACKCAST_E2E_HOST_LINKS: "on" };
+    expect(e2ePlugins(on)[0]?.services?.sso).toBeUndefined();
+    const [host] = e2ePlugins({ ...on, BACKCAST_E2E_SSO: "customer.test=p1=w1" });
+    const found = { providerId: "p1", workspaceId: "w1" };
+    expect(await host?.services?.sso?.providerFor("a@customer.test")).toEqual(found);
+    expect(await host?.services?.sso?.providerFor("a@elsewhere.test")).toBeNull();
+  });
+
   it("frames only its own workspaces", async () => {
     const [host] = e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on" });
     const frame = host?.services?.frame;

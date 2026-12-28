@@ -11,9 +11,12 @@ const LABELS: Record<SocialProvider, string> = {
 export function SocialButtons({
   providers,
   next,
+  or = "a password",
 }: {
   providers: readonly SocialProvider[];
   next?: string;
+  /** What the form under them asks for. */
+  or?: string;
 }) {
   if (providers.length === 0) return null;
   return (
@@ -27,7 +30,7 @@ export function SocialButtons({
         </form>
       ))}
       <p className="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-        or with a password
+        or with {or}
       </p>
     </div>
   );

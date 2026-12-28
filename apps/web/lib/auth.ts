@@ -185,6 +185,18 @@ export async function signUpWithPassword(
 }
 
 /**
+ * Whether an address a workspace's identity provider vouches for may have an account made (ADR 0064).
+ * By the core's rule, yes: the provider is that workspace's standing invitation, and there's a
+ * workspace, so never an install's first account. A host with a rule of its own is asked, as for
+ * Google and Microsoft: with a rule for passwords alone, it makes none.
+ */
+export async function ssoAccountAllowed(email: string): Promise<boolean> {
+  const { allowSignUp, allowSocialSignUp } = hostServices().auth ?? {};
+  if (allowSocialSignUp) return created().ask(allowSocialSignUp, email);
+  return allowSignUp === undefined;
+}
+
+/**
  * Whether the sign-up form asks for the setup code: the install has no users yet, and no plugin
  * sets its own sign-up rule.
  */

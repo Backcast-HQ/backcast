@@ -9,26 +9,28 @@ import { AI_DRAFT_KEEP_DAYS, type Logger } from "@backcast/core";
 import { aiDrafts } from "./schema/ai.ts";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
-import { auditStore, auditTx, recordAudit, type AuditContext, type AuditStore } from "./audit.ts";
+import { auditStore, type AuditContext, type AuditStore } from "./audit.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
 import { pluginMailStore, type PluginMailStore } from "./plugin-mail.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { releaseStore, type ReleaseStore } from "./releases.ts";
 import { unsubscribeStore, type UnsubscribeStore } from "./unsubscribe.ts";
 import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace-deletion.ts";
+import { joinByInvitation } from "./join-by-invitation.ts";
 import { ssoProviderStore, type SsoProviderStore } from "./sso-providers.ts";
+import { ssoSignIns, type SsoSignIns } from "./sso-sign-in.ts";
 import { workspaceSessionStore, type WorkspaceSessionStore } from "./workspace-sessions.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
-import { invitationBrands, invitations, type InvitationRole } from "./schema/invitations.ts";
+import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
 import { syncRuns } from "./schema/sync-runs.ts";
 import { rawLiveIdListings, rawLiveIds } from "./schema/raw.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { parseShareToken, type ShareView } from "./share-links.ts";
-import { brands, membershipBrands, memberships, users, workspaces } from "./schema/tenancy.ts";
+import { brands, memberships, users, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken, retryDeadlock } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
 import { workspaceKeys } from "./schema/keys.ts";
@@ -151,6 +153,8 @@ export interface SystemDatabase {
    * what the invitation page shows: whose workspace, for which address, and whether it still works.
    */
   invitationByToken(token: string, now?: Date): Promise<InvitationView | null>;
+  /** The id of the workspace at an address, or null. Says nothing about who may open it. */
+  workspaceIdBySlug(slug: string): Promise<string | null>;
   /** The account with this address, for the audit log, or null. Never tell anyone which. */
   userIdByEmail(email: string): Promise<string | null>;
   /**
@@ -238,7 +242,7 @@ export interface SystemDatabase {
   /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
   operateAs: OperateAsStore;
   /** Workspaces' identity providers (ADR 0064). */
-  sso: SsoProviderStore;
+  sso: SsoProviderStore & SsoSignIns;
   /** Sessions held to one workspace on one host (ADR 0063). */
   workspaceSessions: WorkspaceSessionStore;
   /** Pruning a workspace's audit log (ADR 0061). */
@@ -390,6 +394,13 @@ export function systemDatabase(
         .where(gte(invitations.emailedAt, since));
       return { all: row?.all ?? 0, byUser: row?.byUser ?? 0 };
     },
+    async workspaceIdBySlug(slug) {
+      const [row] = await db
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(eq(workspaces.slug, slug));
+      return row?.id ?? null;
+    },
     async userIdByEmail(email) {
       const [row] = await db
         .select({ id: users.id })
@@ -495,32 +506,7 @@ export function systemDatabase(
           if (reason || !row || !workspace) {
             return { ok: false, reason: reason ?? "invalid" } as const;
           }
-          const { workspaceId, role, allBrands } = row;
-          const [joined] = await tx
-            .insert(memberships)
-            .values({ workspaceId, userId: user.id, role, allBrands })
-            .onConflictDoNothing()
-            .returning({ id: memberships.userId });
-          if (joined && !allBrands) {
-            const scope = await tx
-              .select({ brandId: invitationBrands.brandId })
-              .from(invitationBrands)
-              .where(eq(invitationBrands.invitationId, row.id));
-            if (scope.length > 0) {
-              await tx
-                .insert(membershipBrands)
-                .values(scope.map(({ brandId }) => ({ workspaceId, userId: user.id, brandId })));
-            }
-          }
-          if (joined && audit && audit.workspaceId === workspaceId) {
-            auditTx(tx, audit);
-            const target = { type: "member", id: joined.id, label: row.email };
-            await recordAudit(tx, "member.joined", target);
-          }
-          await tx
-            .update(invitations)
-            .set({ acceptedAt: now, acceptedBy: user.id })
-            .where(and(eq(invitations.workspaceId, row.workspaceId), eq(invitations.id, row.id)));
+          await joinByInvitation(tx, row, user.id, now, audit);
           return { ok: true, workspaceSlug: workspace.slug } as const;
         });
       return retryDeadlock(accept);
@@ -818,7 +804,7 @@ export function systemDatabase(
     rateLimits: rateLimitStore(db),
     releases: releaseStore(db),
     operateAs: operateAsStore(db),
-    sso: ssoProviderStore(db),
+    sso: { ...ssoProviderStore(db), ...ssoSignIns(db) },
     workspaceSessions: workspaceSessionStore(db),
     audit: auditStore(db),
     pluginMail: pluginMailStore(db),

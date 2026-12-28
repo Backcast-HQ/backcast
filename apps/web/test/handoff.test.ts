@@ -14,7 +14,13 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCustomHosts, type CustomHost } from "../lib/custom-host.ts";
 import { afterSignIn, finishHandoff, startHandoff } from "../lib/handoff.ts";
-import { handoffStartUrl, handoffState, leaveUrl, returnPath } from "../lib/handoff-paths.ts";
+import {
+  handoffStartUrl,
+  handoffState,
+  isOnward,
+  leaveUrl,
+  returnPath,
+} from "../lib/handoff-paths.ts";
 
 const APP = "https://app.example.com";
 const HOST = "reports.agency.example";
@@ -54,6 +60,21 @@ describe("where a sign-in goes back to", () => {
       "/auth/start?host=x",
     ]) {
       expect(returnPath(bad), String(bad)).toBe("/");
+    }
+  });
+
+  it("goes on from the page itself only to /auth/start on this host", () => {
+    expect(isOnward("/auth/start?host=x&next=%2F")).toBe(true);
+    for (const bad of [
+      "https://evil.example/auth/start?x",
+      "//evil.example/auth/start?",
+      "/auth/started?x",
+      "/sign-in",
+      "javascript:alert(1)",
+      ["/auth/start?x"],
+      undefined,
+    ]) {
+      expect(isOnward(bad), String(bad)).toBe(false);
     }
   });
 
@@ -121,7 +142,12 @@ describe.runIf(adminUrl)("handing a sign-in over", () => {
           ...headers,
         },
       }),
-      { system, audit: { on: async () => logging } },
+      {
+        system,
+        audit: {
+          system: async (id) => (logging ? { workspaceId: id, actor: { kind: "system" } } : null),
+        },
+      },
     );
   };
   const cookiesOf = (res: Response) =>

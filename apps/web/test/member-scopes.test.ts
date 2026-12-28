@@ -49,6 +49,7 @@ vi.mock("../lib/session.ts", () => {
     name: "Me",
     own: false,
     onlyWorkspace: null,
+    sso: null,
   });
   return { requireUser: me, currentUser: me };
 });

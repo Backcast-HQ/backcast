@@ -12,6 +12,7 @@ import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts
 import { PATH_HEADER } from "./lib/path-header.ts";
 import { customHosts, type CustomHost } from "./lib/custom-host.ts";
 import {
+  HANDOFF_ENTER_PATH,
   HANDOFF_FINISH_PATH,
   HANDOFF_PATH,
   HANDOFF_STATE_SECONDS,
@@ -22,6 +23,7 @@ import {
 import { targetAgrees } from "./lib/request-target.ts";
 import { contentSecurityPolicy, NONCE_HEADER, newNonce } from "./lib/security-headers.ts";
 import { workspaceSessionCookieName } from "./lib/workspace-session-cookie.ts";
+import { ssoOn } from "./lib/sso-on.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import { Throttle } from "./lib/throttle.ts";
 import {
@@ -48,6 +50,9 @@ const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
 // An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
 const UNSUBSCRIBE = /^(?:\/api)?\/unsubscribe\/([^/]*)/;
+// Asking a workspace's identity provider, its answer, what it's set up from, and what's said when its
+// word isn't enough (ADR 0064).
+const SSO_PATH = /^\/auth\/sso\/(?:start|acs|metadata|refused)(?:\/|$)/;
 // Answered on every host whatever a plugin says of it: a load balancer's check mustn't fail because
 // a plugin did.
 const HEALTH = "/api/health";
@@ -220,6 +225,13 @@ function route(request: NextRequest, forwarded: Headers) {
     if (moved) return moved;
   }
   const { pathname, search } = request.nextUrl;
+  // Coming back from an identity provider (ADR 0064): its post brings no cookies, and nor may the
+  // browser have any yet.
+  if (ssoOn()) {
+    if (pathname === HANDOFF_PATH || pathname === HANDOFF_FINISH_PATH)
+      return operateAsPage(forwarded);
+    if (SSO_PATH.test(pathname)) return NextResponse.next({ request: { headers: forwarded } });
+  }
   if (SHARED_PAGE.test(pathname) || UNSUBSCRIBE.test(pathname))
     return sharedPage(request, forwarded);
   if (pathname === "/sign-up") return signUpPage(request, forwarded);
@@ -240,6 +252,7 @@ function signedIn(
 ) {
   const signedInCookie =
     getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() }) ||
+    (ssoOn() && request.cookies.has(workspaceSessionCookieName())) ||
     request.cookies.has(operateAsCookieName());
   if (!signedInCookie) {
     return NextResponse.redirect(new URL(signInUrl(asked), signInHost));
@@ -268,6 +281,19 @@ function onWorkspaceHost(
   const moved = toWorkspaceHost(request, config);
   if (moved) return moved;
   const origin = workspaceOrigin(config, slug);
+  if (ssoOn()) {
+    // A provider's sign-in going on from the shared host (ADR 0064).
+    if (pathname === HANDOFF_PATH || pathname === HANDOFF_FINISH_PATH) {
+      return operateAsPage(forwardedHeaders);
+    }
+    if (pathname === HANDOFF_ENTER_PATH) {
+      const host = new URL(origin).hostname;
+      return leaveToSignIn(request, { host }, request.nextUrl.searchParams.get("next") ?? "/");
+    }
+    if (SSO_PATH.test(pathname)) {
+      return NextResponse.redirect(new URL(`${pathname}${search}`, config.shared), 307);
+    }
+  }
   // A copy of nextUrl keeps the query, and any basePath or locale Next adds.
   const rewrite = request.nextUrl.clone();
   rewrite.pathname = `/w/${slug}${pathname === "/" ? "" : pathname}`;
@@ -317,7 +343,7 @@ function onCustomHost(request: NextRequest, forwardedHeaders: Headers, at: Custo
     return leaveToSignIn(request, at, request.nextUrl.searchParams.get("next") ?? "/");
   }
   const shared = sharedHost(request);
-  if (SHARED_ONLY.test(pathname)) {
+  if (SHARED_ONLY.test(pathname) || (ssoOn() && SSO_PATH.test(pathname))) {
     const to = new URL(`${pathname}${search}`, shared);
     // Connecting a platform comes back to the domain it began on.
     if (pathname.startsWith("/api/connect/start/")) to.searchParams.set("from", at.host);
@@ -346,10 +372,11 @@ function onCustomHost(request: NextRequest, forwardedHeaders: Headers, at: Custo
 }
 
 /**
- * Off to sign in on the shared host, for a custom domain (ADR 0063). A state cookie on this domain
+ * Off to the shared host for a sign-in, from a custom domain (ADR 0063) or, after a provider's (ADR
+ * 0064), the workspace's own host. A state cookie on this host
  * says which browser asked, so what comes back works in no other; only the state's hash leaves.
  */
-function leaveToSignIn(request: NextRequest, at: CustomHost, next: string) {
+function leaveToSignIn(request: NextRequest, at: Pick<CustomHost, "host">, next: string) {
   const cookie = handoffCookieName();
   const state = handoffState(request.cookies.get(cookie)?.value);
   const res = NextResponse.redirect(handoffStartUrl(sharedHost(request), at.host, state, next));

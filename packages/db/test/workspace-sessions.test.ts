@@ -89,6 +89,7 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
       workspaceId: A,
       workspaceSlug: "ws-a",
       user: { id: ada, email: "ada@example.com", name: "Ada" },
+      providerId: null,
     });
     // The token itself is nowhere in the table.
     const { rows: saved } = await admin.query("select * from workspace_sessions");
@@ -232,13 +233,18 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
         "/b/1?x=1",
       );
     const redeem = (token: string | null, over = {}, held = state, log = false) =>
-      store().redeem(token ?? "", held, { ...at, ...over }, { client, log });
+      store().redeem(
+        token ?? "",
+        held,
+        { ...at, logged: "auth.handed_off", ...over },
+        { client, log: async () => log },
+      );
     const unspent = async () => (await admin.query("select 1 from session_handoffs")).rowCount;
 
     it("starts one session, in the browser that asked, and says where to go", async () => {
       const token = await handOff();
       const done = await redeem(token);
-      expect(done).toEqual({ token: expect.any(String), returnPath: "/b/1?x=1" });
+      expect(done).toEqual({ token: expect.any(String), returnPath: "/b/1?x=1", userId: ada });
       // The cookie's token isn't the one that was in the address.
       expect(done?.token).not.toBe(token);
       expect(await store().active(done?.token ?? "", at)).toMatchObject({ user: { id: ada } });
@@ -385,6 +391,8 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
     await admin.query("delete from workspaces where id = $1", [C]);
     expect(await rows()).toBe(0);
 
+    // 0128 builds on both, so it goes first and comes back last.
+    const later = loadMigrations().find((m) => m.id === "0128_sso_sign_in");
     for (const [id, table] of [
       ["0125_workspace_sessions", "workspace_sessions"],
       ["0126_session_handoffs", "session_handoffs"],
@@ -394,6 +402,8 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
       const name = async () =>
         (await admin.query("select to_regclass($1)::text as name", [`public.${table}`])).rows;
       await admin.query("begin");
+      await admin.query(later?.down ?? "");
+      if (table === "workspace_sessions") await admin.query("drop table session_handoffs");
       await admin.query(migration.down);
       expect(await name()).toEqual([{ name: null }]);
       await admin.query(migration.up);

@@ -6,6 +6,7 @@ import {
   type BackcastPlugin,
   type HostCustomHost,
   type HostLink,
+  type HostServices,
 } from "@backcast/plugin-api";
 
 /** Where the stand-in host adds its links. */
@@ -57,12 +58,27 @@ export function e2eCustomHosts(
   );
 }
 
+/**
+ * The identity provider the stand-in host sends one domain's addresses to (ADR 0064), from
+ * BACKCAST_E2E_SSO: "customer.test=<provider id>=<workspace id>". The browser check saves it.
+ */
+export function e2eSso(
+  env: Record<string, string | undefined> = process.env,
+): NonNullable<HostServices["sso"]> | undefined {
+  const [domain, providerId, workspaceId] = (env.BACKCAST_E2E_SSO ?? "").split("=");
+  if (!domain || !providerId || !workspaceId) return undefined;
+  return {
+    providerFor: (email) => (email.endsWith(`@${domain}`) ? { providerId, workspaceId } : null),
+  };
+}
+
 /** The stand-in plugins: none unless the browser checks asked for them. */
 export function e2ePlugins(
   env: Record<string, string | undefined> = process.env,
 ): BackcastPlugin[] {
   if (env.BACKCAST_E2E_HOST_LINKS !== "on" || env.NODE_ENV === "production") return [];
   const domains = e2eCustomHosts(env);
+  const sso = e2eSso(env);
   return [
     definePlugin({
       name: "@backcast/e2e-host",
@@ -72,6 +88,7 @@ export function e2ePlugins(
         memberScopes: (workspace) =>
           workspace.slug.startsWith(E2E_SCOPES_PREFIX) ||
           workspace.slug.startsWith(E2E_FRAME_PREFIX),
+        ...(sso ? { sso } : {}),
         ...(domains.size > 0 ? { customHost: (host) => domains.get(host) ?? null } : {}),
         frame: (workspace) => (workspace.slug.startsWith(E2E_FRAME_PREFIX) ? E2E_FRAME : null),
       },

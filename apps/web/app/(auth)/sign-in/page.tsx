@@ -6,16 +6,26 @@ import { signInProviders } from "../../../lib/auth.ts";
 import { safeNext, socialErrorMessage } from "../../../lib/auth-messages.ts";
 import { afterSignIn } from "../../../lib/handoff.ts";
 import { currentUser } from "../../../lib/session.ts";
+import { heldNext } from "../../../lib/held-next.ts";
+import { ssoOn } from "../../../lib/sso-on.ts";
 import { AuthForm } from "../auth-form.tsx";
+import { EmailFirst } from "../email-first.tsx";
 import { SocialButtons } from "../social-buttons.tsx";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next, error, confirmed } = await searchParams;
+  const { next, error, confirmed, password } = await searchParams;
   const target = safeNext(next);
-  if (await currentUser()) redirect(await afterSignIn(target));
+  const user = await currentUser();
+  if (user) {
+    // Signed in by a provider to one workspace (ADR 0064): only a page of that one needs no more.
+    const to = user.onlyWorkspace ? await heldNext(user, target) : await afterSignIn(target);
+    if (to) redirect(to);
+  }
   const refused = socialErrorMessage(error);
+  // Sent here to use the account itself, not its organization's sign-in (/auth/sso/refused).
+  const emailFirst = ssoOn() && password !== "1";
   // From an emailed confirmation link that worked (BACKCAST_EMAIL_VERIFICATION).
   const justConfirmed = !refused && confirmed === "1";
   const back = target === "/" ? {} : { next: target };
@@ -33,8 +43,12 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
             Your email address is confirmed. Sign in with your password to continue.
           </p>
         ) : null}
-        <SocialButtons providers={signInProviders()} {...back} />
-        <AuthForm mode="sign-in" {...back} />
+        <SocialButtons
+          providers={signInProviders()}
+          {...(emailFirst ? { or: "your email" } : {})}
+          {...back}
+        />
+        {emailFirst ? <EmailFirst {...back} /> : <AuthForm mode="sign-in" {...back} />}
       </Card>
       <p className="text-center text-sm text-muted">
         Setting up Backcast?{" "}

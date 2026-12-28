@@ -30,8 +30,17 @@ import {
   failedSignInKey,
   newDeviceToken,
 } from "../../lib/sign-in-device.ts";
-import { afterSignIn } from "../../lib/handoff.ts";
-import { currentCustomHost, endHeldSession, leaveCustomHost } from "../../lib/workspace-session.ts";
+import { getSystemDb } from "../../lib/db.ts";
+import { afterSignIn, handoffTarget } from "../../lib/handoff.ts";
+import { holdState } from "../../lib/sso-state.ts";
+import { askProvider, ssoProviderFor } from "../../lib/sso.ts";
+import {
+  currentCustomHost,
+  endHeldSession,
+  forgetHeldSession,
+  heldSession,
+  leaveCustomHost,
+} from "../../lib/workspace-session.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password" | "setupCode";
@@ -50,6 +59,8 @@ export interface AuthFormState {
    * refuses is told so, the same whether the address has an account or not.
    */
   checkEmail?: string;
+  /** The address signs in with a password, not an identity provider (ADR 0064): ask for it. */
+  password?: boolean;
 }
 
 const Email = z.string().trim().toLowerCase().pipe(z.email());
@@ -152,6 +163,8 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
     }
     return { error: authErrorMessage(error, "sign-in"), email };
   }
+  // A provider's session for someone else in this browser (ADR 0064) isn't this person's.
+  if ((await heldSession())?.user.email !== address) forgetHeldSession(jar);
   // Signed in already: a reset that fails only leaves fewer attempts until the window ends.
   await failedSignIns.reset(account).catch(limitFailed);
   if (secret && deviceCookie) {
@@ -165,6 +178,35 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
     });
   }
   redirect(await afterSignIn(next));
+}
+
+/**
+ * The first step where a host offers identity providers (ADR 0064): an address, and on to its
+ * domain's provider or the password. The answer is by the domain alone, so it says nothing about
+ * whether the address has an account.
+ */
+export async function continueWithEmail(
+  _prev: AuthFormState,
+  form: FormData,
+): Promise<AuthFormState> {
+  await refuseOnCustomHost();
+  const typed = text(form, "email");
+  const parsed = Email.safeParse(typed);
+  if (!parsed.success)
+    return { error: "Enter a valid email address.", field: "email", email: typed };
+  const client = await requestClient();
+  try {
+    const wait = tooMany(client ? await perClient.hit(client) : 0);
+    if (wait) return { error: wait, email: typed };
+  } catch (error) {
+    limitFailed(error);
+    return { error: LIMITS_UNAVAILABLE, email: typed };
+  }
+  const next = safeNext(form.get("next"));
+  const system = getSystemDb();
+  const provider = await ssoProviderFor(parsed.data, system);
+  if (!provider) return { password: true, email: parsed.data };
+  redirect(await askProvider(provider, await holdState(), handoffTarget(next), system));
 }
 
 /** An invitation page's path, and the token in it. */
@@ -252,6 +294,9 @@ export async function signOut(): Promise<void> {
   // In a session as a member (ADR 0030), signing out ends that session, and only that: the
   // browser's own sign-in, if any, is left alone.
   if (await endCurrentOperateAs()) redirect("/operate-as/ended");
+  // A provider's session (ADR 0064) ends with it, and is all there is for someone it signed in.
+  const held = await endHeldSession();
+  if (held) noteSignIn("auth.signed_out", held, await headers());
   try {
     await getAuth().api.signOut({ headers: await headers() });
   } catch {

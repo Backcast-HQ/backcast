@@ -9,7 +9,8 @@
 //      `for no key update` to accept an invitation; a purge and a deletion wait for either
 //   2. memberships: every owner by user id, when one may stop being one, then the person's
 //   3. their API keys, then their share links
-//   4. invitations, all that will be changed at once, by id
+//   4. the address being invited, or signing in to join (lockInvitee)
+//   5. invitations, all that will be changed at once, by id
 //
 // setMemberAccess, removeMember, createInvitation, reissueInvitation, revokeInvitation and
 // acceptInvitation (system.ts) keep to it, and so does withMember's `hold` (tenant.ts), which takes
@@ -130,6 +131,22 @@ async function lockInviter(tx: ScopedTx, userId: string): Promise<void> {
   await tx.execute(sql`
     select 1 from memberships
     where workspace_id = app_workspace_id() and user_id = ${userId} for key share`);
+}
+
+/**
+ * Step 4: one at a time for an address in a workspace, between making it an invitation and letting it
+ * in on an identity provider's word (sso-sign-in.ts), which goes by its latest invitation. Their holds
+ * on the workspace don't keep each other out, and a row lock can't wait for a row that isn't there
+ * yet. Read what it guards in a statement after this one, or it's from before the wait.
+ */
+export async function lockInvitee(
+  tx: Pick<ScopedTx, "execute">,
+  workspaceId: string,
+  email: string,
+): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`invitee:${workspaceId}:${email}`}, 0))`,
+  );
 }
 
 /** Runs a transaction, and once more if Postgres ended it to break a deadlock, which undid it. */
@@ -565,6 +582,11 @@ export async function removeMember(
   // Before the delete, which sets created_by and invited_by null on everything they made.
   const made = await revokeMade(tx, userId, now);
   const { sent, to } = await revokeInvites(tx, userId, now, true);
+  // So the workspace's identity provider can't add them back (ADR 0064). Read before the delete too.
+  const left = await tx.execute(
+    sql`select record_departure(u.email) from ${users} u where u.id = ${userId}`,
+  );
+  if (left.rows.length === 0) throw new Error("their leaving couldn't be recorded");
   await tx.delete(memberships).where(eq(memberships.userId, userId));
   await recordAudit(tx, "member.removed", person, auditActorIs(tx, userId) ? "left" : "removed");
   await recordRevoked(tx, made, "member_removed");
@@ -594,6 +616,7 @@ export async function createInvitation(
   const email = input.email.trim().toLowerCase();
   await lockWorkspace(tx);
   await lockInviter(tx, input.invitedBy);
+  await lockInvitee(tx, input.workspaceId, email);
   const [member] = await tx
     .select({ userId: memberships.userId })
     .from(memberships)
@@ -778,6 +801,7 @@ export async function reissueInvitation(
   const [old] = await tx.select().from(invitations).where(open);
   if (!old) return null;
   if (old.invitedBy) await lockInviter(tx, old.invitedBy);
+  await lockInvitee(tx, old.workspaceId, old.email);
   const [member] = await tx
     .select({ userId: memberships.userId })
     .from(memberships)

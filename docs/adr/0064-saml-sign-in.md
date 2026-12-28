@@ -53,15 +53,79 @@ workspaces.
 - **An address with an account** signs in to that account, in this workspace alone. The account's
   password, its Google or Microsoft sign-in and its other sessions are untouched, and the provider
   gains nothing over them. No link is stored on the account: each sign-in is looked up by address.
-- **A first sign-in** makes the account if there's none, and the membership if there's none, with the
-  provider's default role and every brand. An existing member keeps their role and brands. An account
-  made this way has no password and isn't marked as having a confirmed address, so it never becomes a
-  full sign-in through Google or Microsoft on the provider's word.
+- **A member** keeps their role and brands. The provider only signs them in.
+- **Anyone else joins at their first sign-in**, with an account made for them if there's none, unless
+  one of the rules in the next section says otherwise. An account made this way has no password, is
+  marked as a provider's, and isn't marked as having a confirmed address, so it never becomes a full
+  sign-in through Google or Microsoft on the provider's word.
 - **Sign-up rules**: the core's own rule is "invited", and a registered provider is the workspace's
   standing invitation to its domains. A host that sets `auth.allowSocialSignUp` is asked too, and may
   refuse. An identity provider never makes an install's first account.
-- Someone removed from the workspace but still allowed by the provider comes back at their next
-  sign-in. Removing someone for good is done at the provider.
+
+### Who joins, and on what terms
+
+The provider says whose the address is. It doesn't say who made the account that uses it, or what the
+workspace decided about them, and joining must not go around either.
+
+For someone who isn't a member, **the latest invitation to that address in that workspace decides**:
+
+| The latest invitation                               | The provider's sign-in                            |
+| --------------------------------------------------- | ------------------------------------------------- |
+| is open                                             | accepts it, with its role and brands              |
+| ran out, or was withdrawn or revoked for any reason | is refused: they need a new one                   |
+| was accepted, and they aren't a member now          | is refused: they've left                          |
+| there never was one, and they left or were removed  | is refused: they need one                         |
+| there never was one                                 | gives the provider's default role and every brand |
+
+Then, for whoever that lets in, the account that uses the address:
+
+| Someone who                                                        | The provider's sign-in                                                  |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| has no account, or one a provider made with nothing added since    | joins them                                                              |
+| has an account with any other way in, its address confirmed or not | is refused, until they've signed in to that account in the same browser |
+
+- **An account with another way in may be someone else's.** With address confirmation off, anyone
+  allowed to sign up can take an address that isn't theirs and wait for its owner to arrive. And a
+  company gives one person's address to the next, so a confirmed one may still open to the last
+  holder's password. Joining either would hand its holder the workspace. When the same browser holds a
+  full sign-in to that very account as the answer arrives, both proofs are there: the address is
+  marked confirmed if it wasn't, and they join. A session a host's staff started as someone (ADR 0030),
+  or one a provider started, is no such proof. The page says only that an account uses the address, and
+  to sign in to it once; it leads there, and from there to the provider again. It doesn't speak of
+  confirming, which would have people follow a link they never asked for.
+- **Someone who has forgotten that password** can't get in until they have it back. A password reset
+  (ADR 0065) is their way through. Until there is one, an owner can add them by a new invitation to
+  another address, or whoever runs the install can help them.
+- **Which accounts a provider made is written down** (`users.made_by_provider`), not told from an
+  account having no password. Better Auth makes the user and then the password, in two steps, so for a
+  moment a stranger's sign-up has none either.
+- **Two workspaces' providers can use one account a provider made**, when a domain moves from one to
+  the other. Nothing crosses: each one's session opens its own workspace, can't be handed on to
+  another, and neither is a full sign-in. Nobody can add a password to such an account by signing up.
+  Someone who takes over a domain gets no account by it that anyone can sign in to another way, only
+  ones a provider made, and by them no workspace but the one whose provider they come through.
+- **Leaving holds.** A row in `membership_departures` is made as the membership ends, in the same
+  transaction, and removed when they join by invitation. It's by address, so it holds if the account is
+  gone too. `removeMember` is the one place a membership ends while its workspace goes on, and a test
+  fails if another appears.
+- **Someone who left before migration 0128** is known to have if they'd joined by invitation. If they
+  joined another way, such as by making the workspace, their provider's sign-in adds them back once, as
+  someone new, with the default role. Remove them then, and it holds.
+- **An invitation is the workspace's word on what someone may open**, so it's never passed over, and
+  its running out or being withdrawn is never a way to more. That goes for one revoked because whoever
+  sent it left, was removed or may no longer invite, which says nothing about the person invited.
+  Invitations aren't deleted while their workspace goes on, and a test fails if something starts to.
+- **Inviting someone and their signing in take turns** (`lockInvitee`), so one can't miss the other: a
+  replacement being made as they arrive is the one that counts.
+- **Someone whose address changes at the provider is someone new here.** Nothing but the address ties
+  a sign-in to an account, so the new one gets a new account, and what the workspace decided about the
+  old one, brands, role or removal, isn't known of it. Invite the new address first to keep someone to
+  the access they had, and remove the old member.
+
+All of this is settled as the browser that asked presents its token, not at the provider's post, since
+only then do the browser's cookies come too, and it's one transaction with the session. Whoever is
+refused has been vouched for, so they're told which of these it is, on a page that names nobody.
+Everyone else is told only that it didn't work.
 
 ### What ends a session a provider started
 
@@ -160,6 +224,17 @@ then. The ACS makes a one-use token as `/auth/start` does (ADR 0063), bound to t
 when the sign-in began, and the browser presents both. So a response posted from an attacker's page
 signs nobody in.
 
+**Nobody is switched to another account without being asked.** A page can send any browser to
+`/auth/sso/start`, and a provider its attacker runs can answer with an account of the attacker's. So when
+the answer names someone other than who's signed in on the shared host, by any kind of sign-in, the
+page says who they are now, who they'd be and in which workspace, and only a press of its button (a
+same-origin post with the browser's state and a new one-use token) goes on. However often it's asked,
+nothing made from an answer works more than ten minutes after the provider gave it. It's
+asked at the end rather than before starting: only then is it known whether the sign-in would end, so
+the same person going round for `requireSso`, someone coming from a custom domain, and someone signed
+in nowhere are never asked, and it doesn't matter which page or link began it. Nothing is made or
+joined before the answer.
+
 The session starts on the shared host. The workspace's own host, or its custom domain, gets one of its
 own through the same handoff, with that session as its parent: ending one ends the other.
 
@@ -201,9 +276,26 @@ anyone to, so a yes would only lock people out.
   other, which is the point.
 - An account made by a provider has no other way in. If the provider goes, an owner has to invite
   the person at another address.
+- Someone with an account of their own signs in to it once before their organization's sign-in works.
+  Someone who has forgotten how needs a password reset.
 - No single logout, no sign-in started at the provider, no encrypted assertions, no OIDC.
 - One more security-sensitive dependency to keep current.
 
 ## Amended at build
 
-Nothing yet.
+- `Destination` isn't checked. It's on the response, which needn't be signed, and the library only warns
+  about it. `Recipient`, in the signed assertion, says the same thing and is held to our address.
+- **The way back crosses hosts by itself, not by a form.** The page that posts the token to the shared
+  host is followed by another host, and the Content-Security-Policy's `form-action` holds a form to
+  its hosts through every redirect after it. The policy stays as it is: the post ends on
+  `/auth/handoff` again, which goes on from there, only to `/auth/start` on the same host, where the
+  host gone to is matched.
+- A provider's session on the shared host stands beside a full sign-in of the same person: that
+  browser has every workspace, and the provider's by its provider. When they're two people, it's asked
+  first (above), and then whoever signed in last has the browser.
+- Connecting a platform, which happens on the shared host, goes by whichever sign-in is there, so
+  someone who came through a provider can connect one.
+- A workspace's owner can't delete it on a provider's word: that needs a recent full sign-in.
+- Asking a provider needs JavaScript, for the same reason the handoff does.
+- On an install without workspace subdomains, a provider's session is the shared host's one sign-in to
+  one workspace. Signing in through a second workspace's provider takes the first one's place there.

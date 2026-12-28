@@ -11,7 +11,8 @@ import type { NavItem } from "../../lib/nav.ts";
 import { requireUser } from "../../lib/session.ts";
 import { myWorkspaces } from "../../lib/workspace.ts";
 import { openDemo } from "./actions.ts";
-import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
+import { workspaceUrl } from "../../lib/workspace-hosts.ts";
+import { onlyWorkspaceUrl } from "../../lib/held-next.ts";
 
 export const metadata: Metadata = { title: "Workspaces" };
 
@@ -30,7 +31,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/">) {
   const [only] = workspaces;
   // A sign-in held to one workspace (ADR 0063) has no list to show, or others to make.
   if (user.onlyWorkspace) {
-    if (only) redirect(workspacePath(only.slug));
+    if (only) redirect(await onlyWorkspaceUrl(only));
     notFound();
   }
   if (only && workspaces.length === 1 && all === undefined) redirect(workspaceUrl(only.slug));

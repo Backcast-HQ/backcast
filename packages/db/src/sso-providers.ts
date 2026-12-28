@@ -2,12 +2,25 @@
 // The checks here are what keeps a provider's word to its own workspace and its own domains, so a
 // host's plugin can't register one that reaches further, by mistake or otherwise.
 import { X509Certificate } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { auditTx, recordAudit, type AuditContext } from "./audit.ts";
-import { ssoDomains, ssoProviders } from "./schema/sso.ts";
+import { FAILED_SIGN_INS_AN_HOUR } from "./audit-sign-ins.ts";
+import {
+  auditSummary,
+  auditTx,
+  recordAudit,
+  writeAudit,
+  type AuditActor,
+  type AuditClient,
+  type AuditContext,
+} from "./audit.ts";
+import { hashToken, newToken } from "./one-time-tokens.ts";
+import { auditEvents } from "./schema/audit-events.ts";
+import { ssoDomains, ssoProviders, ssoRequests } from "./schema/sso.ts";
 import { workspaces } from "./schema/tenancy.ts";
+import { sessionHandoffs, workspaceSessions } from "./schema/workspace-sessions.ts";
 import { postgresError } from "./tenant.ts";
+import { HANDOFF_SECONDS } from "./workspace-sessions.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -180,6 +193,30 @@ export interface SsoProviderStore {
   byId(providerId: string): Promise<SsoProvider | null>;
   /** The provider that may vouch for an address, by its domain alone. */
   forEmail(email: string): Promise<SsoProvider | null>;
+  /** Notes what a provider is asked, for ten minutes: an answer must name it. */
+  ask(request: {
+    id: string;
+    providerId: string;
+    workspaceId: string;
+    stateHash: string;
+    returnPath: string;
+  }): Promise<void>;
+  /**
+   * Takes a provider's answer: spends the request it names, right or wrong, and returns the token
+   * the browser that asked presents on `host` (SsoSignIns.finish). Only for an address in the
+   * provider's own domains. Nobody's account is looked at or made yet. Null when refused, never
+   * saying why.
+   */
+  answered(
+    provider: { id: string; workspaceId: string },
+    answer: { requestId: string; email: string },
+    host: string,
+  ): Promise<string | null>;
+  /** Notes a refused sign-in in the workspace's log, at most 20 an hour. */
+  noteRefused(
+    provider: { id: string; workspaceId: string; entityId: string },
+    client: AuditClient,
+  ): Promise<void>;
   /** The provider someone in the workspace signs in through: their domain's, or else its first. */
   forMember(workspaceId: string, email: string): Promise<SsoProvider | null>;
 }
@@ -248,6 +285,10 @@ export function ssoProviderStore(db: NodePgDatabase): SsoProviderStore {
               .returning({ id: p.id });
             if (!changed) return refuse("That workspace has no such provider.");
             id = changed.id;
+            // What it vouched for may not have been the customer's: everyone signs in again.
+            await tx.delete(workspaceSessions).where(eq(workspaceSessions.providerId, id));
+            await tx.delete(sessionHandoffs).where(eq(sessionHandoffs.providerId, id));
+            await tx.delete(ssoRequests).where(eq(ssoRequests.providerId, id));
             await tx.delete(d).where(eq(d.providerId, id));
           }
           const taken = await tx
@@ -301,6 +342,87 @@ export function ssoProviderStore(db: NodePgDatabase): SsoProviderStore {
       const mine = sql`${p.id} = (select x.provider_id from sso_domains x where x.domain = ${domain})`;
       return (await read(mine as ReturnType<typeof eq>))[0] ?? null;
     },
+    async ask({ id, providerId, workspaceId, stateHash, returnPath }) {
+      const q = ssoRequests;
+      // Ones never answered. Anyone can ask, so this keeps the table to ten minutes' worth.
+      await db.delete(q).where(lt(q.expiresAt, sql`now()`));
+      await db.insert(q).values({ id, providerId, workspaceId, stateHash, returnPath });
+    },
+    async answered(provider, { requestId, email }, host) {
+      const q = ssoRequests;
+      const h = sessionHandoffs;
+      // Spent first, in a statement of its own, so an answer works once whatever comes of it.
+      const [asked] = await db
+        .delete(q)
+        .where(and(eq(q.id, requestId), eq(q.providerId, provider.id)))
+        .returning({
+          stateHash: q.stateHash,
+          returnPath: q.returnPath,
+          live: sql<boolean>`${q.expiresAt} > now()`,
+        });
+      const domain = emailDomain(email);
+      if (!asked?.live || !domain) return null;
+      const [allowed] = await db
+        .select({ id: d.providerId })
+        .from(d)
+        .where(
+          and(
+            eq(d.domain, domain),
+            eq(d.providerId, provider.id),
+            eq(d.workspaceId, provider.workspaceId),
+          ),
+        );
+      if (!allowed) return null;
+      // Ones never presented, so no address is kept for longer than it takes.
+      await db.delete(h).where(and(isNotNull(h.ssoEmail), lt(h.expiresAt, sql`now()`)));
+      const token = newToken();
+      const made = db.insert(h).values({
+        tokenHash: hashToken(token),
+        stateHash: asked.stateHash,
+        workspaceId: provider.workspaceId,
+        ssoEmail: email.trim().toLowerCase(),
+        ssoAnsweredAt: sql`now()`,
+        host,
+        providerId: provider.id,
+        returnPath: asked.returnPath,
+        expiresAt: sql`now() + make_interval(secs => ${HANDOFF_SECONDS})`,
+      });
+      try {
+        await made;
+      } catch (error) {
+        // The provider was removed meanwhile.
+        if (postgresError(error)?.code === "23503") return null;
+        throw error;
+      }
+      return token;
+    },
+    async noteRefused({ id, workspaceId, entityId }, client) {
+      await db.transaction(async (tx) => {
+        // One at a time, so refusals at once can't pass the limit together.
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`backcast:audit:sso:${workspaceId}`}))`,
+        );
+        const e = auditEvents;
+        const [recent] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(e)
+          .where(
+            and(
+              eq(e.workspaceId, workspaceId),
+              eq(e.action, "auth.sso_refused"),
+              sql`${e.at} > clock_timestamp() - interval '1 hour'`,
+            ),
+          );
+        const before = recent?.n ?? 0;
+        if (before >= FAILED_SIGN_INS_AN_HOUR) return;
+        const variant = before + 1 < FAILED_SIGN_INS_AN_HOUR ? "refused" : "last";
+        const summary = auditSummary("auth.sso_refused", variant);
+        // Whoever tried hasn't shown who they are, and what they claimed isn't kept.
+        const actor: AuditActor = { kind: "user", userId: null, name: null, email: null };
+        const about = [target(id, entityId)];
+        await writeAudit(tx, { workspaceId, actor }, "auth.sso_refused", summary, about, client);
+      });
+    },
     async forMember(workspaceId, email) {
       const all = await read(eq(p.workspaceId, workspaceId));
       const domain = emailDomain(email);
@@ -314,8 +436,7 @@ export interface SsoServices {
   /**
    * Creates a workspace's identity provider, or changes the one `providerId` names, and answers what
    * to set up at the customer's end. Rejects with an SsoRefusedError, whose message can be shown, for
-   * one the core won't have. Changing its certificate, entity ID or address ends every sign-in made
-   * through it.
+   * one the core won't have. Changing one ends every sign-in made through it.
    */
   register(
     request: SsoRegistration,
