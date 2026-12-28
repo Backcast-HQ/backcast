@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { appMenu, clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
+import {
+  appMenu,
+  clickUntilShown,
+  expectAccessible,
+  expectFocusKept,
+  screenshot,
+  useTheme,
+} from "./support.ts";
 
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 
@@ -79,8 +86,14 @@ test("a field previews as it's written, refuses a broken pattern, and saves", as
   await expect(toggle).toHaveAttribute("aria-checked", "true");
 
   await card.getByRole("button", { name: "Remove field" }).click();
+  // The question takes focus, and turned down gives it back.
+  await expectFocusKept(page, card.getByRole("group", { name: /^Remove / }));
+  await card.getByRole("button", { name: "Keep it" }).click();
+  await expectFocusKept(page, card.getByRole("button", { name: "Remove field" }));
+  await card.getByRole("button", { name: "Remove field" }).click();
   await card.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(card).toHaveCount(0);
+  await expectFocusKept(page);
 });
 
 test("a rule matches all or any of its conditions, with a group inside", async ({ page }, info) => {

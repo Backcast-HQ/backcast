@@ -1,6 +1,8 @@
 export { Badge, type BadgeTone } from "./badge.tsx";
 export { Button, buttonVariants, type ButtonProps } from "./button.tsx";
-export { focusProblem, focusProblemNext } from "./focus.ts";
+export { Confirm } from "./confirm.tsx";
+export { FocusKeeper } from "./focus-keeper.ts";
+export { focusProblem, focusProblemNext, useSwapFocus } from "./focus.ts";
 export { PendingButton } from "./pending-button.tsx";
 export { Card, CardTitle } from "./card.tsx";
 export { cn } from "./cn.ts";

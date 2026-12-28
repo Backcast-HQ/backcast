@@ -3,7 +3,7 @@
 // The Notes list (ADR 0053): add a note, edit or delete one (its change log keeps what it said), and
 // accept or discard the assistant's draft of one. Note text is data, shown as text.
 import type { AiDraftFlag } from "@backcast/core";
-import { Alert, Badge, Button, PendingButton } from "@backcast/ui";
+import { Alert, Badge, Button, Confirm, PendingButton, useSwapFocus } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import { discardDraftAction } from "../../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
@@ -55,7 +55,7 @@ export function NotesManager({
   canShare: boolean;
 }) {
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  const add = useSwapFocus(adding);
   const [done, setDone] = useState<string | null>(null);
   const [draftOpen, setDraftOpen] = useState(draft !== null);
   return (
@@ -108,6 +108,7 @@ export function NotesManager({
       {canWrite ? (
         adding ? (
           <section
+            ref={add.panel}
             aria-label="Add a note"
             className="rounded-[10px] border border-border bg-surface p-4"
           >
@@ -125,7 +126,7 @@ export function NotesManager({
           </section>
         ) : (
           <div>
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <Button ref={add.opener} size="sm" onClick={() => setAdding(true)}>
               Add a note
             </Button>
           </div>
@@ -139,56 +140,86 @@ export function NotesManager({
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-[10px] border border-border bg-surface">
           {notes.map((n) => (
-            <li key={n.id} className="flex flex-col gap-2 p-4">
-              {editing === n.id ? (
-                <NoteForm
-                  initial={n.values}
-                  connections={connections}
-                  canShare={canShare}
-                  submitLabel="Save note"
-                  save={(input) => editNote(slug, brandId, n.id, input)}
-                  onDone={(message) => {
-                    setEditing(null);
-                    setDone(message);
-                  }}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold">{n.days}</span>
-                    <Badge tone={n.values.shared ? "info" : "neutral"}>
-                      {n.values.shared ? "Shared" : "Internal"}
-                    </Badge>
-                  </div>
-                  <p className="text-sm break-words whitespace-pre-line text-text">
-                    {n.values.text}
-                  </p>
-                  <p className="text-xs text-muted">
-                    {n.scope} · {n.by}
-                  </p>
-                  {canWrite && (canShare || !n.values.shared) ? (
-                    <div className="flex gap-3 text-[13px]">
-                      <button
-                        type="button"
-                        className="text-action underline underline-offset-2"
-                        onClick={() => setEditing(n.id)}
-                      >
-                        Edit
-                      </button>
-                      <DeleteNote
-                        remove={() => deleteNote(slug, brandId, n.id)}
-                        onDone={(message) => setDone(message)}
-                      />
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </li>
+            <NoteItem
+              key={n.id}
+              note={n}
+              slug={slug}
+              brandId={brandId}
+              connections={connections}
+              canWrite={canWrite}
+              canShare={canShare}
+              onDone={setDone}
+            />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+/** One note: its words, and Edit, which puts the form in its place, and Delete. */
+function NoteItem({
+  note: n,
+  slug,
+  brandId,
+  connections,
+  canWrite,
+  canShare,
+  onDone,
+}: {
+  note: NoteRow;
+  slug: string;
+  brandId: string;
+  connections: readonly { id: string; label: string }[];
+  canWrite: boolean;
+  canShare: boolean;
+  onDone: (message: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const edit = useSwapFocus<HTMLButtonElement, HTMLLIElement>(editing);
+  return (
+    <li ref={edit.panel} className="flex flex-col gap-2 p-4">
+      {editing ? (
+        <NoteForm
+          initial={n.values}
+          connections={connections}
+          canShare={canShare}
+          submitLabel="Save note"
+          save={(input) => editNote(slug, brandId, n.id, input)}
+          onDone={(message) => {
+            setEditing(false);
+            onDone(message);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">{n.days}</span>
+            <Badge tone={n.values.shared ? "info" : "neutral"}>
+              {n.values.shared ? "Shared" : "Internal"}
+            </Badge>
+          </div>
+          <p className="text-sm break-words whitespace-pre-line text-text">{n.values.text}</p>
+          <p className="text-xs text-muted">
+            {n.scope} · {n.by}
+          </p>
+          {canWrite && (canShare || !n.values.shared) ? (
+            <div className="flex gap-3 text-[13px]">
+              <button
+                ref={edit.opener}
+                type="button"
+                className="text-action underline underline-offset-2"
+                onClick={() => setEditing(true)}
+              >
+                Edit
+              </button>
+              <DeleteNote remove={() => deleteNote(slug, brandId, n.id)} onDone={onDone} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </li>
   );
 }
 
@@ -201,11 +232,13 @@ export function DeleteNote({
   onDone: (message: string) => void;
 }) {
   const [sure, setSure] = useState(false);
+  const confirm = useSwapFocus(sure);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   if (!sure) {
     return (
       <button
+        ref={confirm.opener}
         type="button"
         className="text-danger underline underline-offset-2"
         onClick={() => setSure(true)}
@@ -215,10 +248,8 @@ export function DeleteNote({
     );
   }
   return (
-    <span className="flex flex-wrap items-center gap-2">
-      <span>Delete this note?</span>
+    <Confirm ref={confirm.panel} question="Delete this note?" className="text-[13px]">
       <PendingButton
-        type="button"
         pending={pending}
         className="font-semibold text-danger underline underline-offset-2"
         onClick={() =>
@@ -234,8 +265,12 @@ export function DeleteNote({
       <button type="button" className="text-text-2 underline" onClick={() => setSure(false)}>
         Keep it
       </button>
-      {error ? <span className="text-danger">{error}</span> : null}
-    </span>
+      {error ? (
+        <span role="alert" className="text-danger">
+          {error}
+        </span>
+      ) : null}
+    </Confirm>
   );
 }
 
@@ -265,7 +300,11 @@ function DiscardDraft({
       >
         Discard draft
       </Button>
-      {error ? <span className="text-xs text-danger">{error}</span> : null}
+      {error ? (
+        <span role="alert" className="text-xs text-danger">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

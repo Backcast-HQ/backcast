@@ -8,7 +8,7 @@ import {
   inDemo,
   makeDemoAdmin,
 } from "./fixtures.ts";
-import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
+import { clickUntilShown, expectAccessible, expectFocusKept, screenshot } from "./support.ts";
 
 // "From your sources" on the Fields page (ADR 0044, Decision 11). The demo picks GA4's form id and
 // Google Ads' ad network (packages/demo/src/picks.ts). Pausing changes the demo's pick for every project, so only the
@@ -116,6 +116,7 @@ test("a field found by searching the catalog is picked, backfills, and is remove
     await pick.getByRole("button", { name: `Remove ${label}` }).click();
     await pick.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(section.locator("li", { hasText: label })).toHaveCount(0);
+    await expectFocusKept(page);
   } finally {
     await removeSpecPick(project);
   }

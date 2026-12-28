@@ -6,8 +6,8 @@
 // a day, or edited or deleted from the list. Names and note text are data, rendered as text, never
 // markup.
 import type { QueryFlag } from "@backcast/core";
-import { cn, Icon } from "@backcast/ui";
-import { useMemo, useState } from "react";
+import { cn, Icon, useSwapFocus } from "@backcast/ui";
+import { useMemo, useRef, useState } from "react";
 import {
   addNote,
   deleteNote,
@@ -69,6 +69,19 @@ export function FlagRow(props: FlagRowProps) {
   // The note being edited, from the open marker's list.
   const [editing, setEditing] = useState<QueryFlag | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // The form opens under the row, from either Add button or a note's Edit: focus goes to it, and
+  // back to what opened it.
+  const form = useSwapFocus<HTMLButtonElement, HTMLDivElement>(adding !== null || editing !== null);
+  const cameFrom = useRef<"day" | "row" | "edit">("row");
+  const openerFrom = (from: "day" | "row") => (el: HTMLButtonElement | null) => {
+    if (el && cameFrom.current === from) form.opener.current = el;
+  };
+  const openMarker = useRef<HTMLButtonElement>(null);
+  /** Closes a day's list, back to its marker. */
+  const closeList = () => {
+    openMarker.current?.focus();
+    setOpen(null);
+  };
   const byPeriod = useMemo(() => flagsByPeriod(periods, flags, shown), [periods, flags, shown]);
   const markers = useMemo(() => markersAt(byPeriod, xs), [byPeriod, xs]);
   const present = useMemo(
@@ -93,6 +106,7 @@ export function FlagRow(props: FlagRowProps) {
             return (
               <button
                 key={m.first}
+                ref={open === m.first ? openMarker : undefined}
                 type="button"
                 aria-expanded={open === m.first}
                 aria-label={markerWords(m.flags.length, days(m.first, m.last))}
@@ -131,7 +145,7 @@ export function FlagRow(props: FlagRowProps) {
             <h4 className="text-sm font-semibold">{days(marker.first, marker.last)}</h4>
             <button
               type="button"
-              onClick={() => setOpen(null)}
+              onClick={closeList}
               className="-m-1 flex size-8 items-center justify-center rounded-md text-text-2 hover:bg-sunken"
               aria-label="Close the list"
             >
@@ -164,12 +178,14 @@ export function FlagRow(props: FlagRowProps) {
                       <NoteActions
                         flag={f}
                         notes={notes}
-                        onEdit={() => {
+                        onEdit={(button) => {
+                          cameFrom.current = "edit";
+                          form.opener.current = button;
                           setAdding(null);
                           setEditing(f);
                         }}
                         onDone={(message) => {
-                          setOpen(null);
+                          closeList();
                           setDone(message);
                         }}
                       />
@@ -181,9 +197,13 @@ export function FlagRow(props: FlagRowProps) {
           </ul>
           {notes && adding === null && editing === null ? (
             <button
+              ref={openerFrom("day")}
               type="button"
               className="mt-1 text-[13px] text-action underline underline-offset-2"
-              onClick={() => setAdding(periods[marker.first]?.from ?? "")}
+              onClick={() => {
+                cameFrom.current = "day";
+                setAdding(periods[marker.first]?.from ?? "");
+              }}
             >
               Add a note on this day
             </button>
@@ -198,9 +218,13 @@ export function FlagRow(props: FlagRowProps) {
         ) : null}
         {notes && adding === null && editing === null ? (
           <button
+            ref={openerFrom("row")}
             type="button"
             className="text-action underline underline-offset-2"
-            onClick={() => setAdding(periods.at(-1)?.from ?? "")}
+            onClick={() => {
+              cameFrom.current = "row";
+              setAdding(periods.at(-1)?.from ?? "");
+            }}
           >
             Add a note
           </button>
@@ -231,7 +255,7 @@ export function FlagRow(props: FlagRowProps) {
         ) : null}
       </div>
       {notes && adding !== null ? (
-        <div className="rounded-md border border-border bg-surface p-3">
+        <div ref={form.panel} className="rounded-md border border-border bg-surface p-3">
           <NoteForm
             initial={{ date: adding }}
             canShare={notes.canShare}
@@ -245,7 +269,7 @@ export function FlagRow(props: FlagRowProps) {
         </div>
       ) : null}
       {notes && editing?.note ? (
-        <div className="rounded-md border border-border bg-surface p-3">
+        <div ref={form.panel} className="rounded-md border border-border bg-surface p-3">
           <NoteForm
             key={editing.note.id}
             initial={{
@@ -260,7 +284,7 @@ export function FlagRow(props: FlagRowProps) {
             save={(input) => editNote(notes.slug, notes.brandId, editing.note?.id ?? "", input)}
             onDone={(message) => {
               setEditing(null);
-              setOpen(null);
+              closeList();
               setDone(message);
             }}
             onCancel={() => setEditing(null)}
@@ -280,7 +304,7 @@ function NoteActions({
 }: {
   flag: QueryFlag;
   notes: ChartNotes;
-  onEdit: () => void;
+  onEdit: (button: HTMLButtonElement) => void;
   onDone: (message: string) => void;
 }) {
   const id = flag.note?.id ?? "";
@@ -290,7 +314,7 @@ function NoteActions({
         type="button"
         className="text-action underline underline-offset-2"
         aria-label={`Edit the note: ${flag.label.slice(0, 60)}`}
-        onClick={onEdit}
+        onClick={(e) => onEdit(e.currentTarget)}
       >
         Edit
       </button>

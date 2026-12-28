@@ -6,6 +6,15 @@ import { Fragment, useState, useTransition } from "react";
 import { unnamedLookupValues } from "../../app/(app)/w/[slug]/b/[brandId]/fields/lookup-actions.ts";
 import { UNNAMED_DAYS, unnamedCsv, unnamedShare, type UnnamedView } from "../../lib/lookups.ts";
 
+/** The box this form is in goes once its value is named, so focus moves on to the next value's. */
+function focusNextName(form: HTMLFormElement) {
+  const boxes = [
+    ...(form.closest("table")?.querySelectorAll<HTMLInputElement>("form input") ?? []),
+  ].filter((box) => box.getClientRects().length > 0);
+  const at = boxes.findIndex((box) => form.contains(box));
+  (boxes[at + 1] ?? boxes[at - 1])?.focus();
+}
+
 /**
  * A lookup's values without a name (ADR 0043, Decision 7), read when opened: its source's values
  * over the last 90 complete days with no entry, biggest first by the dimension's own measure, with
@@ -142,7 +151,9 @@ export function LookupUnnamed({
                               className="flex gap-2"
                               onSubmit={(e) => {
                                 e.preventDefault();
-                                if (name.trim() !== "") onName(v.value, name.trim());
+                                if (name.trim() === "") return;
+                                focusNextName(e.currentTarget);
+                                onName(v.value, name.trim());
                               }}
                             >
                               <Input

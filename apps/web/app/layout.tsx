@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
+import { FocusKeeper } from "@backcast/ui";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
@@ -33,7 +34,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <meta name="theme-color" content={THEME_COLORS.light} suppressHydrationWarning />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-dvh bg-canvas text-text">{children}</body>
+      <body className="min-h-dvh bg-canvas text-text">
+        {children}
+        <FocusKeeper />
+      </body>
     </html>
   );
 }

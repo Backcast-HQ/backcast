@@ -1,7 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { CREATED_PREFIX, fixtureGoals, resetEngagementFixtures } from "./goal-fixtures.ts";
-import { expectAccessible, followMenuLink, screenshot, toast, useTheme } from "./support.ts";
+import {
+  expectAccessible,
+  expectFocusKept,
+  followMenuLink,
+  screenshot,
+  toast,
+  useTheme,
+} from "./support.ts";
 
 // The demo brand's engagements: a fixture engagement per Playwright project, and any the specs
 // make (named with CREATED_PREFIX, removed on reset).
@@ -165,6 +172,7 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await target.getByLabel(/^Delete it and its history/).check();
   await target.getByRole("button", { name: "Delete target" }).click();
   await expect(page.getByText("No targets yet.")).toBeVisible();
+  await expectFocusKept(page);
 });
 
 test("an engagement that isn't the brand's is not found", async ({ page }) => {

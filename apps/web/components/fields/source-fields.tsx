@@ -1,6 +1,17 @@
 "use client";
 
-import { Alert, Badge, Button, Field, Input, Modal, Select, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Confirm,
+  Field,
+  Input,
+  Modal,
+  Select,
+  useSwapFocus,
+  useToast,
+} from "@backcast/ui";
 import { useEffect, useId, useState, useTransition } from "react";
 import type {
   SavePickResult,
@@ -42,6 +53,7 @@ export function PickActions({
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  const confirm = useSwapFocus(confirming);
   const [error, setError] = useState<string | null>(null);
   const run = (fn: () => Promise<SourceFieldActionResult>, done: string) =>
     startTransition(async () => {
@@ -60,11 +72,11 @@ export function PickActions({
   return (
     <div className="flex flex-col gap-2">
       {confirming ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-text-2">
-            Remove {pick.label} and delete its rows? A report can&apos;t read it again until
-            it&apos;s picked and backfilled again.
-          </span>
+        <Confirm
+          ref={confirm.panel}
+          className="text-text-2"
+          question={`Remove ${pick.label} and delete its rows? A report can't read it again until it's picked and backfilled again.`}
+        >
           <Button
             variant="danger"
             size="sm"
@@ -76,7 +88,7 @@ export function PickActions({
           <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-        </div>
+        </Confirm>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -91,7 +103,13 @@ export function PickActions({
             <span className="sr-only"> {pick.label}</span>
           </Button>
           {remove ? (
-            <Button variant="ghost" size="sm" pending={pending} onClick={() => setConfirming(true)}>
+            <Button
+              ref={confirm.opener}
+              variant="ghost"
+              size="sm"
+              pending={pending}
+              onClick={() => setConfirming(true)}
+            >
               Remove<span className="sr-only"> {pick.label}</span>
             </Button>
           ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 // Where keyboard focus goes when the page changes under it, so it's never left on <body>.
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 const FIELDS =
   'input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled)';
@@ -44,4 +45,34 @@ export function focusProblem(form: Element): void {
  */
 export function focusProblemNext(form: Element | null | undefined): void {
   if (form) requestAnimationFrame(() => focusProblem(form));
+}
+
+/**
+ * Keeps focus with a control that's replaced in place, such as "Add a note" by its form, or
+ * "Delete" by "Delete this note?". When `open` turns true, focus goes to the panel's first field,
+ * or to the panel itself when it has a `tabIndex`: a question, read before its buttons, so a key
+ * held down on Delete can't answer it. When it turns false, focus goes back to the opener, unless
+ * it has already moved somewhere else.
+ *
+ * Set `opener` by hand to the button pressed when several open the same panel.
+ */
+export function useSwapFocus<
+  Opener extends HTMLElement = HTMLButtonElement,
+  Panel extends HTMLElement = HTMLElement,
+>(open: boolean): { opener: RefObject<Opener | null>; panel: RefObject<Panel | null> } {
+  const opener = useRef<Opener>(null);
+  const panel = useRef<Panel>(null);
+  const was = useRef(open);
+  useLayoutEffect(() => {
+    if (was.current === open) return;
+    was.current = open;
+    if (open) {
+      const el = panel.current;
+      if (el?.hasAttribute("tabindex")) el.focus();
+      else if (el) (firstShown(el, FIELDS) ?? firstShown(el, CONTROLS))?.focus();
+    } else if (focusIsLost() && opener.current?.isConnected) {
+      opener.current.focus();
+    }
+  }, [open]);
+  return { opener, panel };
 }
