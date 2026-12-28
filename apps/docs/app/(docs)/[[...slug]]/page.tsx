@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Editions } from "@/components/editions";
 import { getMDXComponents } from "@/components/mdx";
+import { plainToc } from "@/lib/plain-toc";
 import { source } from "@/lib/source";
 
 type Props = { params: Promise<{ slug?: string[] }> };
@@ -16,7 +17,7 @@ export default async function Page({ params }: Props) {
   const MDX = page.data.body;
 
   return (
-    <DocsPage toc={page.data.toc} full={page.data.full ?? false}>
+    <DocsPage toc={plainToc(page.data.toc)} full={page.data.full ?? false}>
       <DocsTitle>{page.data.title}</DocsTitle>
       <Editions editions={page.data.editions} />
       <DocsDescription>{page.data.description}</DocsDescription>

@@ -158,3 +158,14 @@ html {
   line-height: 1.25rem;
   text-transform: capitalize;
 }
+
+/* Code: the two colors of the highlighter's GitHub themes under 4.5:1 on our code background, an
+   orange in light and the gray of comments in dark (test/code-colors.test.ts). They're written on
+   each word as inline variables, so only !important replaces them. */
+.shiki span[style*="--shiki-light:#E36209" i] {
+  --shiki-light: #a8480a !important;
+}
+
+.shiki span[style*="--shiki-dark:#6A737D" i] {
+  --shiki-dark: #95a9a0 !important;
+}
