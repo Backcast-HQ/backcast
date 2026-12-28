@@ -16,7 +16,9 @@ const USER = "examplestore";
 const PASSWORD = "fake-password-0000";
 const STATUS = { OK: 0, EOF: 1, NO_SUCH_FILE: 2 };
 
-const hostKey = utils.generateKeyPairSync("ed25519");
+// Not ed25519: ssh2 drops a public key's leading zero bytes when it makes one, so about 1 in 256
+// can't be read back.
+const hostKey = utils.generateKeyPairSync("ecdsa", { bits: 256 });
 const parsedHostKey = utils.parseKey(hostKey.private);
 if (parsedHostKey instanceof Error) throw parsedHostKey;
 const hostKeyFingerprint = fingerprint(
