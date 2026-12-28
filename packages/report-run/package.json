@@ -31,7 +31,7 @@
   "devDependencies": {
     "@backcast/demo": "workspace:*",
     "@types/pg": "^8.23.1",
-    "ai": "^7.1.4",
+    "ai": "^7.1.16",
     "pg": "^8.23.1"
   }
 }

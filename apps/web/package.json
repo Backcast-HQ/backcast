@@ -90,7 +90,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
     "@types/smtp-server": "^3.5.13",
-    "ai": "^7.1.15",
+    "ai": "^7.1.16",
     "pg": "^8.23.1",
     "postcss": "^8.5.35",
     "sharp": "^0.35.6",
