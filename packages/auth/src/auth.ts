@@ -26,6 +26,7 @@ import {
 } from "./account.ts";
 import { callbackHook } from "./callback.ts";
 import { heldSignIns } from "./held.ts";
+import { passwordResets } from "./reset.ts";
 
 export interface AuthConfig extends AccountHooks {
   /** Postgres URL for backcast_system: sign-in happens before a workspace is chosen, outside RLS. */
@@ -557,6 +558,10 @@ export function createAuth(config: AuthConfig) {
   const handle = auth.handler;
   auth.handler = (request) => callback.run(() => handle(request));
 
+  const resets = passwordResets({
+    ...deps,
+    hash: async (password) => (await auth.$context).password.hash(password),
+  });
   const held = heldSignIns({
     ...deps,
     password: async () => (await auth.$context).password,
@@ -660,6 +665,8 @@ export function createAuth(config: AuthConfig) {
     auth,
     /** Google and Microsoft sign-ins waiting for a password or proof of the address (ADR 0065). */
     held,
+    /** Links that set a new password (ADR 0065). */
+    resets,
     /** Puts a rule about a provider's sign-ups the question, for an address its provider vouches for. */
     ask: (rule: NonNullable<AuthConfig["allowSocialSignUp"]>, email: string) =>
       rule({ email, emailVerified: true }, pool),

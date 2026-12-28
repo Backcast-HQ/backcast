@@ -136,6 +136,33 @@ describe.runIf(adminUrl)("taking an account over", () => {
     }
   });
 
+  it("ends an identity provider's answer that's still on its way, and nobody else's", async () => {
+    for (const email of ["ada@example.com", "bo@example.com"]) {
+      await admin.query(
+        `insert into session_handoffs (token_hash, state_hash, workspace_id, sso_email, sso_answered_at,
+           host, provider_id, return_path, expires_at)
+         values ($1, $2, $3, $4, now(), 'h.example', $5, '/', now() + interval '1 minute')`,
+        [randomUUID().replaceAll("-", "").repeat(2), HEX("a"), A, email, provider],
+      );
+    }
+    await run((tx) => endSignIns(tx, ada));
+    expect(await count("session_handoffs", "sso_email = 'ada@example.com'")).toBe(0);
+    expect(await count("session_handoffs", "sso_email = 'bo@example.com'")).toBe(1);
+  });
+
+  it("ends a Google or Microsoft sign-in held for proof, and nobody else's", async () => {
+    for (const email of ["ada@example.com", "bo@example.com"]) {
+      await admin.query(
+        `insert into held_sign_ins (token_hash, provider_id, account_id, email, provider_vouched, proven, return_path)
+         values ($1, 'microsoft', 'ms-x', $2, false, true, '/')`,
+        [randomUUID().replaceAll("-", "").repeat(2), email],
+      );
+    }
+    await run((tx) => endSignIns(tx, ada));
+    expect(await count("held_sign_ins", "email = 'ada@example.com'")).toBe(0);
+    expect(await count("held_sign_ins", "email = 'bo@example.com'")).toBe(1);
+  });
+
   it("ends every kind of sign-in, and only that person's", async () => {
     await everyKind(ada);
     await everyKind(ada);

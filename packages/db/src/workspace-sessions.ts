@@ -13,6 +13,7 @@ import { sessions } from "./schema/auth.ts";
 import { ssoProviders } from "./schema/sso.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
 import { sessionHandoffs, workspaceSessions } from "./schema/workspace-sessions.ts";
+import { retryDeadlock } from "./team.ts";
 import { postgresError } from "./tenant.ts";
 
 /** How long one lasts: never renewed, and never past the sign-in it came from. */
@@ -273,36 +274,46 @@ export function workspaceSessionStore(db: NodePgDatabase): WorkspaceSessionStore
         .where(eq(s.tokenHash, hashToken(token)));
       if (!held) return null;
       // Deleting where it came from takes it along, and everything else from there.
-      if (held.signInId) await db.delete(sessions).where(eq(sessions.id, held.signInId));
-      else await db.delete(s).where(eq(s.id, held.parentId ?? held.id));
+      const { signInId } = held;
+      await retryDeadlock(async () =>
+        signInId
+          ? db.delete(sessions).where(eq(sessions.id, signInId))
+          : db.delete(s).where(eq(s.id, held.parentId ?? held.id)),
+      );
       return { userId: held.userId };
     },
     async handOff(from, stateHash, returnPath) {
       const h = sessionHandoffs;
-      const make = db.transaction(async (tx) => {
-        const source = await holdSignIn(tx, from);
-        if (!source) return null;
-        const { userId, workspaceId, host } = from;
-        // Theirs that ran out unspent, as startWorkspaceSession does.
-        await tx
-          .delete(h)
-          .where(
-            and(eq(h.workspaceId, workspaceId), eq(h.userId, userId), lt(h.expiresAt, sql`now()`)),
-          );
-        const token = newToken();
-        await tx.insert(h).values({
-          tokenHash: hashToken(token),
-          stateHash,
-          workspaceId,
-          userId,
-          host,
-          ...source,
-          returnPath,
-          expiresAt: sql`now() + make_interval(secs => ${HANDOFF_SECONDS})`,
+      // It clears away what of theirs ran out, which a new password may be ending too, in another order.
+      const make = () =>
+        db.transaction(async (tx) => {
+          const source = await holdSignIn(tx, from);
+          if (!source) return null;
+          const { userId, workspaceId, host } = from;
+          // Theirs that ran out unspent, as startWorkspaceSession does.
+          await tx
+            .delete(h)
+            .where(
+              and(
+                eq(h.workspaceId, workspaceId),
+                eq(h.userId, userId),
+                lt(h.expiresAt, sql`now()`),
+              ),
+            );
+          const token = newToken();
+          await tx.insert(h).values({
+            tokenHash: hashToken(token),
+            stateHash,
+            workspaceId,
+            userId,
+            host,
+            ...source,
+            returnPath,
+            expiresAt: sql`now() + make_interval(secs => ${HANDOFF_SECONDS})`,
+          });
+          return token;
         });
-        return token;
-      });
-      return unlessGone(make);
+      return unlessGone(retryDeadlock(make));
     },
     async redeem(token, state, at, { client, log }) {
       const h = sessionHandoffs;
@@ -337,13 +348,14 @@ export function workspaceSessionStore(db: NodePgDatabase): WorkspaceSessionStore
       const action = at.logged;
       // Asked before the transaction, so a slow host never holds its locks.
       const logs = action !== undefined && (await log(workspaceId));
-      const start = db.transaction(async (tx) => {
-        const session = await startWorkspaceSession(tx, { host, workspaceId, userId, ...source });
-        if (!session) return null;
-        if (logs) await logSignIn(tx, action, workspaceId, userId, client);
-        return { token: session, returnPath: spent.returnPath, userId };
-      });
-      return unlessGone(start);
+      const start = () =>
+        db.transaction(async (tx) => {
+          const session = await startWorkspaceSession(tx, { host, workspaceId, userId, ...source });
+          if (!session) return null;
+          if (logs) await logSignIn(tx, action, workspaceId, userId, client);
+          return { token: session, returnPath: spent.returnPath, userId };
+        });
+      return unlessGone(retryDeadlock(start));
     },
   };
 }

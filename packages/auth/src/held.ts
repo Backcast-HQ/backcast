@@ -26,7 +26,13 @@ import {
   type SocialWay,
 } from "@backcast/db";
 import { and, eq } from "drizzle-orm";
-import { PASSWORD, PASSWORD_LENGTH, type AccountDeps, type NewPerson } from "./account.ts";
+import {
+  PASSWORD,
+  PASSWORD_LENGTH,
+  takesOver,
+  type AccountDeps,
+  type NewPerson,
+} from "./account.ts";
 
 /** What the page about a held sign-in may show. */
 export type HeldView =
@@ -121,6 +127,7 @@ export function heldSignIns(deps: HeldDeps): HeldSignIns {
       .select({
         id: users.id,
         confirmed: users.emailVerified,
+        madeByProvider: users.madeByProvider,
         provider: accounts.providerId,
         hash: accounts.password,
       })
@@ -131,7 +138,8 @@ export function heldSignIns(deps: HeldDeps): HeldSignIns {
     if (!user) return null;
     const ways = rows.filter((r) => r.provider !== null);
     const hash = ways.find((w) => w.provider === PASSWORD)?.hash ?? null;
-    return { id: user.id, confirmed: user.confirmed, hash, ways: ways.length };
+    const { id, confirmed, madeByProvider } = user;
+    return { id, confirmed, madeByProvider, hash, ways: ways.length };
   }
 
   /** Adds the provider to the account, marked when the provider doesn't vouch for the address. */
@@ -145,21 +153,26 @@ export function heldSignIns(deps: HeldDeps): HeldSignIns {
     if (added.length === 0) throw new WayTakenError();
   }
 
-  type Joined = { account: LockedAccount; held: HeldSignIn; tookOver: Revoked | null };
+  type Joined = {
+    account: LockedAccount;
+    held: HeldSignIn;
+    tookOver: Revoked | null;
+    /** The account was made for this sign-in, by it or by another press of the same button. */
+    signedUp?: boolean;
+  };
 
   /** Runs the joining and, once it's saved, signs the person in and says so. */
   async function finish(
     userId: string | null,
     headers: Headers,
     fn: Parameters<typeof deps.change<Joined | HeldRefusal>>[2],
-    signedUp = false,
   ): Promise<HeldOutcome> {
     const done = await deps.change(userId, headers, fn).catch((error: unknown) => {
       if (error instanceof WayTakenError) return "expired" as const;
       throw error;
     });
     if (typeof done === "string") return { ok: false, reason: done };
-    const { account, held, tookOver } = done;
+    const { account, held, tookOver, signedUp = false } = done;
     const type = tookOver ? "taken_over" : "way_added";
     const revoked = tookOver ? { revoked: tookOver } : {};
     // Nobody had an account to be told about.
@@ -178,7 +191,7 @@ export function heldSignIns(deps: HeldDeps): HeldSignIns {
       if (!held.proven) return { proven: false, provider, email };
       const found = await find(email);
       if (!found) return { proven: true, provider, email, account: null };
-      const ends = !found.confirmed && found.ways > 0;
+      const ends = takesOver(found, found.ways);
       const account = {
         hasPassword: found.hash !== null,
         takeOver: ends ? await leftBehind(db, found.id) : null,
@@ -227,7 +240,6 @@ export function heldSignIns(deps: HeldDeps): HeldSignIns {
       if (!held) return { ok: false, reason: "expired" };
       if (!held.proven) return { ok: false, reason: "not_proven" };
       let userId = (await find(held.email))?.id ?? null;
-      const signedUp = userId === null;
       if (!userId) {
         const { email, name, provider: providerId } = held;
         const person = { email, name: name ?? "", providerId };
@@ -245,16 +257,15 @@ export function heldSignIns(deps: HeldDeps): HeldSignIns {
         const spent = await spendHeldSignIn(tx, token);
         if (!spent?.proven) return "expired";
         const ways = await tx.$count(accounts, eq(accounts.userId, account.id));
-        // With no way in before (an identity provider made it, ADR 0064), there's nobody to turn out.
-        const takes = !account.confirmed && ways > 0;
-        const tookOver = takes ? await takeOver(tx, account, keep, log) : null;
+        const tookOver = takesOver(account, ways) ? await takeOver(tx, account, keep, log) : null;
         await confirmAddress(tx, account.id);
         await join(tx, account.id, spent);
         const summary = auditSummary("auth.way_added", spent.provider);
         await recordAccountChange(tx, account, log, "auth.way_added", summary);
-        return { account, held: spent, tookOver };
+        // One made with its address proven has no way in until now: only a sign-up's.
+        return { account, held: spent, tookOver, signedUp: account.confirmed && ways === 0 };
       };
-      return finish(userId, headers, takeOrJoin, signedUp);
+      return finish(userId, headers, takeOrJoin);
     },
 
     async link(token) {

@@ -33,6 +33,18 @@ export {
   type HeldSignIn,
   type SocialWay,
 } from "./held-sign-ins.ts";
+export {
+  endPasswordResets,
+  issuePasswordReset,
+  sendPasswordReset,
+  withdrawPasswordReset,
+  PASSWORD_RESET_MINUTES,
+  PASSWORD_RESET_PATH,
+  passwordResetFor,
+  passwordResetUrl,
+  spendPasswordReset,
+  type PasswordReset,
+} from "./password-resets.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export {
   finishSyncRun,

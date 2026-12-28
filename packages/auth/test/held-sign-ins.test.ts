@@ -473,8 +473,8 @@ describe.runIf(adminUrl)("a provider's sign-in for an address with an account", 
         open.held.asOwner(token, NOTHING, HEADERS),
         open.held.asOwner(token, NOTHING, HEADERS),
       ]);
-      // Whichever of the two made the account, one joins it: not always the one that made it.
-      expect(both.filter((o) => o.ok)).toMatchObject([{ tookOver: null }]);
+      // Whichever of the two made the account, and whichever joins it.
+      expect(both.filter((o) => o.ok)).toMatchObject([{ signedUp: true, tookOver: null }]);
       expect(new Set(asked.map((a) => a.emailVerified))).toEqual(new Set([true]));
       expect(await ways("free@example.com")).toEqual(["microsoft unvouched"]);
       expect(await confirmed("free@example.com")).toBe(true);
@@ -493,6 +493,55 @@ describe.runIf(adminUrl)("a provider's sign-in for an address with an account", 
     }
   });
 
+  it("tells an existing owner when a link mailed to them adds a way in", async () => {
+    await withPassword({ confirm: true });
+    const token = await hold("microsoft", tenant);
+    const mail = await made.held.link(token);
+    expect(await made.held.followLink(token, mail?.link ?? "")).toBe(true);
+    expect(await made.held.asOwner(token, NOTHING, HEADERS)).toMatchObject({
+      ok: true,
+      signedUp: false,
+      tookOver: null,
+    });
+    expect(told).toMatchObject([{ type: "way_added", way: "microsoft", user: { email: ADA } }]);
+  });
+
+  it("tells a new person of no change, when a second press overtakes the one that made the account", async () => {
+    let waiting = false;
+    let go = () => {};
+    const overtaken = new Promise<void>((done) => (go = done));
+    const open = createAuth({
+      ...config(),
+      allowSocialSignUp: async () => true,
+      // Asked once the account is there and before anything joins it: the first press stops here.
+      accountLog: async () => {
+        if (!waiting) {
+          waiting = true;
+          await overtaken;
+        }
+        return { on: new Set<string>(), client: { ip: null, userAgent: null } };
+      },
+    });
+    try {
+      const token = await hold("microsoft", tenant, open);
+      const mail = await open.held.link(token);
+      expect(await open.held.followLink(token, mail?.link ?? "")).toBe(true);
+      const first = open.held.asOwner(token, NOTHING, HEADERS);
+      while (!waiting) await new Promise((r) => setTimeout(r, 5));
+      expect(await open.held.asOwner(token, NOTHING, HEADERS)).toMatchObject({
+        ok: true,
+        signedUp: true,
+      });
+      go();
+      expect(await first).toEqual({ ok: false, reason: "expired" });
+      expect(told).toEqual([]);
+      expect(await ways()).toEqual(["microsoft unvouched"]);
+    } finally {
+      go();
+      await open.close();
+    }
+  });
+
   it("refuses an address that lowercasing turns into somebody else's", async () => {
     await withPassword({ confirm: true, email: "kate@example.com" });
     for (const email of ["\u212Aate@example.com", "kate@ex\uFF41mple.com"]) {
@@ -505,10 +554,26 @@ describe.runIf(adminUrl)("a provider's sign-in for an address with an account", 
     expect(await rows("select 1 from held_sign_ins")).toHaveLength(0);
   });
 
+  it("takes over one with no way in that no identity provider made: somebody did", async () => {
+    const userId = await withPassword();
+    await admin.query("delete from accounts");
+    await key(userId, "made");
+    const token = await hold("google");
+    expect(await made.held.view(token)).toMatchObject({
+      account: { hasPassword: false, takeOver: { workspaces: ["W"] } },
+    });
+    expect(await made.held.asOwner(token, NOTHING, HEADERS)).toMatchObject({
+      ok: true,
+      tookOver: { apiKeys: 1 },
+    });
+    expect(await sessions()).toBe(1);
+  });
+
   it("gives an account an identity provider made a way in, and leaves what it made alone", async () => {
     // As a provider's first sign-in makes one (ADR 0064): no password, and never confirmed.
     const userId = await withPassword();
     await admin.query("delete from accounts");
+    await admin.query("update users set made_by_provider = true");
     await key(userId, "made");
     const token = await hold("google");
     expect(await made.held.view(token)).toMatchObject({

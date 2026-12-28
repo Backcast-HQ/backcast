@@ -15,6 +15,13 @@ import {
 } from "../src/index.ts";
 import { adminUrl, migratedDatabase } from "./support.ts";
 
+/** Fails soon, rather than for as long as a lock is held, when it waits. */
+const soon = <T>(work: Promise<T>): Promise<T> =>
+  Promise.race([
+    work,
+    new Promise<never>((_, fail) => setTimeout(() => fail(new Error("it waited")), 5_000)),
+  ]);
+
 describe.runIf(adminUrl)("held sign-ins", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let admin: pg.Client;
@@ -55,6 +62,26 @@ describe.runIf(adminUrl)("held sign-ins", () => {
     ]);
     expect(both.filter(Boolean)).toEqual([kept]);
     expect(await heldSignIn(system, token)).toBeNull();
+  });
+
+  it("sweeps ones that ran out, but waits for none that's held", async () => {
+    await holdSignIn(system, said);
+    await holdSignIn(system, said);
+    await admin.query(
+      "update held_sign_ins set created_at = now() - interval '16 minutes', expires_at = now() - interval '1 minute'",
+    );
+    const other = await pool.connect();
+    try {
+      await other.query("begin");
+      await other.query("select 1 from held_sign_ins limit 1 for update");
+      // As a new password for the address holds them.
+      const token = await soon(holdSignIn(system, said));
+      expect(await heldSignIn(system, token)).toEqual(kept);
+      expect((await admin.query("select 1 from held_sign_ins")).rowCount).toBe(2);
+    } finally {
+      await other.query("rollback");
+      other.release();
+    }
   });
 
   it("counts tries before they're checked, and the last one can still be the right one", async () => {

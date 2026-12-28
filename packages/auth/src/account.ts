@@ -5,6 +5,7 @@ import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import {
   accountWorkspaces,
+  retryDeadlock,
   type AccountLog,
   type LockedAccount,
   type Revoked,
@@ -22,21 +23,41 @@ export type SignInWay = "password" | SocialWay;
 
 /** How long a password may be. */
 export const PASSWORD_LENGTH = { min: 12, max: 128 } as const;
+export type PasswordProblem = "too_short" | "too_long";
+
+/** What's wrong with a new password, or null. */
+export function passwordProblem(password: string): PasswordProblem | null {
+  if (password.length < PASSWORD_LENGTH.min) return "too_short";
+  return password.length > PASSWORD_LENGTH.max ? "too_long" : null;
+}
 
 /** A change to how someone signs in, once it's saved: for telling them by email. */
 export interface AccountChange {
-  type: "way_added" | "taken_over";
+  type: "way_added" | "taken_over" | "password_reset";
   way: SignInWay;
   user: { id: string; email: string; name: string | null };
   /** What a takeover revoked. */
   revoked?: Revoked;
+  /** Ways in that went with the old password, since their provider never vouched for the address. */
+  removed?: SocialWay[];
   headers: Headers | null;
 }
+
+/**
+ * Whether proving the address takes an account over: nobody ever showed whose the address is, and
+ * somebody made the account. An identity provider makes them with no way in (ADR 0064), so nobody has
+ * been in one of those to turn out, until it has a way in.
+ */
+export const takesOver = (a: { confirmed: boolean; madeByProvider: boolean }, ways: number) =>
+  !a.confirmed && (ways > 0 || !a.madeByProvider);
 
 /** The rest of createAuth, as these modules need it. */
 export interface AccountDeps {
   db: NodePgDatabase;
-  /** Runs the change, with the account's audit logs asked for first: never inside the transaction. */
+  /**
+   * Runs the change, with the account's audit logs asked for first: never inside the transaction. `fn`
+   * may run twice, so it does nothing but what the transaction undoes.
+   */
   change<T>(
     userId: string | null,
     headers: Headers | null,
@@ -70,7 +91,9 @@ export function accountDeps(pool: pg.Pool, hooks: AccountHooks): AccountDeps {
         hooks.accountLog && userId
           ? await hooks.accountLog(await accountWorkspaces(db, userId), headers)
           : QUIET;
-      return db.transaction((tx) => fn(tx, log));
+      // An identity provider's sign-in holds the session and then the account (sso-sign-in.ts), and a
+      // change the other way round. Postgres ends one of the two, and it may be this.
+      return retryDeadlock(() => db.transaction((tx) => fn(tx, log)));
     },
     tell({ user: { id, email, name }, ...change }) {
       try {
