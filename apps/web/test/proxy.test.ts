@@ -416,6 +416,7 @@ describe("on a custom domain", () => {
   const APP = "https://app.example.com";
   const at: CustomHost = { host: HOST, origin: ORIGIN, workspaceId: "a", slug: "acme" };
   const COOKIE = "__Host-backcast-workspace=x";
+  const START = /^https:\/\/app\.example\.com\/auth\/start\?host=reports\.agency\.example&state=/;
   const visit = async (
     path: string,
     { cookie = "", method = "GET", host = HOST, headers = {} } = {},
@@ -505,7 +506,48 @@ describe("on a custom domain", () => {
       // Over https, an unprefixed one could have been set by a sibling of the domain.
       "backcast-workspace=x",
     ]) {
-      expect(location(await visit("/b/1", { cookie })), cookie).toBe(`${APP}/sign-in`);
+      expect(location(await visit("/b/1", { cookie })), cookie).toMatch(START);
+    }
+  });
+
+  it("leaves to sign in with a state only this browser holds, and a path to come back to", async () => {
+    subdomains();
+    for (const from of ["/b/1?x=1", "/sign-in?next=%2Fb%2F1%3Fx%3D1"]) {
+      const res = await visit(from);
+      const to = new URL(location(res) ?? "");
+      expect(to.searchParams.get("next"), from).toBe("/b/1?x=1");
+      const [cookie = "", ...more] = res.headers.getSetCookie();
+      expect(more).toEqual([]);
+      expect(cookie).toMatch(/^__Host-backcast-handoff=[A-Za-z0-9_-]{43}; Path=\/;/);
+      for (const part of [/; HttpOnly/i, /; Secure/i, /; SameSite=lax/i, /; Max-Age=600/]) {
+        expect(cookie).toMatch(part);
+      }
+      expect(cookie).not.toMatch(/domain/i);
+      const state = /=([^;]+)/.exec(cookie)?.[1] ?? "";
+      expect(to.href).not.toContain(state);
+      expect(to.searchParams.get("state")).toMatch(/^[0-9a-f]{64}$/);
+      // Another tab asks with the same one.
+      const again = await visit("/b/2", { cookie: `__Host-backcast-handoff=${state}` });
+      expect(new URL(location(again) ?? "").searchParams.get("state")).toBe(
+        to.searchParams.get("state"),
+      );
+    }
+    // Signed in or not, /sign-in never shows a form here, or goes anywhere it's told to.
+    const res = await visit("/sign-in?next=https%3A%2F%2Fevil.example", { cookie: COOKIE });
+    expect(location(res)).toMatch(START);
+    expect(new URL(location(res) ?? "").searchParams.get("next")).toBe("/");
+  });
+
+  it("serves the way back in, uncached and naming itself to no other site", async () => {
+    subdomains();
+    for (const [path, method] of [
+      ["/auth/handoff", "GET"],
+      ["/auth/handoff/finish", "POST"],
+    ] as const) {
+      const res = await visit(path, { method });
+      expect(passed(res), path).toBe(true);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
     }
   });
 
@@ -601,5 +643,56 @@ describe("on a custom domain", () => {
       expect(await res.text()).not.toContain("secret");
     }
     expect(passed(await visit("/api/health"))).toBe(true);
+  });
+});
+
+describe("a request line that names a host of its own", () => {
+  const at = (url: string, host: string, method = "GET") =>
+    proxy(
+      new NextRequest(url, {
+        method,
+        headers: { host, cookie: "backcast-workspace=x; backcast-shared.session_token=x.y" },
+      }),
+    );
+  function server(origin: string) {
+    vi.stubEnv("__NEXT_PRIVATE_ORIGIN", origin);
+    vi.stubEnv("BACKCAST_BASE_URL", "http://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+  }
+
+  it("is refused when that isn't the Host header's, and never fetched from", () => {
+    server("http://localhost:3000");
+    for (const url of [
+      "http://169.254.169.254/latest",
+      "http://app.example.com/w/x",
+      "http://beta.example.com/",
+      "https://evil.example/r/abc",
+    ]) {
+      for (const method of ["GET", "POST"]) {
+        const res = at(url, "acme.example.com", method);
+        expect(res.status, url).toBe(421);
+        expect(rewrite(res)).toBeNull();
+        expect(location(res)).toBeNull();
+      }
+    }
+  });
+
+  it("changes nothing for a request as every browser sends it, however the server is bound", () => {
+    for (const [origin, url] of [
+      ["http://localhost:3000", "http://localhost:3000/health"],
+      ["http://0.0.0.0:3000", "http://localhost:3000/health"],
+      ["http://10.0.0.7:3000", "http://10.0.0.7:3000/health"],
+      ["http://[::]:3000", "http://[::1]:3000/health"],
+      // And where Next says nothing of its own address, there's nothing to go by.
+      ["", "http://web-7f9c:3000/health"],
+    ] as const) {
+      server(origin);
+      const res = at(url, "acme.example.com");
+      // Next writes every loopback address as localhost.
+      const own = url.replace("[::1]", "localhost");
+      expect(rewrite(res), url).toBe(own.replace("/health", "/w/acme/health"));
+    }
+    server("http://localhost:3000");
+    expect(at("http://acme.example.com/health", "acme.example.com").status).toBe(200);
   });
 });

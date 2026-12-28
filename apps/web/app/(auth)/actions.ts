@@ -30,7 +30,8 @@ import {
   failedSignInKey,
   newDeviceToken,
 } from "../../lib/sign-in-device.ts";
-import { currentCustomHost, endHeldSession } from "../../lib/workspace-session.ts";
+import { afterSignIn } from "../../lib/handoff.ts";
+import { currentCustomHost, endHeldSession, leaveCustomHost } from "../../lib/workspace-session.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password" | "setupCode";
@@ -96,9 +97,15 @@ const text = (form: FormData, key: string) => {
   return typeof value === "string" ? value : "";
 };
 
+/** Leaves for the shared host when this is a custom domain: its forms take passwords, not this one. */
+async function refuseOnCustomHost(): Promise<void> {
+  const at = await currentCustomHost();
+  if (at) redirect(leaveCustomHost(at, "/"));
+}
+
 export async function signIn(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
   // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
-  if (await currentCustomHost()) redirect("/sign-in");
+  await refuseOnCustomHost();
   const email = text(form, "email");
   const parsed = SignIn.safeParse({ email, password: text(form, "password") });
   if (!parsed.success) return { error: "Enter your email and password.", email };
@@ -157,7 +164,7 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
       maxAge: DEVICE_COOKIE_SECONDS,
     });
   }
-  redirect(next);
+  redirect(await afterSignIn(next));
 }
 
 /** An invitation page's path, and the token in it. */
@@ -174,7 +181,7 @@ const SETUP_CODE_MAX = 64;
 
 export async function signUp(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
   // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
-  if (await currentCustomHost()) redirect("/sign-in");
+  await refuseOnCustomHost();
   const email = text(form, "email");
   const name = text(form, "name");
   const parsed = SignUp.safeParse({ name, email, password: text(form, "password") });
@@ -224,7 +231,7 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
   }
   if (verify) return { checkEmail: parsed.data.email };
   // Back to the invitation that brought them, if one did.
-  redirect(next);
+  redirect(await afterSignIn(next));
 }
 
 // Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.
@@ -236,10 +243,11 @@ const sessionCookies = (prefix: string) =>
 
 export async function signOut(): Promise<void> {
   // On a custom domain (ADR 0063): this session and the sign-in it came from.
-  if (await currentCustomHost()) {
+  const at = await currentCustomHost();
+  if (at) {
     const ended = await endHeldSession();
     if (ended) noteSignIn("auth.signed_out", ended, await headers());
-    redirect("/sign-in");
+    redirect(leaveCustomHost(at, "/"));
   }
   // In a session as a member (ADR 0030), signing out ends that session, and only that: the
   // browser's own sign-in, if any, is left alone.
@@ -269,7 +277,7 @@ export async function signOut(): Promise<void> {
  */
 export async function signInWith(provider: string, form: FormData): Promise<void> {
   // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
-  if (await currentCustomHost()) redirect("/sign-in");
+  await refuseOnCustomHost();
   const chosen = signInProviders().find((p) => p === provider);
   if (!chosen) redirect("/sign-in");
   const next = safeNext(form.get("next"));

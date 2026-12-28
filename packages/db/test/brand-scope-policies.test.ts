@@ -59,6 +59,7 @@ const EVERY_BRAND_ONLY = ["shopify_redactions", "platform_apps"];
 const SYSTEM_ONLY: Record<string, string> = {
   outside_recipients: "hashes of who a plugin emails outside, and who unsubscribed (ADR 0059)",
   plugin_emails: "what a plugin sent and to whom, by user id or hash (ADR 0039)",
+  session_handoffs: "hashes of sign-ins on their way to a custom domain (ADR 0063)",
   workspace_deletions: "the record a deleted workspace leaves (ADR 0039)",
   workspace_sessions: "sessions held to one workspace, by hash (ADR 0063)",
 };

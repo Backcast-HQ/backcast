@@ -21,6 +21,7 @@ const ASKS: Record<string, string> = {
   // Only whether anyone is signed in, or their name.
   "app/(app)/layout.tsx": "that someone is signed in",
   "components/signed-in-shell.tsx": "their name and address, in the menu",
+  "app/(auth)/auth/refused/page.tsx": "their address, on the shared host",
   "app/(auth)/invite/[token]/page.tsx": "whose invitation it is; accepting refuses",
   "app/(auth)/sign-in/page.tsx": "whether to skip the form",
   "app/(auth)/sign-up/page.tsx": "whether to skip the form",
@@ -33,6 +34,7 @@ const ASKS: Record<string, string> = {
 const BETTER_AUTH: Record<string, string> = {
   "lib/session.ts": "the full sign-in, never asked on a custom domain",
   "lib/workspace-deletion.ts": "a recent full sign-in, or no deletion",
+  "app/auth/start/route.ts": "the full sign-in a custom domain's session is made from",
   "app/api/connect/start/[provider]/route.ts": "on the shared host, by the full sign-in",
   "app/api/connect/callback/[family]/route.ts": "on the shared host, by the full sign-in",
 };

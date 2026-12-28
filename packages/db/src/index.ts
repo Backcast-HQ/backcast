@@ -315,10 +315,12 @@ export {
   type StartedOperateAs,
 } from "./operate-as.ts";
 export {
+  HANDOFF_SECONDS,
   startWorkspaceSession,
   WORKSPACE_SESSION_DAYS,
   type HeldAt,
   type HeldSession,
+  type SignInAt,
   type WorkspaceSessionStore,
 } from "./workspace-sessions.ts";
 export {

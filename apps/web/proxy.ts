@@ -11,6 +11,15 @@ import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
 import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
 import { customHosts, type CustomHost } from "./lib/custom-host.ts";
+import {
+  HANDOFF_FINISH_PATH,
+  HANDOFF_PATH,
+  HANDOFF_STATE_SECONDS,
+  handoffCookieName,
+  handoffStartUrl,
+  handoffState,
+} from "./lib/handoff-paths.ts";
+import { targetAgrees } from "./lib/request-target.ts";
 import { contentSecurityPolicy, NONCE_HEADER, newNonce } from "./lib/security-headers.ts";
 import { workspaceSessionCookieName } from "./lib/workspace-session-cookie.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
@@ -141,6 +150,7 @@ function signUpPage(request: NextRequest, forwarded: Headers) {
  * Every answer carries the Content-Security-Policy, with its own nonce (lib/security-headers.ts).
  */
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
+  if (!targetAgrees(new URL(request.url), request.headers.get("host"))) return misdirected();
   const hosts = customHosts();
   if (!hosts || request.nextUrl.pathname === HEALTH) return respond(request, null);
   // Only the Host header says where a request is: never X-Forwarded-Host, which a client can send.
@@ -298,6 +308,14 @@ function onCustomHost(request: NextRequest, forwardedHeaders: Headers, at: Custo
   if (OPERATE_AS_PATH.test(pathname)) return notFound();
   if (ASSISTANT.test(pathname))
     return NextResponse.next({ request: { headers: forwardedHeaders } });
+  // Coming back signed in: the page the token comes to, and its form.
+  if (pathname === HANDOFF_PATH || pathname === HANDOFF_FINISH_PATH) {
+    return operateAsPage(forwardedHeaders);
+  }
+  const reads = request.method === "GET" || request.method === "HEAD";
+  if (pathname === "/sign-in" && reads) {
+    return leaveToSignIn(request, at, request.nextUrl.searchParams.get("next") ?? "/");
+  }
   const shared = sharedHost(request);
   if (SHARED_ONLY.test(pathname)) {
     const to = new URL(`${pathname}${search}`, shared);
@@ -308,7 +326,6 @@ function onCustomHost(request: NextRequest, forwardedHeaders: Headers, at: Custo
   const prefixed = WORKSPACE_PATH.exec(pathname);
   if (prefixed && prefixed[1] !== at.slug) return notFound();
   const rest = prefixed ? (prefixed[2] ?? "/") : pathname;
-  const reads = request.method === "GET" || request.method === "HEAD";
   const home = `/w/${at.slug}${rest === "/" ? "" : rest}`;
   // The one form of the address this install uses, so its links and menu match it.
   const own = workspaceDomain() ? rest : home;
@@ -320,12 +337,40 @@ function onCustomHost(request: NextRequest, forwardedHeaders: Headers, at: Custo
   // Only a session made for this domain opens anything here: no other cookie is looked at. An
   // action (a POST) can't follow a redirect, so its own requireUser answers.
   if (reads && !request.cookies.has(workspaceSessionCookieName())) {
-    return NextResponse.redirect(new URL(signInUrl("/"), shared));
+    return leaveToSignIn(request, at, `${own}${search}`);
   }
   const rewrite = request.nextUrl.clone();
   rewrite.pathname = home;
   const init = { request: { headers: forwarded } };
   return pathname === home ? NextResponse.next(init) : NextResponse.rewrite(rewrite, init);
+}
+
+/**
+ * Off to sign in on the shared host, for a custom domain (ADR 0063). A state cookie on this domain
+ * says which browser asked, so what comes back works in no other; only the state's hash leaves.
+ */
+function leaveToSignIn(request: NextRequest, at: CustomHost, next: string) {
+  const cookie = handoffCookieName();
+  const state = handoffState(request.cookies.get(cookie)?.value);
+  const res = NextResponse.redirect(handoffStartUrl(sharedHost(request), at.host, state, next));
+  res.cookies.set(cookie, state, {
+    path: "/",
+    maxAge: HANDOFF_STATE_SECONDS,
+    httpOnly: true,
+    // Lax: the form that ends this is on this host, so it comes along.
+    sameSite: "lax",
+    secure: servedOverHttps(request),
+  });
+  res.headers.set("cache-control", "no-store");
+  return res;
+}
+
+/** Its request line names one host and its Host header another: nobody's page (RFC 9110, 421). */
+function misdirected() {
+  return new NextResponse("Misdirected request", {
+    status: 421,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 /** Whose domain this is couldn't be told: nobody's page, and worth trying again soon. */
@@ -354,8 +399,8 @@ function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
 }
 
 /**
- * A session's link page: never cached, never indexed, never naming itself to another site. Its
- * referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
+ * A session's link page, and a sign-in coming back to a custom domain: never cached, never indexed,
+ * never naming itself to another site. Its referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
  */
 function operateAsPage(forwarded: Headers) {
   const res = NextResponse.next({ request: { headers: forwarded } });

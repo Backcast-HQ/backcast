@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { setupCodeRequired, signInProviders } from "../../../lib/auth.ts";
 import { safeNext } from "../../../lib/auth-messages.ts";
+import { afterSignIn } from "../../../lib/handoff.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { AuthForm } from "../auth-form.tsx";
 import { SocialButtons } from "../social-buttons.tsx";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Create account" };
 export default async function SignUpPage({ searchParams }: PageProps<"/sign-up">) {
   const { next, email } = await searchParams;
   const target = safeNext(next);
-  if (await currentUser()) redirect(target);
+  if (await currentUser()) redirect(await afterSignIn(target));
   const invitedEmail = typeof email === "string" ? email : undefined;
   // A new install's first account needs the setup code from the web app's log. An invitation's
   // sign-up never does.

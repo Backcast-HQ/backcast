@@ -612,6 +612,13 @@ Signing in and up, invitations, connecting a platform, webhooks, the query API a
 shared host, and a custom domain sends people there. Links you add with `workspaceLinks` and a
 read-only workspace's `action` aren't shown on it.
 
+Someone who opens it signed out goes to the shared host to sign in, and comes straight back, or
+straight through if they're signed in there already. A one-use token carries the sign-in over: it
+works for two minutes, only in the browser that asked, and only on that domain. Someone who isn't a
+member of the workspace is told so on the shared host. A sign-in on the domain lasts up to 14 days,
+and signing out on either host ends both. In the [audit log](#an-audit-log-for-a-host) it's
+`auth.handed_off`. Staff sessions ([Operate as](#operate-as)) never open there.
+
 **Whoever controls a domain's DNS can read every cookie sent to it.** So a sign-in there opens that
 workspace alone, whichever others the person belongs to, and nothing of their account. Answer only
 for a domain whose owner has proved it's theirs, and stop as soon as it isn't: sign-ins on it end

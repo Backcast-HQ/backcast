@@ -8,7 +8,7 @@ import { currentOperateAs, staleOperateAs } from "./operate-as.ts";
 import { OPERATE_AS_CLEAR_PATH } from "./operate-as-cookie.ts";
 import { PATH_HEADER } from "./path-header.ts";
 import { sharedUrl } from "./workspace-hosts.ts";
-import { currentCustomHost, heldSession } from "./workspace-session.ts";
+import { currentCustomHost, heldSession, leaveCustomHost } from "./workspace-session.ts";
 
 export interface SignedInUser {
   id: string;
@@ -67,10 +67,10 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
  */
 export async function requireUser(next?: string): Promise<SignedInUser> {
   const user = await currentUser();
-  // On a custom domain, by that domain's own /sign-in, which knows the way back: its pages' paths
-  // are all it passes on.
-  if (!user && (await currentCustomHost())) {
-    redirect(signInUrl((await headers()).get(PATH_HEADER) ?? "/"));
+  if (!user) {
+    // From a custom domain, with the page's path there as the only way back.
+    const at = await currentCustomHost();
+    if (at) redirect(leaveCustomHost(at, (await headers()).get(PATH_HEADER) ?? "/"));
   }
   // Sign-in is on the shared host, which with workspace subdomains isn't this one.
   if (!user) redirect(sharedUrl(signInUrl(next ?? (await headers()).get(PATH_HEADER) ?? "/")));
