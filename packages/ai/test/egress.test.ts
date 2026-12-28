@@ -2,7 +2,7 @@
 // lists them (host and port), never cloud metadata, and every redirect hop checked, with the key
 // dropped on a hop to another origin.
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   aiDispatcher,
@@ -296,6 +296,28 @@ describe("aiFetch", () => {
       body: "{}",
     });
   };
+
+  it("offers HTTP/1.1 alone over TLS, not HTTP/2", async () => {
+    let hello = "";
+    const tls = createTcpServer((socket) => {
+      socket.on("error", () => {});
+      socket.once("data", (data) => {
+        hello = data.toString("latin1");
+        socket.destroy();
+      });
+    });
+    await new Promise<void>((done) => tls.listen(0, "127.0.0.1", done));
+    const at = (tls.address() as AddressInfo).port;
+    const policy = allow(`127.0.0.1:${at}`);
+    const dispatcher = aiDispatcher(policy);
+    const failed = aiFetch({ policy, dispatcher })(`https://127.0.0.1:${at}/ok`);
+    await expect(failed).rejects.toThrow();
+    await dispatcher.close();
+    // The names in the client's first message: a length byte, then the protocol.
+    expect(hello).toContain("\x08http/1.1");
+    expect(hello).not.toContain("\x02h2");
+    await new Promise<void>((done) => tls.close(() => done()));
+  });
 
   it("checks the address a name resolves to, not only the URL", async () => {
     expect((await byName("127.0.0.1", `127.0.0.1:${port}`)).status).toBe(200);

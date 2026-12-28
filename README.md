@@ -33,7 +33,7 @@ Documentation: [docs.backcasthq.com](https://docs.backcasthq.com).
 
 ## Develop
 
-Needs Node 22 or later and pnpm 10 (`corepack enable` picks up the pinned version).
+Needs Node 22.19 or later and pnpm 10 (`corepack enable` picks up the pinned version).
 
 ```sh
 pnpm install
