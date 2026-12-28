@@ -1,10 +1,11 @@
 "use client";
 
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CreateFormState } from "../app/(app)/create-actions.ts";
 import { currentZoneName, slugify } from "../lib/tenancy-names.ts";
 import { BusinessTypeChoice } from "./business-type-choice.tsx";
+import { useFormAction } from "../lib/use-action.ts";
 
 type Action = (prev: CreateFormState, form: FormData) => Promise<CreateFormState>;
 
@@ -49,11 +50,11 @@ export function WorkspaceForm({
   /** With workspace subdomains, the domain each workspace's address sits under. */
   domain?: string | undefined;
 }) {
-  const [state, formAction, pending] = useActionState<CreateFormState, FormData>(action, {});
+  const { state, pending, form } = useFormAction(action);
   const [name, setName] = useState(state.values?.name ?? "");
   const suggested = slugify(name);
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <FormError state={state} />
       <Field id="name" label="Workspace name">
         <Input
@@ -100,7 +101,7 @@ export function BrandForm({
   timeZones: readonly { value: string; label: string }[];
   currencies: readonly { value: string; label: string }[];
 }) {
-  const [state, formAction, pending] = useActionState<CreateFormState, FormData>(action, {});
+  const { state, pending, form } = useFormAction(action);
   const zone = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     const select = zone.current;
@@ -109,7 +110,7 @@ export function BrandForm({
     if (timeZones.some((z) => z.value === local)) select.value = local;
   }, [state.values?.timeZone, timeZones]);
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <FormError state={state} />
       <Field id="name" label="Brand name">
         <Input

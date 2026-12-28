@@ -1,13 +1,14 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useState } from "react";
+import { useState, useEffect } from "react";
 import {
   scheduleDeletionAction,
   signInAgainAction,
   type DeletionState,
 } from "../app/(app)/w/[slug]/settings/workspace/actions.ts";
 import { confirmsSlug, deletionSummary } from "../lib/workspace-deletion-copy.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * The Danger zone's button and its dialog (ADR 0039): says what goes, asks an owner who signed in
@@ -70,19 +71,15 @@ function ConfirmForm({
   onPending: (pending: boolean) => void;
 }) {
   const [typed, setTyped] = useState("");
-  const [state, action, pending] = useActionState<DeletionState, FormData>(async (prev, form) => {
-    onPending(true);
-    try {
-      return await scheduleDeletionAction(prev, form);
-    } finally {
-      onPending(false);
-    }
-  }, {});
+  const { state, pending, form } = useFormAction<DeletionState>(scheduleDeletionAction, {
+    moved: "Deletion scheduled. An owner can cancel it for 7 days.",
+  });
+  useEffect(() => onPending(pending), [pending]);
   const ready = confirmsSlug(typed, slug);
   // The 15 minutes ran out while the dialog was open: the same offer it opens with when they have.
   if (state.signInAgain) return <SignInAgain slug={slug} onCancel={onCancel} />;
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       {state.error ? (
         <Alert tone="danger" role="alert">
@@ -111,9 +108,9 @@ function ConfirmForm({
 }
 
 function SignInAgain({ slug, onCancel }: { slug: string; onCancel: () => void }) {
-  const [state, action, pending] = useActionState<DeletionState, FormData>(signInAgainAction, {});
+  const { state, pending, form } = useFormAction<DeletionState>(signInAgainAction);
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <Alert tone="warning">
         For your security, sign in again before deleting this workspace. You&apos;ll come back here.

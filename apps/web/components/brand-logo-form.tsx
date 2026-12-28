@@ -1,13 +1,14 @@
 "use client";
 
 import { parseHex } from "@backcast/branding";
-import { Alert, Button, Input, useToast } from "@backcast/ui";
-import { useActionState, useEffect, useState } from "react";
+import { Alert, Button, Input } from "@backcast/ui";
+import { useState } from "react";
 import type { BrandLogoState } from "../app/(app)/w/[slug]/b/[brandId]/settings/actions.ts";
 import { BrandLogoImage } from "./brand-logo.tsx";
+import { useFormAction } from "../lib/use-action.ts";
+import type { ActionResult } from "../lib/action-result.ts";
 
 type Action = (prev: BrandLogoState, form: FormData) => Promise<BrandLogoState>;
-type Remove = () => Promise<BrandLogoState>;
 
 /**
  * A brand's logo and the color behind it, for owners and admins (ADR 0029). PNG, JPEG or WebP, up
@@ -20,27 +21,20 @@ export function BrandLogoForm({
   background,
 }: {
   save: Action;
-  remove: Remove;
+  remove: (prev: ActionResult, form: FormData) => Promise<ActionResult>;
   /** The current logo's URL, or null. */
   logo: string | null;
   background: string | null;
 }) {
-  const [state, formAction, pending] = useActionState<BrandLogoState, FormData>(save, {});
-  const [removed, removeAction, removing] = useActionState<BrandLogoState>(remove, {});
-  const toast = useToast();
-  useEffect(() => {
-    if (state.saved && !state.error) toast("Logo saved.");
-  }, [state]);
-  useEffect(() => {
-    if (removed.saved && !removed.error) toast("Logo removed.");
-  }, [removed]);
+  const { state, pending, form } = useFormAction(save);
+  // Here rather than with its button, which goes with the logo: removed before the page's scripts
+  // loaded, its answer comes back with a page that has no button to tell it.
+  const removal = useFormAction<ActionResult>(remove, { errors: "toast", repeatable: true });
   const [back, setBack] = useState(background ?? "");
   const backHex = back.trim() === "" ? "#ffffff" : parseHex(back);
   // Over the limit is refused here, before the upload: a body over 1 MB never reaches the action.
   const [tooBig, setTooBig] = useState(false);
-  const error = tooBig
-    ? "The logo is over 512 KB. Export a smaller PNG."
-    : (state.error ?? removed.error);
+  const error = tooBig ? "The logo is over 512 KB. Export a smaller PNG." : state.error;
   const fileError = tooBig || state.field === "file";
 
   return (
@@ -55,7 +49,7 @@ export function BrandLogoForm({
       ) : (
         <p className="text-sm text-muted">No logo yet: the brand shows its initials.</p>
       )}
-      <form action={formAction} className="flex flex-col gap-4">
+      <form {...form} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="logo-file" className="text-[13px] font-medium">
             {logo ? "Replace the logo" : "Logo file"}
@@ -120,9 +114,14 @@ export function BrandLogoForm({
         </Button>
       </form>
       {logo ? (
-        <form action={removeAction}>
-          <Button type="submit" variant="secondary" pending={removing} className="w-full sm:w-auto">
-            {removing ? "Removing…" : "Remove logo"}
+        <form {...removal.form}>
+          <Button
+            type="submit"
+            variant="secondary"
+            pending={removal.pending}
+            className="w-full sm:w-auto"
+          >
+            {removal.pending ? "Removing…" : "Remove logo"}
           </Button>
         </form>
       ) : null}

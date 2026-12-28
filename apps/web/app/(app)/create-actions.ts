@@ -13,15 +13,13 @@ import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
 import { HELD_REFUSAL } from "../../lib/workspace-session.ts";
 import { brandAllowed, workspaceSlugAllowed } from "../../lib/plugins.ts";
 import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
+import type { ActionResult } from "../../lib/action-result.ts";
 
 type Refusal = Extract<BrandAllowance, { ok: false }>;
 
-export interface CreateFormState {
-  error?: string;
+export interface CreateFormState extends ActionResult {
   /** With an error from the host: a way on, shown as a link under it (already checked as safe). */
   action?: HostLink;
-  /** The field the error is about, if one is. */
-  field?: string;
   /** Echoed back so a failed attempt doesn't clear what was typed. */
   values?: Record<string, string>;
 }

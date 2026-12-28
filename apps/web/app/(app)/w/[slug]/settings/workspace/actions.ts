@@ -19,9 +19,9 @@ import { confirmsSlug } from "../../../../../../lib/workspace-deletion-copy.ts";
 import { currentCustomHost, endHeldSession } from "../../../../../../lib/workspace-session.ts";
 import { sharedUrl, workspacePath, workspaceUrl } from "../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../lib/action-result.ts";
 
-export interface DeletionState {
-  error?: string;
+export interface DeletionState extends ActionResult {
   /** The owner's sign-in grew too old while the dialog was open: it offers to sign in again. */
   signInAgain?: boolean;
 }

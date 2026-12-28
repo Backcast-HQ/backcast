@@ -94,7 +94,7 @@ export const changeTargetValue = workspaceAction(
     const { targetId, value, from, ...where } = parsed.data;
     const result = await changeGoals(where, async (tx) => {
       await setTargetValue(tx, where.brandId, targetId, value, from);
-      return "Value changed.";
+      return "Target value changed.";
     });
     return result.error ? { ...result, values } : result;
   },
@@ -122,7 +122,7 @@ export const shareTarget = workspaceAction(
     }
     return changeGoals(where, async (tx, ctx) => {
       await setTargetVisibility(tx, where.brandId, targetId, visibility, ctx.user.id);
-      return visibility === "shared" ? "It's shared now." : "It's internal now.";
+      return visibility === "shared" ? "Target shared." : "Target made internal.";
     });
   },
 );

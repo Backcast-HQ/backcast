@@ -1,13 +1,13 @@
 "use client";
 
 import { Alert, Button, Card } from "@backcast/ui";
-import { useActionState } from "react";
 import { removeFromWorkspace } from "../app/(app)/w/[slug]/settings/members/actions.ts";
 import {
   cancelDeletionAction,
   type DeletionState,
 } from "../app/(app)/w/[slug]/settings/workspace/actions.ts";
 import { RemoveForm } from "./member-controls.tsx";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * What every page of a workspace scheduled for deletion shows instead of itself (ADR 0039): when
@@ -57,12 +57,12 @@ export function DeletionScheduled({
 }
 
 function CancelDeletion({ slug }: { slug: string }) {
-  const [state, action, pending] = useActionState<DeletionState, FormData>(
-    cancelDeletionAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<DeletionState>(cancelDeletionAction, {
+    repeatable: true,
+    moved: "Deletion canceled.",
+  });
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       {state.error ? (
         <Alert tone="danger" role="alert">

@@ -213,7 +213,7 @@ test("a form in a disclosure closes it once it's done, and keeps it open when re
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await name.fill(engagement.name);
   await page.getByRole("button", { name: "Save" }).press("Enter");
-  await expect(toast(page)).toHaveText("Saved.");
+  await expect(toast(page)).toHaveText(`Engagement “${engagement.name}” saved.`);
   await expect(name).toBeHidden();
   await expectFocusKept(page);
 });

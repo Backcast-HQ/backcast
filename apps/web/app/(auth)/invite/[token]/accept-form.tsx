@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button } from "@backcast/ui";
-import { useActionState } from "react";
+import { useFormAction } from "../../../../lib/use-action.ts";
 import type { AcceptState } from "./actions.ts";
 
 /** One button: join the workspace. */
@@ -12,9 +12,9 @@ export function AcceptForm({
   action: (prev: AcceptState) => Promise<AcceptState>;
   workspace: string;
 }) {
-  const [state, formAction, pending] = useActionState<AcceptState>(action, {});
+  const { state, pending, form } = useFormAction(action);
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       {state.error ? (
         <Alert tone="danger" role="alert">
           {state.error}

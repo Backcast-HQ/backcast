@@ -78,12 +78,13 @@ test("an admin adds, edits and archives an engagement", async ({ page }, info) =
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${name} renamed`);
   // A toast says so, and the edit closes.
-  await expect(toast(page)).toHaveText("Saved.");
+  await expect(toast(page)).toHaveText(`Engagement “${name} renamed” saved.`);
   await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
 
   // Archive it: it moves under Archived.
   await page.getByText("Edit engagement").click();
   await page.getByRole("button", { name: "Archive engagement" }).click();
+  await expect(toast(page)).toHaveText(`Engagement “${name} renamed” archived.`);
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
   await page.goto(ENGAGEMENTS);
   await expect(
@@ -149,7 +150,7 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await target.getByLabel("New value").fill("30000");
   await target.getByLabel("From").fill("2026-12-10");
   await target.getByRole("button", { name: "Change value" }).click();
-  await expect(toast(page)).toHaveText("Value changed.");
+  await expect(toast(page)).toHaveText("Target value changed.");
   await expect(target).toContainText("Reach $30,000 revenue from Shopify each month");
   // Changing it closed the disclosure, with focus back on its summary.
   await expect(target.locator("summary", { hasText: /^Change/ })).toBeFocused();

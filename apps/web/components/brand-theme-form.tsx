@@ -8,11 +8,12 @@ import {
   parseHex,
   type ThemeTokens,
 } from "@backcast/branding";
-import { Alert, Button, Input, useToast } from "@backcast/ui";
-import { useActionState, useEffect, useState, type CSSProperties } from "react";
-import type { BrandThemeState } from "../app/(app)/w/[slug]/b/[brandId]/settings/actions.ts";
+import { Alert, Button, Input } from "@backcast/ui";
+import { useState, type CSSProperties } from "react";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
-type Action = (prev: BrandThemeState, form: FormData) => Promise<BrandThemeState>;
+type Action = (prev: ActionResult, form: FormData) => Promise<ActionResult>;
 
 /** Spruce is Contour's own theme: choosing it clears the brand's accent. */
 const DEFAULT = "default";
@@ -35,11 +36,7 @@ function tokenStyle(tokens: Readonly<ThemeTokens>): CSSProperties {
  * The preview shows what the derivation makes of it, light and dark, not the swatch as typed.
  */
 export function BrandThemeForm({ action, accent }: { action: Action; accent: string | null }) {
-  const [state, formAction, pending] = useActionState<BrandThemeState, FormData>(action, {});
-  const toast = useToast();
-  useEffect(() => {
-    if (state.saved && !state.error) toast("Theme saved.");
-  }, [state]);
+  const { state, pending, form } = useFormAction(action);
   const [choice, setChoice] = useState(() => choiceFor(accent));
   const [custom, setCustom] = useState(() =>
     accent && choiceFor(accent) === CUSTOM ? accent : "#3b3f8f",
@@ -55,7 +52,7 @@ export function BrandThemeForm({ action, accent }: { action: Action; accent: str
   const notes = choice === CUSTOM && customHex ? accentNotes(customHex) : null;
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error ? (
         <Alert tone="danger" role="alert" id="theme-error">
           {state.error}
