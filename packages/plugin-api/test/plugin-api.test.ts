@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   askAuditLog,
   askHostTemplates,
+  askSyncConcurrency,
   brandTheme,
   definePlugin,
   hostServiceOwners,
@@ -11,6 +12,8 @@ import {
   resolveHostServices,
   startHostKeyring,
   startPlugins,
+  SYNC_CONCURRENCY_DEFAULT,
+  SYNC_CONCURRENCY_MAX,
   askOperateAsWrite,
   tellOperateAs,
   THEME_TOKENS,
@@ -220,6 +223,64 @@ describe("askAuditLog", () => {
     await expect(
       askAuditLog(() => new Promise<boolean>(() => undefined), workspace, 20),
     ).rejects.toThrow(/took longer than 20 ms/);
+  });
+});
+
+describe("askSyncConcurrency", () => {
+  const workspace = { id: "w", slug: "acme", name: "not the host's to know" };
+  const ask = async (hook: HostServices["syncConcurrency"], timeoutMs?: number) => {
+    const errors: unknown[] = [];
+    const answer = await askSyncConcurrency(hook, workspace, (e) => errors.push(e), timeoutMs);
+    return { answer, errors };
+  };
+
+  it("is nothing without the service", async () => {
+    expect(await ask(undefined)).toEqual({ answer: undefined, errors: [] });
+  });
+
+  it("passes the id and slug, and takes a whole number of at least 1, up to the most", async () => {
+    const asked: unknown[] = [];
+    const hook = (w: unknown) => {
+      asked.push(w);
+      return 5;
+    };
+    expect(await ask(hook)).toEqual({ answer: 5, errors: [] });
+    expect(asked).toEqual([{ id: "w", slug: "acme" }]);
+    expect(await ask(async () => 1)).toEqual({ answer: 1, errors: [] });
+    expect(await ask(() => SYNC_CONCURRENCY_MAX)).toEqual({ answer: 10, errors: [] });
+    expect(await ask(() => 5000)).toEqual({ answer: SYNC_CONCURRENCY_MAX, errors: [] });
+  });
+
+  it("is the default, with the error reported, for any other answer", async () => {
+    for (const bad of [0, -1, 2.5, NaN, Infinity, "4", null, undefined, true]) {
+      const { answer, errors } = await ask(() => bad as number);
+      expect(answer, String(bad)).toBe(SYNC_CONCURRENCY_DEFAULT);
+      expect(errors, String(bad)).toEqual([expect.any(TypeError)]);
+    }
+  });
+
+  it("is the default, with the error reported, for a throw, a rejection or a slow answer", async () => {
+    const down = new Error("down");
+    const thrown = await ask(() => {
+      throw down;
+    });
+    expect(thrown).toEqual({ answer: 2, errors: [down] });
+    expect(await ask(() => Promise.reject(down))).toEqual({ answer: 2, errors: [down] });
+    const slow = await ask(() => new Promise<number>(() => undefined), 20);
+    expect(slow.answer).toBe(2);
+    expect(slow.errors).toEqual([
+      expect.objectContaining({ message: expect.stringMatching(/took longer than 20 ms/) }),
+    ]);
+  });
+
+  it("may be set by one plugin only", () => {
+    const services = { syncConcurrency: () => 3 };
+    expect(() =>
+      resolveHostServices([
+        definePlugin({ name: "first", services }),
+        definePlugin({ name: "second", services }),
+      ]),
+    ).toThrow(/"first" and "second" both set the host service "syncConcurrency"/);
   });
 });
 

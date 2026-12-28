@@ -196,6 +196,7 @@ const TRANSACTIONS: Record<string, string> = {
   "worker connection-purge.ts": "deletes the data of a connection whose removal was logged",
   "worker connection-alerts.ts": "alert emails and their state",
   "worker discover.ts": "efforts from synced campaigns",
+  "worker sync-concurrency.ts": "reads the workspace's slug",
   "worker sync.ts": "synced data and its state",
   "worker workspace-purge.ts": "deletes the workspace, its log with it",
 };

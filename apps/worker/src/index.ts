@@ -64,6 +64,7 @@ import { startQueryLogSweep } from "./query-logs.ts";
 import { startUpdateCheck, stopUpdateCheck } from "./update-check.ts";
 import { RETENTION_LOCK_WAIT_MS, startRetention, SYNC_RETENTION_WAIT_MS } from "./retention.ts";
 import { ShopifyUnansweredError, startShopRedactions } from "./shop-redact.ts";
+import { concurrencyById } from "./sync-concurrency.ts";
 import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
 
 const log = createLogger({ fields: { service: "worker" } });
@@ -90,6 +91,7 @@ let workspaceAccess: HostServices["workspaceAccess"];
 let onOperateAs: HostServices["onOperateAs"];
 let allowOperateAsWrite: HostServices["allowOperateAsWrite"];
 let auditHook: HostServices["auditLog"];
+let syncConcurrency: HostServices["syncConcurrency"];
 try {
   // Two plugins setting the same host service stops the worker here, as it stops the web app.
   const services = resolveHostServices(plugins);
@@ -97,6 +99,7 @@ try {
   onOperateAs = services.onOperateAs;
   allowOperateAsWrite = services.allowOperateAsWrite;
   auditHook = services.auditLog;
+  syncConcurrency = services.syncConcurrency;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
   keyring = services.masterKeyring
@@ -410,6 +413,7 @@ if (connectors.size === 0) {
     readOnly: workspaceAccess
       ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"
       : undefined,
+    syncConcurrency,
     // Held shared for the whole run, when retention is on, so the daily job waits for it. One
     // deadline for the whole job, the wait for that lock included, inside its pg-boss expiry;
     // pg-boss aborts the job's signal itself when the job expires or the worker stops.
@@ -427,7 +431,11 @@ if (connectors.size === 0) {
           log.info("backfill finished", { ...req, from, to, ...done });
           if (done.left) {
             try {
-              const queued = await queueBackfill(boss, { ...req, ...done.left });
+              const queued = await queueBackfill(
+                boss,
+                { ...req, ...done.left },
+                await concurrencyById({ tenant: db.tenant, syncConcurrency, log }, req.workspaceId),
+              );
               // One sync or backfill waits per connection; when a sync already holds that place,
               // the rest isn't queued, and is said here so it can be asked for again.
               if (!queued) {

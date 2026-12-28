@@ -350,19 +350,63 @@ export async function queuedSyncJobs(
 }
 
 /**
- * Queues one connection's sync, as the dispatcher and "Sync now" both do: keyed by the connection,
- * so the queue's stately policy keeps one queued and one running per connection, and grouped by
- * workspace, so the worker's per-workspace cap holds (ADR 0008). Returns the job's id, or null
- * when one is already queued.
+ * What a workspace may run at once without a host's number: the worker's default, which plugin-api
+ * names SYNC_CONCURRENCY_DEFAULT. A number above it is also held to syncRoom.
  */
-export function queueSync(
+const USUAL_SYNCS = 2;
+
+/**
+ * The most syncs one workspace may run at once and still leave others as many slots as there are
+ * workers: one less than each running worker's slots, added up. Zero until a worker has been heard
+ * from: pg-boss records what each instance works on its heartbeat, every 30 seconds.
+ */
+export async function syncRoom(boss: PgBoss): Promise<number> {
+  let room = 0;
+  let page = await boss.getInstances();
+  while (page.length > 0) {
+    for (const { live, workers } of page) {
+      if (!live) continue;
+      for (const w of workers) {
+        if (w.queue === jobs.syncConnection.name) room += w.localConcurrency - 1;
+      }
+    }
+    page = await boss.getInstances({ after: (page.at(-1) as { id: string }).id });
+  }
+  return room;
+}
+
+/**
+ * How a sync job is queued: keyed by the connection, so the queue's stately policy keeps one queued
+ * and one running per connection, and grouped by workspace, so the worker's per-workspace cap holds
+ * (ADR 0008). `concurrency`, a host's own number for the workspace, goes with the job as its
+ * group's tier, cut to syncRoom so no workspace can take every slot. Without it the worker's
+ * default applies.
+ */
+async function syncOptions(
+  boss: PgBoss,
+  ids: { workspaceId: string; connectionId: string },
+  concurrency: number | undefined,
+): Promise<SendOptions> {
+  const options = { singletonKey: ids.connectionId, group: { id: ids.workspaceId } };
+  if (concurrency === undefined) return options;
+  const limit =
+    concurrency <= USUAL_SYNCS
+      ? concurrency
+      : Math.min(concurrency, Math.max(USUAL_SYNCS, await syncRoom(boss)));
+  return { ...options, group: { ...options.group, tier: String(limit) } };
+}
+
+/**
+ * Queues one connection's sync, as the dispatcher and "Sync now" both do. `concurrency` is how many
+ * syncs a host lets the workspace run at once (plugin-api: askSyncConcurrency), if it says. Returns
+ * the job's id, or null when one is already queued.
+ */
+export async function queueSync(
   boss: PgBoss,
   sync: { workspaceId: string; connectionId: string },
+  concurrency?: number,
 ): Promise<string | null> {
-  return sendJob(boss, jobs.syncConnection, sync, {
-    singletonKey: sync.connectionId,
-    group: { id: sync.workspaceId },
-  });
+  return sendJob(boss, jobs.syncConnection, sync, await syncOptions(boss, sync, concurrency));
 }
 
 /**
@@ -373,20 +417,20 @@ export const BACKFILL_MAX_DAYS = 365;
 
 /**
  * Queues a backfill of one connection over `from`..`to`, on the sync queue under the same key and
- * group as its syncs: never at the same time as one, and at most one waiting. Returns the job's
- * id, or null when a sync or backfill of the connection is already waiting.
+ * group as its syncs: never at the same time as one, and at most one waiting. `concurrency` is as
+ * for queueSync. Returns the job's id, or null when a sync or backfill of the connection is already
+ * waiting.
  */
 export async function queueBackfill(
   boss: PgBoss,
   backfill: { workspaceId: string; connectionId: string; from: string; to: string },
+  concurrency?: number,
 ): Promise<string | null> {
   if (backfill.from > backfill.to) {
     throw new Error(`backfill: ${backfill.from} is after ${backfill.to}`);
   }
-  return sendJob(boss, jobs.syncConnection, backfill, {
-    singletonKey: backfill.connectionId,
-    group: { id: backfill.workspaceId },
-  });
+  const options = await syncOptions(boss, backfill, concurrency);
+  return sendJob(boss, jobs.syncConnection, backfill, options);
 }
 
 /**
@@ -415,6 +459,8 @@ export interface JobQueueOptions {
   /** Run cron schedules. The worker does; the web app only sends jobs. */
   schedule?: boolean;
   max?: number;
+  /** How often it says it's running, and what it works (syncRoom): 30 seconds unless set. */
+  heartbeatSeconds?: number;
   /**
    * Hears every error a job handler throws, in full: log it here. pg-boss stores only the job's
    * name and the error's class, since the jobs schema has no RLS and messages can hold client data.
@@ -437,6 +483,7 @@ export function jobQueue(url: string, opts: JobQueueOptions = {}): PgBoss {
     supervise: opts.supervise ?? false,
     schedule: opts.schedule ?? false,
     max: opts.max ?? 4,
+    ...(opts.heartbeatSeconds ? { instanceHeartbeatSeconds: opts.heartbeatSeconds } : {}),
   };
   const boss = new PgBoss(options);
   // A partitioned queue creates a table, which these roles can't: refuse it here, not in production.

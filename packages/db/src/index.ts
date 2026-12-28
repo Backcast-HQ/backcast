@@ -247,6 +247,7 @@ export {
   sendConnectionAlertEmail,
   queueSync,
   queueBackfill,
+  syncRoom,
   BACKFILL_MAX_DAYS,
   sendJob,
   workJob,

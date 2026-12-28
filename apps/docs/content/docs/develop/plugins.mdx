@@ -107,6 +107,7 @@ and name both plugins.
 | `workspaceAccess`     | Nothing: may make a workspace read only                | web, worker     |
 | `reportTemplates`     | Nothing: adds report templates to the pickers          | web (reports)   |
 | `rateLimiter`         | The sign-in limits' counts in Postgres                 | web (sign-in)   |
+| `syncConcurrency`     | How many syncs a workspace may run at once (two)       | web, worker     |
 | `onOperateAs`         | Nothing: hears when a session as a member starts, ends | web, worker     |
 | `allowOperateAsWrite` | Nothing: may refuse a session that can make changes    | web, worker     |
 | `auditLog`            | Nothing: turns on a workspace's audit log              | web, worker     |
@@ -410,6 +411,40 @@ definePlugin({
   },
 });
 ```
+
+### syncConcurrency
+
+A function given the workspace (`{ id, slug }`), returning how many syncs and backfills it may run
+at once across every worker, or a promise of it. Answer a whole number of at least 1. Anything over
+10 (`SYNC_CONCURRENCY_MAX`) counts as 10. With no plugin setting it, every workspace may run two.
+
+```ts
+definePlugin({
+  name: "@example/sync-concurrency",
+  services: {
+    syncConcurrency: (workspace) => syncsAtOnce(workspace.id),
+  },
+});
+```
+
+- **When it's asked.** The worker asks once per workspace each time it dispatches scheduled syncs
+  (every five minutes) and queues up to that many of the workspace's due connections. The web app
+  asks when someone starts a sync or a backfill.
+- **Changing it.** The number goes with each sync as it's queued, so a change applies to the next
+  ones queued. Syncs already waiting keep the number they were queued with.
+- **It's a limit, not a promise.** A worker runs four syncs at once. When a sync is queued, a number
+  over two is also cut to three for each worker running then: three with one worker, six with two. To
+  let a workspace reach 10, run four workers. A worker counts within about 30 seconds of starting,
+  and until one does, a workspace may run two.
+- **Others keep their turn.** That cut leaves as many slots for others as you run workers, however
+  high one workspace's number. As with no plugin, several busy workspaces together can take every
+  slot, and the next sync waits for one to finish. If you stop workers while a workspace has syncs
+  waiting, those keep the higher number they were queued with, and can take every slot left until
+  they're done.
+- **If it fails.** If the function throws, answers anything else, or takes longer than two seconds
+  (`SYNC_CONCURRENCY_TIMEOUT_MS`), the error is logged and the workspace may run two.
+
+Two syncs of the same connection never run at once, whatever the number.
 
 ### onOperateAs
 

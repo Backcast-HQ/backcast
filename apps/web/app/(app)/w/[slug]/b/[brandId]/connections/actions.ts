@@ -27,6 +27,7 @@ import { canManageConnections, syncBlocked } from "../../../../../../../lib/conn
 import { WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
 import { getConnectionPurgeQueue, getJobQueue } from "../../../../../../../lib/jobs.ts";
 import { todayIn } from "../../../../../../../lib/overview.ts";
+import { syncConcurrency } from "../../../../../../../lib/sync-concurrency.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
 const switchForm = z.object({
@@ -97,10 +98,11 @@ export const syncNow = workspaceAction(
     const why = syncBlocked(found, WORKER_PROVIDERS);
     if (why) return { message: why };
     try {
-      const id = await queueSync(await getJobQueue(), {
-        workspaceId: ctx.workspace.id,
-        connectionId,
-      });
+      const id = await queueSync(
+        await getJobQueue(),
+        { workspaceId: ctx.workspace.id, connectionId },
+        await syncConcurrency(ctx.workspace),
+      );
       return {
         queued: true,
         message: id ? "Sync queued. It starts when a worker is free." : "A sync is already queued.",
@@ -148,12 +150,11 @@ export const backfillAction = workspaceAction(
     const problem = backfillProblem(from, to, todayIn(found.zone, appNow()));
     if (problem) return { message: problem };
     try {
-      const id = await queueBackfill(await getJobQueue(), {
-        workspaceId: ctx.workspace.id,
-        connectionId,
-        from,
-        to,
-      });
+      const id = await queueBackfill(
+        await getJobQueue(),
+        { workspaceId: ctx.workspace.id, connectionId, from, to },
+        await syncConcurrency(ctx.workspace),
+      );
       if (!id) {
         return { message: "A sync or backfill is already waiting. Try again once it has started." };
       }
@@ -214,7 +215,11 @@ export const acceptLiveIdDeletions = workspaceAction(
     });
     revalidatePath(`/w/${slug}/health`);
     try {
-      await queueSync(await getJobQueue(), { workspaceId: ctx.workspace.id, connectionId });
+      await queueSync(
+        await getJobQueue(),
+        { workspaceId: ctx.workspace.id, connectionId },
+        await syncConcurrency(ctx.workspace),
+      );
     } catch (error) {
       // Recorded: the connection's next scheduled sync runs it.
       acceptLog.warn("accept deletions: couldn't queue a sync", { connectionId, error });

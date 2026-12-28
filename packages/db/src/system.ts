@@ -51,6 +51,8 @@ export interface DueSyncOptions {
   everyMinutes: number;
   /** At most this many connections per workspace per pass, so one agency can't crowd out others. */
   perWorkspace: number;
+  /** Workspaces with a number of their own, by id, in place of `perWorkspace`. */
+  workspaceTurns?: Readonly<Record<string, number>>;
   limit: number;
   /** Workspaces to leave out, such as those a host made read only. Their turns go to others. */
   skipWorkspaces?: readonly string[];
@@ -587,7 +589,10 @@ export function systemDatabase(
         )
         select r.workspace_id, w.slug, r.connection_id from ranked r
         join workspaces w on w.id = r.workspace_id
-        where r.turn <= ${opts.perWorkspace}
+        where r.turn <= coalesce(
+          (${JSON.stringify(opts.workspaceTurns ?? {})}::jsonb ->> r.workspace_id::text)::int,
+          ${opts.perWorkspace}::int
+        )
         order by r.turn, r.last_ok nulls first, r.workspace_id
         limit ${opts.limit}
       `);
