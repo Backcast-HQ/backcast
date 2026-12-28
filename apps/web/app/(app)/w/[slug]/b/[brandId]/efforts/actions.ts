@@ -11,6 +11,7 @@ import {
 } from "@backcast/goals";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
+import { quoted } from "../../../../../../../lib/action-result.ts";
 
 const optionalDay = z.union([z.literal(""), z.iso.date()]).transform((d) => (d === "" ? null : d));
 const target = { slug: z.string().min(1), brandId: z.uuid() };
@@ -64,7 +65,7 @@ async function changeTicked(_: GoalFormState, form: FormData): Promise<GoalFormS
     const to = engagement === "none" || engagement === undefined ? null : engagement;
     if (to === null) {
       await assignEfforts(tx, where.brandId, effortIds, null);
-      return `${n} no longer in an engagement.`;
+      return `Took ${n} out of their engagement.`;
     }
     // Only an active engagement takes efforts; the list offers no others.
     const into = (await listEngagements(tx, where.brandId, { status: "active" })).find(
@@ -72,7 +73,7 @@ async function changeTicked(_: GoalFormState, form: FormData): Promise<GoalFormS
     );
     if (!into) throw new GoalRuleError("that engagement is archived or gone");
     await assignEfforts(tx, where.brandId, effortIds, to);
-    return `Assigned ${n} to ${into.name}.`;
+    return `Assigned ${n} to ${quoted(into.name)}.`;
   });
 }
 
@@ -116,7 +117,7 @@ export const editEffort = workspaceAction(
       if (startsOn !== startsWas || endsOn !== endsWas) {
         await setEffortDates(tx, where.brandId, effortId, startsOn, endsOn);
       }
-      return "Saved.";
+      return `Effort ${quoted(name)} saved.`;
     });
     return result.error ? { ...result, values: typed } : result;
   },

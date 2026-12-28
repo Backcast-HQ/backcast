@@ -98,7 +98,7 @@ test("an admin restores, assigns, edits and archives efforts", async ({ page }, 
   await expect(row(page, a.name).getByRole("checkbox")).toBeChecked();
   await page.getByLabel("Assign the ticked efforts to").selectOption(f.engagement.id);
   await page.getByRole("button", { name: "Assign", exact: true }).click();
-  await expect(toast(page)).toHaveText(`Assigned 1 effort to ${f.engagement.name}.`);
+  await expect(toast(page)).toHaveText(`Assigned 1 effort to “${f.engagement.name}”.`);
   await page.goto(`${EFFORTS}?engagement=${f.engagement.id}`);
   await expect(row(page, a.name)).toContainText(f.engagement.name);
 
@@ -113,7 +113,7 @@ test("an admin restores, assigns, edits and archives efforts", async ({ page }, 
   await target.getByLabel("Ends").fill("2026-11-25");
   await target.getByRole("button", { name: "Save" }).click();
   // Saved: a toast says so, and the edit closes.
-  await expect(toast(page)).toHaveText("Saved.");
+  await expect(toast(page)).toHaveText(`Effort “${renamed}” saved.`);
   await expect(row(page, renamed).getByRole("textbox", { name: "Name" })).toBeHidden();
   await expect(row(page, renamed)).toContainText(/Nov 2\s–\s25, 2026/);
 

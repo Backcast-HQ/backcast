@@ -1,21 +1,17 @@
 "use client";
 
-import { Alert, Button, Field, Input, useToast } from "@backcast/ui";
-import { useActionState, useEffect } from "react";
+import { Alert, Button, Field, Input } from "@backcast/ui";
 import type { BrandSettingsState } from "../app/(app)/w/[slug]/b/[brandId]/settings/actions.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 type Action = (prev: BrandSettingsState, form: FormData) => Promise<BrandSettingsState>;
 
 /** A brand's name, for owners and admins. */
 export function BrandSettingsForm({ action, name }: { action: Action; name: string }) {
-  const [state, formAction, pending] = useActionState<BrandSettingsState, FormData>(action, {});
-  const toast = useToast();
-  useEffect(() => {
-    if (state.saved && !state.error) toast("Brand name saved.");
-  }, [state]);
+  const { state, pending, form } = useFormAction(action);
   const values = state.values ?? { name };
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error ? (
         <Alert tone="danger" role="alert" id="form-error">
           {state.error}

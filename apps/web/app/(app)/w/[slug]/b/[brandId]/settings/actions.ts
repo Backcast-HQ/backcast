@@ -7,11 +7,9 @@ import { parseLogoBackground, parseThemeChoice } from "../../../../../../../lib/
 import { checkLogo } from "../../../../../../../lib/logo-file.ts";
 import { canAddBrands, parseBrandSettings } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../../lib/action-result.ts";
 
-export interface BrandSettingsState {
-  error?: string;
-  field?: string;
-  saved?: boolean;
+export interface BrandSettingsState extends ActionResult {
   values?: Record<string, string>;
 }
 
@@ -48,16 +46,10 @@ export const saveBrandSettings = workspaceAction(
     if (outcome === "missing") return { error: "This brand is gone or archived.", values };
     // The whole workspace's layout: the menu's switcher and brand section show the name too.
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    return { saved: true, values };
+    return { done: "Brand name saved.", values };
   },
   { operateAs: "write" },
 );
-
-export interface BrandThemeState {
-  error?: string;
-  field?: string;
-  saved?: boolean;
-}
 
 /**
  * Saves a brand's accent color (ADR 0029): a preset, a custom hex, or Contour's own (stored as
@@ -68,9 +60,9 @@ export const saveBrandTheme = workspaceAction(
   async function saveBrandTheme(
     slug: string,
     brandId: string,
-    _prev: BrandThemeState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<BrandThemeState> {
+  ): Promise<ActionResult> {
     const ctx = await requireWorkspace(slug);
     const parsed = parseThemeChoice(text(form, "choice"), text(form, "custom"));
     if (!parsed.ok) return { error: parsed.error, field: parsed.field };
@@ -86,14 +78,12 @@ export const saveBrandTheme = workspaceAction(
     if (outcome === "missing") return { error: "This brand is gone or archived." };
     // The whole workspace's layout: every page of the brand wears the theme.
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    return { saved: true };
+    return { done: "Theme saved." };
   },
 );
 
-export interface BrandLogoState {
-  error?: string;
+export interface BrandLogoState extends ActionResult {
   field?: "file" | "background";
-  saved?: "saved" | "removed";
 }
 
 /**
@@ -135,14 +125,19 @@ export const saveBrandLogo = workspaceAction(
     if (outcome === "missing") return { error: "This brand is gone or archived." };
     if (outcome === "no-file") return { error: "Choose an image file.", field: "file" };
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    return { saved: "saved" };
+    return { done: "Logo saved." };
   },
 );
 
 /** Removes a brand's logo; its letter tile shows again. Owners and admins only. */
 export const removeLogo = workspaceAction(
   asError,
-  async function removeLogo(slug: string, brandId: string): Promise<BrandLogoState> {
+  async function removeLogo(
+    slug: string,
+    brandId: string,
+    _prev: ActionResult,
+    _form: FormData,
+  ): Promise<ActionResult> {
     const ctx = await requireWorkspace(slug);
     const outcome = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "forbidden" as const;
@@ -155,6 +150,6 @@ export const removeLogo = workspaceAction(
     }
     if (outcome === "missing") return { error: "This brand is gone or archived." };
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    return { saved: "removed" };
+    return { done: "Logo removed." };
   },
 );

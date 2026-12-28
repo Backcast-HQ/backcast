@@ -7,6 +7,7 @@ import {
   screenshot,
   useTheme,
   type Theme,
+  toast,
 } from "./support.ts";
 
 /**
@@ -99,6 +100,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await screenshot(page, info, `workspace-deletion-scheduled-${theme}`);
 
       await page.getByRole("button", { name: "Cancel deletion" }).click();
+      await expect(toast(page)).toHaveText("Deletion canceled.");
       await expect(locked).toBeHidden();
       await expect(page.getByRole("region", { name: "Danger zone" })).toBeVisible();
       await page.goto(`/w/${slug}`);

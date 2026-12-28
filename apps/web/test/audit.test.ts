@@ -225,7 +225,7 @@ describe.runIf(adminUrl)("the audit log in the web app", () => {
     const { saveBrandSettings } =
       await import("../app/(app)/w/[slug]/b/[brandId]/settings/actions.ts");
     expect(await saveBrandSettings(slug, brand, {}, form({ name: "Harbor" }))).toMatchObject({
-      saved: true,
+      done: "Brand name saved.",
     });
     expect((await events()).filter((e) => e.action === "brand.changed")).toMatchObject([
       {

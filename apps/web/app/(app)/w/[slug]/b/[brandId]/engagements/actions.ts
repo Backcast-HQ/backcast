@@ -1,11 +1,12 @@
 "use server";
 
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
-import { createEngagement, updateEngagement } from "@backcast/goals";
+import { createEngagement, updateEngagement, listEngagements } from "@backcast/goals";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
+import { quoted } from "../../../../../../../lib/action-result.ts";
 
 const optionalDay = z.union([z.literal(""), z.iso.date()]).transform((d) => (d === "" ? null : d));
 const target = { slug: z.string().min(1), brandId: z.uuid() };
@@ -54,7 +55,7 @@ export const editEngagement = workspaceAction(
     const { slug, brandId, engagementId, name, startsOn, endsOn } = parsed.data;
     const result = await changeGoals({ slug, brandId }, async (tx) => {
       await updateEngagement(tx, brandId, engagementId, { name, startsOn, endsOn });
-      return "Saved.";
+      return `Engagement ${quoted(name)} saved.`;
     });
     return result.error ? { ...result, values: typed(form) } : result;
   },
@@ -72,7 +73,8 @@ export const setEngagementStatus = workspaceAction(
     const { slug, brandId, engagementId, status } = parsed.data;
     return changeGoals({ slug, brandId }, async (tx) => {
       await updateEngagement(tx, brandId, engagementId, { status });
-      return status === "archived" ? "Archived." : "Restored.";
+      const name = (await listEngagements(tx, brandId)).find((e) => e.id === engagementId)?.name;
+      return `Engagement ${quoted(name ?? "")} ${status === "archived" ? "archived" : "restored"}.`;
     });
   },
   { operateAs: "write" },
