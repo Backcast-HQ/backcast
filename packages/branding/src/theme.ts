@@ -42,6 +42,7 @@ export const THEME_TOKENS = [
   "nav-active",
   "nav-active-text",
   "focus",
+  "focus-halo",
   "info",
   "info-bg",
   "info-border",
@@ -84,7 +85,7 @@ const LIGHT = {
   surface: "#ffffff",
   sunken: "#e9eeea",
   border: "#dce3dd",
-  borderStrong: "#c2ccc5",
+  borderStrong: "#878e89",
   text: "#16302a",
   text2: "#34493f",
   muted: "#56675f",
@@ -92,7 +93,8 @@ const LIGHT = {
   ghostHover: "#e9eeea",
   actionHover: "#183a32",
   secondaryHover: "#eef4f1",
-  secondaryHoverBorder: "#afcbbf",
+  secondaryHoverBorder: "#647e73",
+  focusHalo: "#afcbbf",
   accent500: "#2f6b5a",
   infoBg: "#eef4f1",
   infoBorder: "#afcbbf",
@@ -106,7 +108,7 @@ const DARK = {
   surface: "#142622",
   sunken: "#0f201c",
   border: "#24403a",
-  borderStrong: "#335a50",
+  borderStrong: "#43776a",
   text: "#e8eeea",
   text2: "#c2ccc5",
   muted: "#95a9a0",
@@ -115,6 +117,7 @@ const DARK = {
   action: "#7fb3a1",
   actionHover: "#afcbbf",
   secondaryHoverBorder: "#4f8e7a",
+  focusHalo: "#4f8e7a",
   infoBg: "#183a32",
   infoBorder: "#2f6b5a",
   tip: "#e8eeea",
@@ -123,6 +126,8 @@ const DARK = {
 
 /** A hover this far from its button in OKLab can be seen. */
 const MIN_HOVER = 0.02;
+/** And a border's under the pointer, which is thin, this much further: near Contour's own (0.07). */
+const MIN_BORDER_HOVER = 0.05;
 /** The active menu item against the dark sidebar: about what Contour's own has (1.9). */
 export const NAV_ON_SIDEBAR = 1.5;
 /** Hex, "r g b", or rgb(r g b / a): the only values a theme's tokens take. */
@@ -134,7 +139,7 @@ const SERIES_TARGET_GAP = 25;
 /** Highest chroma an accent-derived token gets, so dark mode stays calm. */
 const MAX_CHROMA = 0.19;
 
-const ALPENGLOW = hexToOklch("#e37a5c");
+const ALPENGLOW = hexToOklch("#db7659");
 
 const BASE = hexToOklch(DEFAULT_ACCENT);
 
@@ -177,6 +182,19 @@ function hoverOf(action: string, step: number, text: string): string {
     if (deltaE(hover, action) >= MIN_HOVER && contrast(hover, text) >= TEXT_CONTRAST) return hover;
   }
   return action;
+}
+
+/** A secondary button's border under the pointer: always a visible step stronger than at rest. */
+function hoverBorder(hover: string, rest: string, stronger: "darker" | "lighter"): string {
+  const o = hexToOklch(hover);
+  const l = hexToOklch(rest).l;
+  return oklchToHex({
+    ...o,
+    l:
+      stronger === "darker"
+        ? Math.min(o.l, l - MIN_BORDER_HOVER)
+        : Math.max(o.l, l + MIN_BORDER_HOVER),
+  });
 }
 
 /** Of white and the given ink, the one that reads better on the background. */
@@ -247,6 +265,13 @@ function derive(seedHex: string): BrandTheme {
   const lHoverStep = hexToOklch(LIGHT.actionHover).l - BASE.l;
   const lChart = nudge(accentOf(LIGHT.accent500), [lSurface, lCanvas], GRAPHIC_CONTRAST, "darker");
   const lActionText = textOn(lAction, lText);
+  // A field's border is all that says where it is, on a card or on the page.
+  const lBorderStrong = nudge(
+    neutralOf(LIGHT.borderStrong),
+    [lSurface, lCanvas],
+    GRAPHIC_CONTRAST,
+    "darker",
+  );
 
   // Dark.
   const dCanvas = neutralOf(DARK.canvas);
@@ -265,6 +290,12 @@ function derive(seedHex: string): BrandTheme {
     NAV_ON_SIDEBAR,
     "lighter",
   );
+  const dBorderStrong = nudge(
+    neutralOf(DARK.borderStrong),
+    [dSurface, dCanvas],
+    GRAPHIC_CONTRAST,
+    "lighter",
+  );
   const dChart = nudge(accentOf(DARK.action), [dSurface, dCanvas], GRAPHIC_CONTRAST, "lighter");
 
   const [lSeries, dSeries] = chartSeries(lChart, dChart, [lSurface, lCanvas], [dSurface, dCanvas]);
@@ -275,7 +306,7 @@ function derive(seedHex: string): BrandTheme {
     surface: lSurface,
     sunken: lSunken,
     border: neutralOf(LIGHT.border),
-    "border-strong": neutralOf(LIGHT.borderStrong),
+    "border-strong": lBorderStrong,
     text: lText,
     "text-2": nudge(neutralOf(LIGHT.text2), lPages, TEXT_CONTRAST, "darker"),
     muted: nudge(neutralOf(LIGHT.muted), lPages, TEXT_CONTRAST, "darker"),
@@ -285,10 +316,15 @@ function derive(seedHex: string): BrandTheme {
     "action-text": lActionText,
     "ghost-hover": neutralOf(LIGHT.ghostHover),
     "secondary-hover": accentOf(LIGHT.secondaryHover),
-    "secondary-hover-border": accentOf(LIGHT.secondaryHoverBorder),
+    "secondary-hover-border": hoverBorder(
+      accentOf(LIGHT.secondaryHoverBorder),
+      lBorderStrong,
+      "darker",
+    ),
     "nav-active": lAction,
     "nav-active-text": lActionText,
     focus: lChart,
+    "focus-halo": accentOf(LIGHT.focusHalo),
     info: lChart,
     "info-bg": accentOf(LIGHT.infoBg),
     "info-border": accentOf(LIGHT.infoBorder),
@@ -308,7 +344,7 @@ function derive(seedHex: string): BrandTheme {
     surface: dSurface,
     sunken: dSunken,
     border: neutralOf(DARK.border),
-    "border-strong": neutralOf(DARK.borderStrong),
+    "border-strong": dBorderStrong,
     text: dText,
     "text-2": nudge(neutralOf(DARK.text2), dPages, TEXT_CONTRAST, "lighter"),
     muted: nudge(neutralOf(DARK.muted), dPages, TEXT_CONTRAST, "lighter"),
@@ -318,10 +354,15 @@ function derive(seedHex: string): BrandTheme {
     "action-text": dCanvas,
     "ghost-hover": neutralOf(DARK.ghostHover),
     "secondary-hover": neutralOf(DARK.ghostHover),
-    "secondary-hover-border": accentOf(DARK.secondaryHoverBorder),
+    "secondary-hover-border": hoverBorder(
+      accentOf(DARK.secondaryHoverBorder),
+      dBorderStrong,
+      "lighter",
+    ),
     "nav-active": dNav,
     "nav-active-text": dText,
     focus: dChart,
+    "focus-halo": accentOf(DARK.focusHalo),
     info: dChart,
     "info-bg": accentOf(DARK.infoBg),
     "info-border": accentOf(DARK.infoBorder),

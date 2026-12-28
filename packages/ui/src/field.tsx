@@ -8,7 +8,7 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
     <input
       className={cn(
         "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text",
-        "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none",
+        "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--focus-halo)] focus-visible:outline-none",
         "aria-invalid:border-danger",
         className,
       )}

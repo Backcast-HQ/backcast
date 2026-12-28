@@ -49,7 +49,7 @@
 /* Callouts use the kit's status colors: Glacier, Aspen, Ember, Lichen. */
 @theme static {
   --color-fd-info: #3a6ea5;
-  --color-fd-warning: #c98a12;
+  --color-fd-warning: #c38611;
   --color-fd-error: #b4362f;
   --color-fd-success: #4f7a3a;
 }

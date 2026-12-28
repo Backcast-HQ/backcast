@@ -227,7 +227,7 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
       <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
         <textarea
           id={`${id}-body`}
-          className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
+          className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--focus-halo)] focus-visible:outline-none"
           value={(draft.body as string | undefined) ?? ""}
           maxLength={5000}
           onChange={(e) => set({ body: e.target.value })}

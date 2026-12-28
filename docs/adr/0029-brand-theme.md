@@ -78,7 +78,7 @@ else:
 
 | Group    | Tokens                                                                                                                                                                                                  |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accent   | `--action`, `--action-hover`, `--action-text`, `--nav-active`, `--nav-active-text`, `--focus`, `--secondary-hover`, `--secondary-hover-border`                                                          |
+| Accent   | `--action`, `--action-hover`, `--action-text`, `--nav-active`, `--nav-active-text`, `--focus`, `--focus-halo`, `--secondary-hover`, `--secondary-hover-border`                                          |
 | Notices  | `--info`, `--info-bg`, `--info-border` (`--info-text` is ink, from the neutrals)                                                                                                                        |
 | Neutrals | `--canvas`, `--sidebar`, `--surface`, `--sunken`, `--border`, `--border-strong`, `--text`, `--text-2`, `--muted`, `--disabled`, `--ghost-hover`, `--info-text`, `--tip`, `--tip-text`, `--shadow-color` |
 | Charts   | `--chart-line`, `--chart-area`, `--chart-grid`, `--viz-1` to `--viz-6`                                                                                                                                  |
@@ -275,6 +275,16 @@ now; PRO proposes its own when it builds the portal.
   from there rather than importing `@backcast/branding`. A plugin keeps to one package, as ADR
   0003 asks. The re-exports are the branding package's own functions, not copies, so a host's
   colors can't drift from the core's.
+
+## Amended at build
+
+- **Contour's own colors reach 3:1** (2026-12-27, the maintainer). Light's `--viz-3` is `#c38611`,
+  `--viz-4` `#7a9c57` and `--target` `#db7659`, each a little darker than the kit's, so the shortfall
+  "Context" describes is gone on the card they're drawn in. `--border-strong`, a field's border, is
+  `#878e89` in light and `#43776a` in dark.
+- **A theme's field border is checked too**: `--border-strong` is moved until it clears 3:1 on the
+  surface and the canvas, and `--secondary-hover-border` is always a step stronger than it. The soft
+  ring round a focused field, which used that hover color, is a token of its own, `--focus-halo`.
 
 ## Open questions
 

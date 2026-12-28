@@ -70,7 +70,7 @@ function TemplateFields({
           rows={3}
           maxLength={PURPOSE_MAX}
           defaultValue={purpose}
-          className="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
+          className="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--focus-halo)] focus-visible:outline-none"
         />
       </Field>
     </>

@@ -22,7 +22,7 @@ export function Select({
       <select
         className={cn(
           "peer h-10 w-full min-w-0 appearance-none truncate rounded-md border border-border-strong bg-surface pr-9 pl-3 text-sm text-text",
-          "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none",
+          "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--focus-halo)] focus-visible:outline-none",
           "aria-invalid:border-danger",
           "disabled:cursor-not-allowed disabled:border-border disabled:bg-sunken disabled:text-muted",
           selectClassName,
