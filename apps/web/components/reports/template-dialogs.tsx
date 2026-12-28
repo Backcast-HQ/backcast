@@ -194,7 +194,7 @@ export function SaveTemplateButton({
               invalid={Boolean(state && !state.done)}
             />
             <ModalButtons onCancel={close} busy={pending}>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" pending={pending}>
                 {pending ? "Saving…" : "Save template"}
               </Button>
             </ModalButtons>
@@ -310,7 +310,7 @@ function EditTemplateButton({
             invalid={Boolean(state && !state.done)}
           />
           <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" pending={pending}>
               {pending ? "Saving…" : "Save"}
             </Button>
           </ModalButtons>
@@ -364,7 +364,7 @@ function DeleteTemplateButton({
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="templateId" value={template.id} />
           <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" variant="danger" disabled={pending}>
+            <Button type="submit" variant="danger" pending={pending}>
               {pending ? "Deleting…" : "Delete template"}
             </Button>
           </ModalButtons>

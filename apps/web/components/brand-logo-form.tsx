@@ -112,7 +112,8 @@ export function BrandLogoForm({
         </div>
         <Button
           type="submit"
-          disabled={pending || !backHex || tooBig}
+          disabled={!backHex || tooBig}
+          pending={pending}
           className="w-full sm:w-auto sm:self-start"
         >
           {pending ? "Saving…" : "Save logo"}
@@ -120,12 +121,7 @@ export function BrandLogoForm({
       </form>
       {logo ? (
         <form action={removeAction}>
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={removing}
-            className="w-full sm:w-auto"
-          >
+          <Button type="submit" variant="secondary" pending={removing} className="w-full sm:w-auto">
             {removing ? "Removing…" : "Remove logo"}
           </Button>
         </form>

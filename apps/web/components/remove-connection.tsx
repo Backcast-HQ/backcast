@@ -68,7 +68,7 @@ export function RemoveConnection({
           </Alert>
         ) : null}
         <div>
-          <Button type="submit" variant="danger" size="sm" disabled={pending} aria-describedby={id}>
+          <Button type="submit" variant="danger" size="sm" pending={pending} aria-describedby={id}>
             {pending ? "Removing…" : "Remove connection and its data"}
           </Button>
         </div>

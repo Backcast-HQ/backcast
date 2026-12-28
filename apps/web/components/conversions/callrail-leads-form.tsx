@@ -68,7 +68,7 @@ export function CallRailLeadsForm({ action, chosen }: { action: Action; chosen: 
           {state.error}
         </Alert>
       ) : null}
-      <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
+      <Button type="submit" pending={pending} className="w-full sm:w-auto sm:self-start">
         {pending ? "Saving…" : "Save CallRail leads"}
       </Button>
     </form>

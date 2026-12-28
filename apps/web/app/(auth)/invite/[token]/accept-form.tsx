@@ -20,7 +20,7 @@ export function AcceptForm({
           {state.error}
         </Alert>
       ) : null}
-      <Button type="submit" disabled={pending} className="w-full">
+      <Button type="submit" pending={pending} className="w-full">
         {pending ? "Joining…" : `Join ${workspace}`}
       </Button>
     </form>

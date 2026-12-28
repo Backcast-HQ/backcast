@@ -53,11 +53,11 @@ export function PurchaseActionsForm({
         </p>
       ) : null}
       <div className="flex flex-col gap-2.5 sm:flex-row">
-        <Button type="submit" name="intent" value="save" disabled={pending}>
+        <Button type="submit" name="intent" value="save" pending={pending}>
           {pending ? "Saving…" : words.save}
         </Button>
         {chosen ? (
-          <Button type="submit" name="intent" value="clear" variant="ghost" disabled={pending}>
+          <Button type="submit" name="intent" value="clear" variant="ghost" pending={pending}>
             Clear the choice
           </Button>
         ) : null}

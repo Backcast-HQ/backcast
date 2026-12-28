@@ -83,7 +83,7 @@ export function MetricCard({
             <Button
               variant="secondary"
               size="sm"
-              disabled={pending}
+              pending={pending}
               onClick={() => setArchived(!metric.archived)}
             >
               {metric.archived ? "Restore" : "Archive"}
@@ -171,7 +171,7 @@ export function MetricCard({
               <span className="text-sm">
                 Delete {metric.label} and its change log? Nothing reads it.
               </span>
-              <Button variant="danger" size="sm" disabled={pending} onClick={remove}>
+              <Button variant="danger" size="sm" pending={pending} onClick={remove}>
                 Delete
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>

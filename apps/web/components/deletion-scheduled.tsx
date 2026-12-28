@@ -70,7 +70,7 @@ function CancelDeletion({ slug }: { slug: string }) {
         </Alert>
       ) : null}
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Canceling…" : "Cancel deletion"}
         </Button>
       </div>

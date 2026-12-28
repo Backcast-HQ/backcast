@@ -33,7 +33,7 @@ export function BrandSettingsForm({ action, name }: { action: Action; name: stri
           aria-describedby={state.field === "name" ? "form-error" : undefined}
         />
       </Field>
-      <Button type="submit" disabled={pending} className="mt-1 w-full sm:w-auto sm:self-start">
+      <Button type="submit" pending={pending} className="mt-1 w-full sm:w-auto sm:self-start">
         {pending ? "Saving…" : "Save"}
       </Button>
     </form>

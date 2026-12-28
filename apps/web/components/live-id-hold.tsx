@@ -68,7 +68,7 @@ export function LiveIdHold({
             type="submit"
             variant="secondary"
             size="sm"
-            disabled={pending}
+            pending={pending}
             aria-label={`Accept these deletions: ${name}, ${stream}`}
             aria-describedby={id}
           >

@@ -169,7 +169,10 @@ describe.runIf(adminUrl)("inviting and changing access", () => {
 
   it("refuses new scopes and clients without a plugin, and works as before", async () => {
     const some = { role: "member", scope: "some", brands: [acorn] };
-    expect(await change(some)).toEqual({ error: expect.stringMatching(/isn't available/) });
+    expect(await change(some)).toEqual({
+      field: "brands",
+      error: expect.stringMatching(/isn't available/),
+    });
     expect(await invite({ email: "x@example.com", ...some })).toMatchObject({ field: "brands" });
     expect(await invite({ email: "x@example.com", role: "client", brands: [acorn] })).toMatchObject(
       { field: "brands" },

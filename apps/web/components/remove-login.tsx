@@ -95,7 +95,7 @@ export function RemoveLogin({
           </Alert>
         ) : null}
         <div>
-          <Button type="submit" variant="danger" disabled={pending} aria-describedby={id}>
+          <Button type="submit" variant="danger" pending={pending} aria-describedby={id}>
             {pending ? "Removing…" : "Remove login"}
           </Button>
         </div>

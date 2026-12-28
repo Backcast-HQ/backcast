@@ -80,7 +80,7 @@ export function WorkspaceForm({
           className="font-mono"
         />
       </Field>
-      <Button type="submit" disabled={pending} className="mt-1 w-full sm:w-auto sm:self-start">
+      <Button type="submit" pending={pending} className="mt-1 w-full sm:w-auto sm:self-start">
         {pending ? "Creating workspace…" : "Create workspace"}
       </Button>
     </form>
@@ -159,7 +159,7 @@ export function BrandForm({
           ))}
         </Select>
       </Field>
-      <Button type="submit" disabled={pending} className="mt-1 w-full sm:w-auto sm:self-start">
+      <Button type="submit" pending={pending} className="mt-1 w-full sm:w-auto sm:self-start">
         {pending ? "Adding brand…" : "Add brand"}
       </Button>
     </form>

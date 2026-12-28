@@ -38,7 +38,7 @@ export function GoalActionForm({
       ))}
       {children}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant={variant} disabled={pending} className="w-fit">
+        <Button type="submit" variant={variant} pending={pending} className="w-fit">
           {submit}
         </Button>
       </div>

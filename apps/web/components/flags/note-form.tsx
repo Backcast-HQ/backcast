@@ -129,9 +129,13 @@ export function NoteForm({
           Only your team sees this note. An owner or admin can share it.
         </p>
       )}
-      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {error ? (
+        <Alert tone="danger" role="alert">
+          {error}
+        </Alert>
+      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
+        <Button type="submit" size="sm" pending={pending}>
           {pending ? "Saving…" : submitLabel}
         </Button>
         {onCancel ? (

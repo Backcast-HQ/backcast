@@ -1,6 +1,15 @@
 "use client";
 
-import { Alert, Button, Field, Input, Modal, ModalButtons, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Button,
+  Field,
+  focusProblemNext,
+  Input,
+  Modal,
+  ModalButtons,
+  useToast,
+} from "@backcast/ui";
 import { useId, useState, useTransition } from "react";
 import type { MetricActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
 import type { TemplateView } from "../../lib/metric-builder-data.ts";
@@ -194,6 +203,7 @@ function TemplateForm({
       onSubmit={(e) => {
         e.preventDefault();
         submit();
+        focusProblemNext(e.currentTarget);
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -262,7 +272,7 @@ function TemplateForm({
         </Alert>
       ) : null}
       <ModalButtons onCancel={back} cancelLabel="Back" busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Saving…" : "Save metric"}
         </Button>
       </ModalButtons>

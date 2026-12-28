@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Field,
+  focusProblemNext,
   Icon,
   Input,
   Modal,
@@ -282,6 +283,7 @@ function BuilderForm({
       onSubmit={(e) => {
         e.preventDefault();
         submit();
+        focusProblemNext(e.currentTarget);
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -526,7 +528,7 @@ function BuilderForm({
         </Alert>
       ) : null}
       <ModalButtons onCancel={close} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Saving…" : start ? "Accept" : "Save metric"}
         </Button>
       </ModalButtons>

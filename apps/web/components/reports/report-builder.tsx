@@ -542,14 +542,15 @@ export function ReportBuilder({
           </Field>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => save()} disabled={saving || stopped}>
+          <Button onClick={() => save()} disabled={stopped} pending={saving}>
             {saving ? "Saving…" : "Save"}
           </Button>
           {canPublish ? (
             <Button
               variant="secondary"
               onClick={publish}
-              disabled={saving || dirty || stopped}
+              disabled={dirty || stopped}
+              pending={saving}
               aria-describedby="report-published"
             >
               Publish
@@ -560,7 +561,8 @@ export function ReportBuilder({
             brandId={brandId}
             reportId={reportId}
             unsaveable={unsaveable}
-            disabled={saving || stopped}
+            disabled={stopped}
+            saving={saving}
             onRestore={(entryId) =>
               change(restoreReportAction, "Restored to the draft. Publish to show readers.", {
                 entryId,
@@ -583,7 +585,7 @@ export function ReportBuilder({
               description="The draft becomes the Dashboard starter for this brand's type, as it is now. The draft it replaces stays in History, and readers see the starter only once you publish."
               className="flex flex-col gap-3"
               trigger={(open) => (
-                <Button variant="secondary" onClick={open} disabled={saving || stopped}>
+                <Button variant="secondary" onClick={open} disabled={stopped} pending={saving}>
                   Reset to the starter
                 </Button>
               )}
@@ -599,7 +601,8 @@ export function ReportBuilder({
                   <ModalButtons onCancel={close}>
                     <Button
                       variant="danger"
-                      disabled={saving || stopped}
+                      disabled={stopped}
+                      pending={saving}
                       onClick={() => {
                         change(
                           resetDashboardAction,
@@ -621,7 +624,7 @@ export function ReportBuilder({
               description={`The draft goes back to version ${published}, as readers see it. The draft you discard stays in History, so you can restore it.`}
               className="flex flex-col gap-3"
               trigger={(open) => (
-                <Button variant="secondary" onClick={open} disabled={saving || stopped}>
+                <Button variant="secondary" onClick={open} disabled={stopped} pending={saving}>
                   Discard draft
                 </Button>
               )}
@@ -637,7 +640,8 @@ export function ReportBuilder({
                   <ModalButtons onCancel={close}>
                     <Button
                       variant="danger"
-                      disabled={saving || stopped}
+                      disabled={stopped}
+                      pending={saving}
                       onClick={() => {
                         change(
                           discardDraftAction,
@@ -706,7 +710,8 @@ export function ReportBuilder({
                   variant="secondary"
                   className="self-start"
                   onClick={open}
-                  disabled={saving || stopped}
+                  disabled={stopped}
+                  pending={saving}
                 >
                   Detach
                 </Button>
@@ -716,7 +721,8 @@ export function ReportBuilder({
                 <ModalButtons onCancel={close}>
                   <Button
                     variant="danger"
-                    disabled={saving || stopped}
+                    disabled={stopped}
+                    pending={saving}
                     onClick={() => {
                       detach();
                       close();
@@ -736,7 +742,8 @@ export function ReportBuilder({
           proposal={proposal}
           current={definition}
           title={(m) => moduleTitle(m, metricLabel, dimensionLabel)}
-          disabled={saving || stopped}
+          disabled={stopped}
+          saving={saving}
           startingValues={startingValues}
           setStartingValues={setStartingValues}
           unsaveable={unsaveable}
@@ -1095,6 +1102,7 @@ function TemplateUpdate({
   current,
   title,
   disabled,
+  saving,
   startingValues,
   setStartingValues,
   unsaveable,
@@ -1105,6 +1113,8 @@ function TemplateUpdate({
   current: ReportDefinition;
   title: (m: Module) => string;
   disabled: boolean;
+  /** A save is on its way. */
+  saving: boolean;
   startingValues: "mine" | "template";
   setStartingValues: (v: "mine" | "template") => void;
   unsaveable: boolean;
@@ -1129,6 +1139,7 @@ function TemplateUpdate({
             className="self-start"
             onClick={open}
             disabled={disabled}
+            pending={saving}
           >
             Review changes
           </Button>
@@ -1184,6 +1195,7 @@ function TemplateUpdate({
               <Button
                 variant="secondary"
                 disabled={disabled}
+                pending={saving}
                 onClick={() => {
                   onKeep();
                   close();
@@ -1193,6 +1205,7 @@ function TemplateUpdate({
               </Button>
               <Button
                 disabled={disabled}
+                pending={saving}
                 onClick={() => {
                   onUse();
                   close();
@@ -1466,6 +1479,7 @@ function HistoryDialog({
   reportId,
   unsaveable,
   disabled,
+  saving,
   onRestore,
 }: {
   slug: string;
@@ -1473,6 +1487,8 @@ function HistoryDialog({
   reportId: string;
   unsaveable: boolean;
   disabled: boolean;
+  /** A save is on its way. */
+  saving: boolean;
   onRestore: (entryId: string) => void;
 }) {
   return (
@@ -1480,7 +1496,7 @@ function HistoryDialog({
       title="History"
       description="This report's saves and publishes, newest first. Restoring copies one into the draft; readers see it only after you publish."
       trigger={(open) => (
-        <Button variant="secondary" onClick={open} disabled={disabled}>
+        <Button variant="secondary" onClick={open} disabled={disabled} pending={saving}>
           History
         </Button>
       )}
@@ -1492,6 +1508,7 @@ function HistoryDialog({
           reportId={reportId}
           unsaveable={unsaveable}
           disabled={disabled}
+          saving={saving}
           onRestore={(id) => {
             onRestore(id);
             close();
@@ -1509,6 +1526,7 @@ function HistoryList({
   reportId,
   unsaveable,
   disabled,
+  saving,
   onRestore,
   close,
 }: {
@@ -1517,6 +1535,8 @@ function HistoryList({
   reportId: string;
   unsaveable: boolean;
   disabled: boolean;
+  /** A save is on its way. */
+  saving: boolean;
   onRestore: (entryId: string) => void;
   close: () => void;
 }) {
@@ -1581,6 +1601,7 @@ function HistoryList({
                   size="sm"
                   variant="secondary"
                   disabled={disabled}
+                  pending={saving}
                   onClick={() => onRestore(e.id)}
                   aria-label={`Restore: ${historyLabel(e, follows)}, ${historyWhen(e)}`}
                 >

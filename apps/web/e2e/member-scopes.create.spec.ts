@@ -71,6 +71,8 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
   await expect(dialog.getByRole("radio")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Choose at least one brand.");
+  // Focus is on what to choose, not lost with the button that was waiting.
+  await expect(dialog.getByRole("checkbox", { name: "Acorn Tea" })).toBeFocused();
   // What was typed and picked is still there after the refusal.
   await expect(dialog.getByLabel("Email", { exact: true })).toHaveValue(client);
   await expect(dialog.getByLabel("Role", { exact: true })).toHaveValue("client");
@@ -190,6 +192,7 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
   await screenshot(page, info, "members-access");
   await access.getByRole("button", { name: "Save access" }).click();
   await expect(access.getByRole("status")).toHaveText("Saved.");
+  await expect(access.getByRole("button", { name: "Save access" })).toBeFocused();
   await expect(card).toContainText("Brands: Acorn Tea, Birch Bikes");
   await them.goto(path(birch, "/notes"));
   await expect(them.getByRole("heading", { level: 1, name: "Notes" })).toBeVisible();

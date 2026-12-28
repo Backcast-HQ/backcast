@@ -44,7 +44,7 @@ export function SyncNow({
         type="submit"
         variant="secondary"
         size="sm"
-        disabled={pending}
+        pending={pending}
         aria-label={`Sync now: ${name}`}
         aria-describedby={id}
       >

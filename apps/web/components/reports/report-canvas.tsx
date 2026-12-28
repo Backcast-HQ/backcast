@@ -1,7 +1,7 @@
 "use client";
 
 import type { Height, Module, ReportDefinition, Width } from "@backcast/reporting";
-import { Card, cn } from "@backcast/ui";
+import { Card, cn, PendingButton } from "@backcast/ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { previewReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/preview-action.tsx";
 import { containerOf, modulesIn } from "../../lib/report-edit.ts";
@@ -466,21 +466,20 @@ function ToolButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <PendingButton
       aria-label={label}
       aria-describedby={describedBy}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-8 min-w-8 items-center justify-center rounded px-2 hover:bg-secondary-hover disabled:opacity-40",
+        "flex h-8 min-w-8 items-center justify-center rounded px-2 hover:bg-secondary-hover disabled:opacity-40 aria-disabled:opacity-40",
         pressed && "font-semibold text-action",
         danger && "text-danger",
       )}
     >
       {children}
-    </button>
+    </PendingButton>
   );
 }
 

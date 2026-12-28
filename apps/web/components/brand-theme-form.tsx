@@ -157,7 +157,8 @@ export function BrandThemeForm({ action, accent }: { action: Action; accent: str
       </p>
       <Button
         type="submit"
-        disabled={pending || (choice === CUSTOM && !customHex)}
+        disabled={choice === CUSTOM && !customHex}
+        pending={pending}
         className="w-full sm:w-auto sm:self-start"
       >
         {pending ? "Saving…" : "Save theme"}

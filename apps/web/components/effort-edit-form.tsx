@@ -67,7 +67,7 @@ export function EffortEditForm({
         Once you change the name or dates, new syncs leave them as you set them.
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={pending}>
+        <Button type="submit" size="sm" pending={pending}>
           {pending ? "Saving…" : "Save"}
         </Button>
       </div>

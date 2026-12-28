@@ -89,7 +89,7 @@ export function CredentialsForm({
           <div className="mt-3 flex flex-col gap-4">{older.map(field)}</div>
         </details>
       ) : null}
-      <Button type="submit" disabled={pending} className="sm:self-start">
+      <Button type="submit" pending={pending} className="sm:self-start">
         {pending ? "Checking…" : "Check and continue"}
       </Button>
     </form>

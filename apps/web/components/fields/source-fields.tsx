@@ -68,7 +68,7 @@ export function PickActions({
           <Button
             variant="danger"
             size="sm"
-            disabled={pending}
+            pending={pending}
             onClick={() => remove && run(remove, `${pick.label} removed.`)}
           >
             Remove
@@ -82,7 +82,7 @@ export function PickActions({
           <Button
             variant="secondary"
             size="sm"
-            disabled={pending}
+            pending={pending}
             onClick={() =>
               run(() => pause(!paused), paused ? `${pick.label} resumed.` : `${pick.label} paused.`)
             }
@@ -91,12 +91,7 @@ export function PickActions({
             <span className="sr-only"> {pick.label}</span>
           </Button>
           {remove ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={pending}
-              onClick={() => setConfirming(true)}
-            >
+            <Button variant="ghost" size="sm" pending={pending} onClick={() => setConfirming(true)}>
               Remove<span className="sr-only"> {pick.label}</span>
             </Button>
           ) : null}
@@ -371,10 +366,10 @@ function Picker({
         </p>
       ) : null}
       <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-border bg-surface px-5 py-3">
-        <Button type="button" variant="secondary" onClick={close} disabled={pending}>
+        <Button type="button" variant="secondary" onClick={close} pending={pending}>
           {refused.length > 0 ? "Close" : "Cancel"}
         </Button>
-        <Button type="submit" disabled={pending || picked.length === 0}>
+        <Button type="submit" disabled={picked.length === 0} pending={pending}>
           {pending
             ? "Adding…"
             : picked.length <= 1

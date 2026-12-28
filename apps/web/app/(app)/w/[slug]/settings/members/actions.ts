@@ -82,6 +82,8 @@ export interface InviteState {
 
 export interface MemberActionState {
   error?: string;
+  /** What the error is about, when it's one of the form's fields. */
+  field?: "role" | "brands";
   /** What a change of access did, in words. */
   saved?: string;
 }
@@ -266,7 +268,7 @@ export const changeAccess = workspaceAction(
   ): Promise<MemberActionState> {
     const ctx = await requireWorkspace(slug);
     const parsed = parseAccess({ role: text(form, "role"), ...brandFields(form) }, CHANGED_ROLES);
-    if (!parsed.ok) return { error: parsed.error };
+    if (!parsed.ok) return { error: parsed.error, field: parsed.field };
     const offered = await memberScopesOffered(ctx.workspace);
     const outcome = await changePeople(() =>
       inWorkspace(ctx, async (tx, actor) => {
@@ -276,7 +278,7 @@ export const changeAccess = workspaceAction(
         if (!current) return { error: "They're no longer in this workspace." };
         const brands = (await listBrands(tx)).map((b) => b.id);
         const refused = accessRefusal(parsed.data, { offered, current, brands });
-        if (refused) return { error: refused };
+        if (refused) return { error: refused, field: "brands" as const };
         try {
           const revoked = await setMemberAccess(tx, userId, parsed.data);
           if (!revoked) return { error: "They're no longer in this workspace." };

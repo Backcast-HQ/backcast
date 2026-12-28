@@ -72,7 +72,7 @@ export function DuplicateReportButton({
             />
           </Field>
           <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" pending={pending}>
               {pending ? "Duplicating…" : "Duplicate"}
             </Button>
           </ModalButtons>
@@ -245,7 +245,7 @@ export function DeleteReportButton({
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="reportId" value={reportId} />
           <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" variant="danger" disabled={pending}>
+            <Button type="submit" variant="danger" pending={pending}>
               {pending ? "Deleting…" : "Delete report"}
             </Button>
           </ModalButtons>

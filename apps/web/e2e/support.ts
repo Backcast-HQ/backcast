@@ -215,6 +215,38 @@ export async function expectAccessible(page: Page): Promise<void> {
 }
 
 /**
+ * Fails when keyboard focus is lost after an action: it's on <body>, on something that isn't
+ * shown, or on something wholly covered by another part of the page. With `where`, it must be on
+ * exactly that. It may be on a control, or on the heading, message or row focus was moved to.
+ */
+export async function expectFocusKept(page: Page, where?: Locator): Promise<void> {
+  if (where) await expect(where).toBeFocused();
+  const problem = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) {
+        return "focus is on <body>";
+      }
+      const words = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 60);
+      const name = `<${el.tagName.toLowerCase()}> "${words}"`;
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) return `focus is on ${name}, which isn't shown`;
+      // One point that shows it, or something in it or round it, means it isn't wholly covered.
+      for (const across of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+        for (const down of [0.1, 0.5, 0.9]) {
+          const at = document.elementFromPoint(
+            box.left + box.width * across,
+            box.top + box.height * down,
+          );
+          if (at && (el.contains(at) || at.contains(el))) return "";
+        }
+      }
+      return `focus is on ${name}, which is covered or off the screen`;
+    });
+  await expect.poll(problem).toBe("");
+}
+
+/**
  * Fails when the browser refused anything on this page under the app's Content-Security-Policy
  * (lib/security-headers.ts): a blocked script, style, image, fetch or form redirect. Chrome reports
  * each one on the console.

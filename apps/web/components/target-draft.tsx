@@ -117,7 +117,7 @@ export function TargetDraftPanel({
       <div>
         <Button
           variant="secondary"
-          disabled={pending}
+          pending={pending}
           onClick={() =>
             startTransition(async () => {
               setError(null);
