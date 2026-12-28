@@ -13,18 +13,21 @@ import { cache } from "react";
 import { auditLog } from "./audit.ts";
 import { getDb } from "./db.ts";
 import { currentOperateAs } from "./operate-as.ts";
-import { requireUser, type SignedInUser } from "./session.ts";
+import { currentUser, requireUser, type SignedInUser } from "./session.ts";
 import { workspaceUrl } from "./workspace-hosts.ts";
 
 /**
  * The signed-in user's workspaces. Read once per request. In an operate-as session (ADR 0030),
- * only the session's workspace: the member's others are as closed as to a non-member.
+ * only the session's workspace: the member's others are as closed as to a non-member. The same in a
+ * session held to one workspace (ADR 0063).
  */
 export const myWorkspaces = cache(async (userId: string): Promise<MemberWorkspace[]> => {
   const operating = await currentOperateAs();
-  if (operating && operating.user.id !== userId) return [];
+  const me = await currentUser();
+  if (me?.id !== userId) return [];
   const all = await workspacesForUser(getDb().tenant, userId);
-  return operating ? all.filter((w) => w.id === operating.workspaceId) : all;
+  const held = operating?.workspaceId ?? me.onlyWorkspace;
+  return held === null ? all : all.filter((w) => w.id === held);
 });
 
 export interface WorkspaceContext {

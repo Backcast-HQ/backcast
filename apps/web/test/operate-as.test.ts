@@ -458,6 +458,7 @@ describe("in a read-only session", () => {
       email: MEMBER.email,
       name: "Mina Member",
       own: false,
+      onlyWorkspace: null,
     });
     const { myWorkspaces, requireWorkspace } = await import("../lib/workspace.ts");
     expect((await myWorkspaces(MEMBER.id)).map((w) => w.slug)).toEqual(["acme"]);

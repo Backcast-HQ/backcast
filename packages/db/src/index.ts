@@ -314,6 +314,14 @@ export {
   type StartedOperateAs,
 } from "./operate-as.ts";
 export {
+  startWorkspaceSession,
+  WORKSPACE_SESSION_DAYS,
+  type HeldAt,
+  type HeldSession,
+  type WorkspaceSessionStore,
+} from "./workspace-sessions.ts";
+export { hashToken, isToken, newToken } from "./one-time-tokens.ts";
+export {
   beginOperateAs,
   operateAsEvent,
   OperateAsHookError,

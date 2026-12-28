@@ -10,6 +10,7 @@ import { refusedInOperateAs } from "../../lib/operate-as.ts";
 import { requireUser } from "../../lib/session.ts";
 import { canAddBrands, parseNewBrand, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
+import { HELD_REFUSAL } from "../../lib/workspace-session.ts";
 import { brandAllowed, workspaceSlugAllowed } from "../../lib/plugins.ts";
 import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
 
@@ -37,6 +38,8 @@ export async function createWorkspaceAction(
 ): Promise<CreateFormState> {
   const user = await requireUser("/workspaces/new");
   const values = { name: text(form, "name"), slug: text(form, "slug") };
+  // Nor does a sign-in held to one workspace (ADR 0063).
+  if (user.onlyWorkspace) return { error: HELD_REFUSAL, values };
   // A session as a member (ADR 0030) never makes a workspace in their name.
   const operating = await refusedInOperateAs();
   if (operating) return { error: operating, values };

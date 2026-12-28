@@ -1,0 +1,235 @@
+// A session held to one workspace, in the web app (ADR 0063): on a custom domain it's the only thing
+// that counts, it opens its workspace and nothing else of the person's, and it's nobody anywhere
+// else. Real sessions against Postgres; only the request, Better Auth and the domain are faked.
+import { randomUUID } from "node:crypto";
+import {
+  connect,
+  hashToken,
+  memberships,
+  newToken,
+  systemDatabase,
+  users,
+  workspaces,
+  type Connection,
+  type SystemDatabase,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import pg from "pg";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { acceptInvite } from "../app/(auth)/invite/[token]/actions.ts";
+import { signOut } from "../app/(auth)/actions.ts";
+import { openDemo } from "../app/(app)/actions.ts";
+import { createWorkspaceAction } from "../app/(app)/create-actions.ts";
+import { setCustomHosts, type CustomHost } from "../lib/custom-host.ts";
+import { operateAsCookieName } from "../lib/operate-as-cookie.ts";
+import { currentUser, requireUser } from "../lib/session.ts";
+import { workspaceSessionCookieName } from "../lib/workspace-session-cookie.ts";
+import { signedInRecently } from "../lib/workspace-deletion.ts";
+import { inWorkspace, myWorkspaces, requireWorkspace } from "../lib/workspace.ts";
+
+const request = vi.hoisted(() => ({
+  jar: new Map<string, string>(),
+  host: "localhost:3000",
+  path: null as string | null,
+  conn: null as unknown,
+  system: null as unknown,
+  betterAuth: null as null | { user: object; session: object },
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@backcast/plugins", () => ({ plugins: [] }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      request.jar.has(name) ? { name, value: request.jar.get(name) } : undefined,
+    has: (name: string) => request.jar.has(name),
+    delete: (c: string | { name: string }) =>
+      request.jar.delete(typeof c === "string" ? c : c.name),
+  }),
+  headers: async () =>
+    new Headers({
+      host: request.host,
+      ...(request.path ? { "x-backcast-path": request.path } : {}),
+    }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`redirect:${url}`);
+  },
+  notFound: () => {
+    throw new Error("not-found");
+  },
+}));
+vi.mock("../lib/auth.ts", () => ({
+  getAuth: () => ({
+    api: { getSession: async () => request.betterAuth, signOut: async () => ({}) },
+  }),
+  signInProviders: () => [],
+}));
+vi.mock("../lib/db.ts", () => ({
+  getDb: () => request.conn,
+  getSystemDb: () => request.system,
+  getVault: () => ({}),
+}));
+
+const [A, B] = [randomUUID(), randomUUID()];
+const slug = { a: `wsa-${A.slice(0, 8)}`, b: `wsb-${B.slice(0, 8)}` };
+const ada = randomUUID();
+const HOST = "reports.agency.example";
+const domain: CustomHost = { host: HOST, origin: `https://${HOST}`, workspaceId: A, slug: slug.a };
+const COOKIE = workspaceSessionCookieName();
+
+describe.runIf(adminUrl)("a session held to one workspace", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let system: SystemDatabase;
+  let pool: pg.Pool;
+  let serves: CustomHost | null;
+
+  /** Saves a session as startWorkspaceSession does (packages/db/test tests that). */
+  const start = async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into sessions (user_id, token, expires_at)
+       values ($1, $2, now() + interval '7 days') returning id`,
+      [ada, randomUUID()],
+    );
+    const token = newToken();
+    await pool.query(
+      `insert into workspace_sessions
+         (token_hash, workspace_id, user_id, host, sign_in_id, expires_at)
+       values ($1, $2, $3, $4, $5, now() + interval '14 days')`,
+      [hashToken(token), A, ada, HOST, rows[0]?.id],
+    );
+    return token;
+  };
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_web_ws_session");
+    conn = connect(db.appUrl, { max: 3 });
+    system = systemDatabase(db.systemUrl);
+    pool = new pg.Pool({ connectionString: db.systemUrl, max: 2 });
+    request.conn = conn;
+    request.system = system;
+    const email = "ada@example.com";
+    await conn.tenant.withUser(ada, (tx) => tx.insert(users).values({ id: ada, email, name: "" }));
+    for (const [id, name] of [
+      [A, slug.a],
+      [B, slug.b],
+    ] as const) {
+      await conn.tenant.withWorkspace(id, async (tx) => {
+        await tx.insert(workspaces).values({ id, name, slug: name });
+        await tx.insert(memberships).values({ workspaceId: id, userId: ada, role: "owner" });
+      });
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    setCustomHosts(undefined);
+    await pool?.end();
+    await system?.close();
+    await conn?.close();
+    await db?.drop();
+  });
+
+  beforeEach(() => {
+    request.jar.clear();
+    request.host = HOST;
+    request.path = null;
+    request.betterAuth = null;
+    serves = domain;
+    setCustomHosts({ match: async (host) => (host === HOST ? serves : null) });
+  });
+
+  it("is that person, in that workspace, and none of their others", async () => {
+    request.jar.set(COOKIE, await start());
+    expect(await currentUser()).toEqual({
+      id: ada,
+      email: "ada@example.com",
+      name: null,
+      own: true,
+      onlyWorkspace: A,
+    });
+    expect((await myWorkspaces(ada)).map((w) => w.id)).toEqual([A]);
+    const ctx = await requireWorkspace(slug.a);
+    expect(ctx.workspaces.map((w) => w.id)).toEqual([A]);
+    expect(await inWorkspace(ctx, async (_tx, role) => role)).toBe("owner");
+    await expect(requireWorkspace(slug.b)).rejects.toThrow("not-found");
+    // Nor by another person's id.
+    expect(await myWorkspaces(randomUUID())).toEqual([]);
+  });
+
+  it("makes no workspace, joins none, and is never a recent sign-in", async () => {
+    request.jar.set(COOKIE, await start());
+    const form = new FormData();
+    form.set("name", "Mine");
+    form.set("slug", "mine-now");
+    expect(await createWorkspaceAction({}, form)).toMatchObject({ error: /this workspace only/ });
+    expect(await acceptInvite("t".repeat(43), {})).toMatchObject({ error: /this workspace only/ });
+    await expect(openDemo()).rejects.toThrow("redirect:/");
+    expect(await signedInRecently()).toBe(false);
+    expect((await pool.query("select 1 from workspaces")).rowCount).toBe(2);
+  });
+
+  it("counts for nothing off its domain, the shared host included", async () => {
+    request.jar.set(COOKIE, await start());
+    for (const host of ["localhost:3000", "app.example.com", "127.0.0.1", `x.${HOST}`]) {
+      request.host = host;
+      expect(await currentUser(), host).toBeNull();
+      expect(await myWorkspaces(ada), host).toEqual([]);
+      await expect(requireWorkspace(slug.a), host).rejects.toThrow(/^redirect:/);
+    }
+  });
+
+  it("stops when its domain stops being its workspace's", async () => {
+    request.jar.set(COOKIE, await start());
+    expect(await currentUser()).not.toBeNull();
+    serves = null;
+    expect(await currentUser()).toBeNull();
+    // The domain moved to another workspace, one the person is in too.
+    serves = { ...domain, workspaceId: B, slug: slug.b };
+    expect(await currentUser()).toBeNull();
+    // And when whose it is can't be told, nobody is let in.
+    setCustomHosts({ match: () => Promise.reject(new Error("the host is down")) });
+    await expect(currentUser()).rejects.toThrow("the host is down");
+  });
+
+  it("is the only thing that counts on a custom domain", async () => {
+    // Better Auth's cookie, however it got here: ignored.
+    request.betterAuth = {
+      user: { id: ada, email: "ada@example.com", name: "Ada" },
+      session: { id: randomUUID(), createdAt: new Date() },
+    };
+    expect(await currentUser()).toBeNull();
+    // And an operate-as one.
+    request.jar.set(operateAsCookieName(), "x".repeat(43));
+    expect(await currentUser()).toBeNull();
+    request.jar.set(COOKIE, await start());
+    expect(await currentUser()).toMatchObject({ onlyWorkspace: A });
+    // Off it, Better Auth's opens everything, as ever.
+    request.jar.delete(operateAsCookieName());
+    request.host = "localhost:3000";
+    expect(await currentUser()).toMatchObject({ onlyWorkspace: null });
+    expect(await myWorkspaces(ada)).toHaveLength(2);
+  });
+
+  it("sends someone signed out to the domain's own sign-in, with a path to come back to", async () => {
+    request.path = "/brands/new?x=1";
+    await expect(requireUser("https://elsewhere.example/")).rejects.toThrow(
+      "redirect:/sign-in?next=%2Fbrands%2Fnew%3Fx%3D1",
+    );
+  });
+
+  it("signs out of both, and forgets the cookie", async () => {
+    const token = await start();
+    const elsewhere = await start();
+    request.jar.set(COOKIE, token);
+    await expect(signOut()).rejects.toThrow("redirect:/sign-in");
+    expect(request.jar.has(COOKIE)).toBe(false);
+    expect(await system.workspaceSessions.active(token, domain)).toBeNull();
+    expect(await system.workspaceSessions.active(elsewhere, domain)).not.toBeNull();
+    // A cookie that isn't this domain's signs nobody out.
+    serves = { ...domain, workspaceId: B, slug: slug.b };
+    request.jar.set(COOKIE, elsewhere);
+    await expect(signOut()).rejects.toThrow("redirect:/sign-in");
+    expect(await system.workspaceSessions.active(elsewhere, domain)).not.toBeNull();
+  });
+});

@@ -21,6 +21,7 @@ import { auditLog } from "./audit.ts";
 import { getDb, getSystemDb } from "./db.ts";
 import { operateAsCookieName } from "./operate-as-cookie.ts";
 import { hostServices } from "./plugins.ts";
+import { matchCustomHost } from "./custom-host.ts";
 import { classifyHost, workspaceDomain } from "./workspace-hosts.ts";
 
 const log = (message: string, error: unknown) => console.error(message, error);
@@ -42,7 +43,8 @@ export async function announceEnd(system: SystemDatabase, sessionId: string): Pr
 
 /**
  * The session a cookie's token names, if it's open and, with workspace subdomains, the request's
- * `host` is its workspace's. The one lookup every check of a request's session makes.
+ * `host` is its workspace's. Never on a custom domain (ADR 0063), whose DNS isn't ours. The one
+ * lookup every check of a request's session makes.
  */
 export async function lookupOperateAs(
   system: Pick<SystemDatabase, "operateAs">,
@@ -50,7 +52,7 @@ export async function lookupOperateAs(
   host: string | null,
 ): Promise<ActiveOperateAs | null> {
   const session = await system.operateAs.active(token);
-  if (!session) return null;
+  if (!session || (await matchCustomHost(host))) return null;
   const config = workspaceDomain();
   if (config) {
     const where = classifyHost(config, host);

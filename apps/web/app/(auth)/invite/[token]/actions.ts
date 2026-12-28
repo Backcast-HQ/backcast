@@ -6,6 +6,7 @@ import { auditLog } from "../../../../lib/audit.ts";
 import { getSystemDb } from "../../../../lib/db.ts";
 import { refusedInOperateAs } from "../../../../lib/operate-as.ts";
 import { requireUser, type SignedInUser } from "../../../../lib/session.ts";
+import { HELD_REFUSAL } from "../../../../lib/workspace-session.ts";
 import { workspaceUrl } from "../../../../lib/workspace-hosts.ts";
 
 export interface AcceptState {
@@ -35,6 +36,9 @@ async function joining(token: string, user: SignedInUser): Promise<AuditContext 
 /** Joins the workspace with the signed-in account, which must be the one invited. */
 export async function acceptInvite(token: string, _prev: AcceptState): Promise<AcceptState> {
   const user = await requireUser(`/invite/${token}`);
+  // A sign-in held to one workspace (ADR 0063) joins no other: whoever runs its domain could
+  // otherwise take up any invitation sent to this address.
+  if (user.onlyWorkspace) return { error: HELD_REFUSAL };
   // A session as a member (ADR 0030) never joins them to a workspace.
   const operating = await refusedInOperateAs();
   if (operating) return { error: operating };

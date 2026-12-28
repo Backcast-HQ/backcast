@@ -16,6 +16,7 @@ import { getSystemDb } from "../../../../../../lib/db.ts";
 import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { canDeleteWorkspace, signedInRecently } from "../../../../../../lib/workspace-deletion.ts";
 import { confirmsSlug } from "../../../../../../lib/workspace-deletion-copy.ts";
+import { currentCustomHost, endHeldSession } from "../../../../../../lib/workspace-session.ts";
 import { sharedUrl, workspacePath, workspaceUrl } from "../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 
@@ -107,6 +108,8 @@ export const signInAgainAction = workspaceAction(
     const parsed = SlugForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "That couldn't be read. Reload the page." };
     const ctx = await requireWorkspace(parsed.data.slug);
+    // On a custom domain (ADR 0063), that's the sign-in this session came from.
+    if (await currentCustomHost()) await endHeldSession();
     try {
       await getAuth().api.signOut({ headers: await headers() });
     } catch {

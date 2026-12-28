@@ -30,6 +30,7 @@ import {
   failedSignInKey,
   newDeviceToken,
 } from "../../lib/sign-in-device.ts";
+import { currentCustomHost, endHeldSession } from "../../lib/workspace-session.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password" | "setupCode";
@@ -230,6 +231,12 @@ const sessionCookies = (prefix: string) =>
   ]);
 
 export async function signOut(): Promise<void> {
+  // On a custom domain (ADR 0063): this session and the sign-in it came from.
+  if (await currentCustomHost()) {
+    const ended = await endHeldSession();
+    if (ended) noteSignIn("auth.signed_out", ended, await headers());
+    redirect("/sign-in");
+  }
   // In a session as a member (ADR 0030), signing out ends that session, and only that: the
   // browser's own sign-in, if any, is left alone.
   if (await endCurrentOperateAs()) redirect("/operate-as/ended");
