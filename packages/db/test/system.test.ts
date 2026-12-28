@@ -198,6 +198,21 @@ describe.runIf(adminUrl)("systemDatabase.dueSyncs", () => {
     expect(skipping.map((d) => d.workspaceId)).toEqual([B, B]);
   });
 
+  it("gives a workspace its own number of turns, after everyone's earlier ones", async () => {
+    const turns = (workspaceTurns: Record<string, number>, limit = 100) =>
+      system.dueSyncs({
+        providers: ["google-ads"],
+        everyMinutes: 60,
+        perWorkspace: 2,
+        workspaceTurns,
+        limit,
+      });
+    expect((await turns({ [A]: 3 })).map((d) => d.workspaceId)).toEqual([A, B, A, B, A]);
+    // Its extra turn is the first to go when the pass is full.
+    expect((await turns({ [A]: 3 }, 4)).map((d) => d.workspaceId)).toEqual([A, B, A, B]);
+    expect((await turns({ [A]: 1 })).map((d) => d.workspaceId)).toEqual([A, B, B]);
+  });
+
   it("finds nothing for providers the worker can't run", async () => {
     expect(
       await system.dueSyncs({ providers: [], everyMinutes: 60, perWorkspace: 5, limit: 5 }),

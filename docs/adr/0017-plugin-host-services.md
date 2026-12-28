@@ -35,17 +35,18 @@ checked, locked, counted or shown.
 
 **How each one fails.** A service's failure mode is part of its contract.
 
-| Service                         | Asked                                                             | If it throws or fails                                                                                  |
-| ------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `masterKeyring`                 | Worker: at startup. Web: when the vault is first needed.          | Throws or takes over 30 s: the worker exits; the web app retries on next use.                          |
-| `auth.allowSignUp`              | On a password sign-up, under the lock that serializes sign-ups.   | Fails closed: no account is made.                                                                      |
-| `auth.allowSocialSignUp`        | On a Google or Microsoft sign-up.                                 | Fails closed: no account is made.                                                                      |
-| `slugPolicy`                    | When someone makes a workspace (not the demo), after core checks. | Fails closed: the slug is refused.                                                                     |
-| `brandAllowance` (1)            | When a brand is added, in its transaction, under a lock.          | Fails closed: the brand isn't added.                                                                   |
-| `workspaceAccess` (1)           | Once per request for the workspace being viewed.                  | Fails open: the workspace stays fully usable, and the error is logged.                                 |
-| `workspaceLinks` (1)            | On each page of the workspace.                                    | No host links show, and the error is logged.                                                           |
-| `auditLog` (2)                  | Before a change's transaction, once a minute per workspace.       | The last answer stands in, or yes with none; the change always goes ahead ([0061](0061-audit-log.md)). |
-| `GET /api/auth/get-session` (1) | By a host's own pages on the shared host.                         | Not a service: a core endpoint that stays enabled (below).                                             |
+| Service                         | Asked                                                                    | If it throws or fails                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `masterKeyring`                 | Worker: at startup. Web: when the vault is first needed.                 | Throws or takes over 30 s: the worker exits; the web app retries on next use.                          |
+| `auth.allowSignUp`              | On a password sign-up, under the lock that serializes sign-ups.          | Fails closed: no account is made.                                                                      |
+| `auth.allowSocialSignUp`        | On a Google or Microsoft sign-up.                                        | Fails closed: no account is made.                                                                      |
+| `slugPolicy`                    | When someone makes a workspace (not the demo), after core checks.        | Fails closed: the slug is refused.                                                                     |
+| `brandAllowance` (1)            | When a brand is added, in its transaction, under a lock.                 | Fails closed: the brand isn't added.                                                                   |
+| `workspaceAccess` (1)           | Once per request for the workspace being viewed.                         | Fails open: the workspace stays fully usable, and the error is logged.                                 |
+| `workspaceLinks` (1)            | On each page of the workspace.                                           | No host links show, and the error is logged.                                                           |
+| `auditLog` (2)                  | Before a change's transaction, once a minute per workspace.              | The last answer stands in, or yes with none; the change always goes ahead ([0061](0061-audit-log.md)). |
+| `syncConcurrency` (3)           | Worker: per workspace on each dispatch. Web: when someone starts a sync. | Two syncs at once, the default, and the error is logged ([0008](0008-jobs.md)).                        |
+| `GET /api/auth/get-session` (1) | By a host's own pages on the shared host.                                | Not a service: a core endpoint that stays enabled (below).                                             |
 
 - `masterKeyring` must settle within `KEYRING_TIMEOUT_MS` (30 seconds), or the attempt fails and
   a keyring that arrives later is dropped without being closed: the host bounds its own startup,
@@ -69,6 +70,9 @@ checked, locked, counted or shown.
 `workspaceAccess` and the documented session check in #67.
 
 (2) Added with the audit log, ADR 0061.
+
+(3) Added with its fairness rules in ADR 0008, "Amended at build". Over 2 seconds
+(`SYNC_CONCURRENCY_TIMEOUT_MS`), or an answer that isn't a whole number of at least 1, is a failure.
 
 **What breaks a service.** Each of these is a breaking change:
 

@@ -694,6 +694,18 @@ export interface HostServices {
    */
   rateLimiter?: (spec: RateLimitSpec) => RateLimiter;
   /**
+   * How many syncs and backfills the workspace may run at once, in place of
+   * SYNC_CONCURRENCY_DEFAULT (2): a whole number from 1. Over SYNC_CONCURRENCY_MAX (10) counts as
+   * 10. The worker asks once per workspace each time it dispatches scheduled syncs, and queues up
+   * to that many of its connections; the web app asks when someone starts a sync or a backfill. The
+   * number goes with each sync as it's queued, so a change applies to the next ones queued. It's a
+   * limit, not a promise: a worker has four slots, and a number over 2 is also cut to three for
+   * each worker running, so one workspace never takes every slot (ADR 0008). A throw, a rejection,
+   * any other answer, or none within SYNC_CONCURRENCY_TIMEOUT_MS is logged and counts as 2, so
+   * syncs go on.
+   */
+  syncConcurrency?: (workspace: HostWorkspace) => number | Promise<number>;
+  /**
    * Told when a session as a member starts and when it ends (ADR 0030), so the host can show the
    * workspace's owners an activity entry. At the start (`endedAt` null) it's asked after the core
    * records the session and before `sessions.operateAs` returns the link: a throw, a rejection or
@@ -919,6 +931,47 @@ export function askAuditLog(
       return answer;
     });
   return Promise.race([asked, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How many syncs a workspace may run at once unless a host says otherwise. */
+export const SYNC_CONCURRENCY_DEFAULT = 2;
+/** The most syncs a workspace may run at once, whatever a host answers. */
+export const SYNC_CONCURRENCY_MAX = 10;
+/** How long the core waits for a host's syncConcurrency before going by the default. */
+export const SYNC_CONCURRENCY_TIMEOUT_MS = 2_000;
+
+/**
+ * How many syncs the host lets a workspace run at once, at most SYNC_CONCURRENCY_MAX. Never
+ * rejects: a throw, an answer that isn't a whole number of at least 1, or none within `timeoutMs`
+ * goes to `onError`, and the answer is SYNC_CONCURRENCY_DEFAULT. With no hook it's undefined.
+ */
+export async function askSyncConcurrency(
+  hook: HostServices["syncConcurrency"],
+  workspace: HostWorkspace,
+  onError: (error: unknown) => void,
+  timeoutMs = SYNC_CONCURRENCY_TIMEOUT_MS,
+): Promise<number | undefined> {
+  if (!hook) return undefined;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's syncConcurrency took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const asked = Promise.resolve().then(() => hook({ id: workspace.id, slug: workspace.slug }));
+  try {
+    const answer: unknown = await Promise.race([asked, timeout]);
+    if (!Number.isInteger(answer) || (answer as number) < 1) {
+      throw new TypeError("the host's syncConcurrency must answer a whole number of at least 1");
+    }
+    return Math.min(answer as number, SYNC_CONCURRENCY_MAX);
+  } catch (error) {
+    onError(error);
+    return SYNC_CONCURRENCY_DEFAULT;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** How long the core waits for a host's report templates before listing without them. */

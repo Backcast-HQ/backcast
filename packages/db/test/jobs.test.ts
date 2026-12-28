@@ -1,7 +1,7 @@
 // The jobs schema (ADR 0008): installed by the migrate step as the owner, used by backcast_app with
 // row rights only, and refused at runtime when it isn't installed.
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -15,6 +15,7 @@ import {
   createSyncQueue,
   queueSync,
   queueBackfill,
+  syncRoom,
   sendJob,
   workJob,
 } from "../src/index.ts";
@@ -99,10 +100,54 @@ describe.runIf(adminUrl)("jobs", () => {
       expect(job?.singletonKey).toBe(sync.connectionId);
       // Another connection queues beside it.
       expect(await queueSync(boss, { ...sync, connectionId: randomUUID() })).toBeTruthy();
+      expect(job).toMatchObject({ groupId: sync.workspaceId, groupTier: null });
     } finally {
       await boss.stop({ graceful: false, close: true });
     }
   });
+
+  it("sends a host's number with the job, cut to leave a slot free on each running worker", async () => {
+    const start = async () => {
+      const boss = jobQueue(db.appUrl, { heartbeatSeconds: 1 });
+      boss.on("error", () => {});
+      await boss.start();
+      return boss;
+    };
+    const [boss, other] = [await start(), await start()];
+    try {
+      await createSyncQueue(boss);
+      const range = { from: "2026-01-01", to: "2026-01-31" };
+      const tiers = async (n: number) => {
+        const ids = () => ({ workspaceId: randomUUID(), connectionId: randomUUID() });
+        const sent = [
+          await queueSync(boss, ids(), n),
+          await queueBackfill(boss, { ...ids(), ...range }, n),
+        ];
+        const found = sent.map((id) => boss.getJobById(jobs.syncConnection.name, id ?? ""));
+        return (await Promise.all(found)).map((job) => job?.groupTier);
+      };
+      // No worker heard from yet: nothing over the usual two.
+      expect(await syncRoom(boss)).toBe(0);
+      expect(await tiers(5)).toEqual(["2", "2"]);
+      expect(await tiers(1)).toEqual(["1", "1"]);
+
+      // Polls once now, finding nothing to do that matters here, then not again in this test.
+      const slots = { localConcurrency: 4, pollingIntervalSeconds: 600 };
+      const work = (b: typeof boss) => workJob(b, jobs.syncConnection, async () => {}, slots);
+      await work(boss);
+      await vi.waitFor(async () => expect(await syncRoom(boss)).toBe(3), 20_000);
+      expect(await tiers(5)).toEqual(["3", "3"]);
+      await work(other);
+      await vi.waitFor(async () => expect(await syncRoom(boss)).toBe(6), 20_000);
+      expect(await tiers(5)).toEqual(["5", "5"]);
+      // A worker that stops takes its slots with it.
+      await other.stop({ graceful: true, close: true });
+      expect(await syncRoom(boss)).toBe(3);
+    } finally {
+      await other.stop({ graceful: false, close: true });
+      await boss.stop({ graceful: false, close: true });
+    }
+  }, 60_000);
 
   it("queues a backfill under the connection's sync key, never beside a waiting sync", async () => {
     const boss = jobQueue(db.appUrl);
