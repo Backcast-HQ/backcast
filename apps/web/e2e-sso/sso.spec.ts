@@ -318,6 +318,8 @@ test("a link can't sign someone out and into another account without asking", as
   await expect(heading(page, "Switch accounts?")).toBeVisible();
   const card = page.getByRole("main");
   for (const says of [ADA, theirs, "Customer"]) await expect(card).toContainText(says);
+  // On once the token has left the address for the form.
+  await expect(page.getByRole("button", { name: "Switch accounts" })).toBeEnabled();
   expect(new URL(page.url()).hash).toBe("");
   await expectAccessible(page);
   await screenshot(page, info, "sso-switch-accounts");
@@ -327,9 +329,21 @@ test("a link can't sign someone out and into another account without asking", as
   await page.goto(`${elsewhere}/`);
   await expect(heading(page, "Brands")).toBeVisible();
 
-  // Meant it: signed out of the one, and in to the other's one workspace.
-  await page.goto(link);
-  await page.getByRole("button", { name: "Switch accounts" }).click();
+  // Meant it: signed out of the one, and in to the other's one workspace. Until the page's scripts have
+  // put the token in the form, sending it would only fail, so the button can't be pressed yet.
+  let load = () => {};
+  const loaded = new Promise<void>((done) => (load = done));
+  await page.route("**/_next/static/**", async (route) => {
+    const script = route.request().resourceType() === "script";
+    if (script && page.url().includes("switch=")) await loaded;
+    await route.continue();
+  });
+  await page.goto(link, { waitUntil: "commit" });
+  // By its text, since `next dev` hides a page until its scripts have loaded.
+  const over = page.locator("button", { hasText: "Switch accounts" });
+  await expect(over).toBeDisabled();
+  load();
+  await over.click();
   await expect(page).toHaveURL(`${own}/`);
   // Their first visit opens a walkthrough, over the menu.
   await asSystem((c) =>

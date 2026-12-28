@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@backcast/ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Asked before a provider's sign-in replaces the one this browser has (ADR 0064), whichever link began
@@ -17,10 +17,13 @@ export function SwitchForm({
   workspace: string;
 }) {
   const token = useRef<HTMLInputElement>(null);
+  // Sent before the token is in the form, the sign-in would only fail, so the button waits for it.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!token.current || !window.location.hash) return;
     token.current.value = window.location.hash.slice(1);
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setReady(true);
   }, []);
   return (
     <>
@@ -33,7 +36,7 @@ export function SwitchForm({
       <form method="post" action="/auth/handoff/finish" className="flex flex-col gap-2">
         <input ref={token} type="hidden" name="token" />
         <input type="hidden" name="switch" value="1" />
-        <Button type="submit" className="w-full">
+        <Button type="submit" disabled={!ready} className="w-full">
           Switch accounts
         </Button>
         <Button asChild variant="secondary" className="w-full">
