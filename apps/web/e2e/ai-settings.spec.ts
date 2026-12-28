@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await screenshot(page, info, `ai-settings-dialog-${theme}`, { fullPage: false });
 
       await form.getByRole("button", { name: "Save" }).click();
-      await expect(toast(page)).toHaveText("Saved the AI settings.");
+      await expect(toast(page)).toHaveText("AI settings saved.");
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(card.getByText("Set up", { exact: true })).toBeVisible();
       await expect(card.getByText("OpenAI-compatible")).toBeVisible();
@@ -99,7 +99,7 @@ test("never shows the key, and a provider's refusal never repeats it", async ({ 
 
     await form.getByLabel("Model").fill("e2e-tools");
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(toast(page)).toHaveText("Saved the AI settings.");
+    await expect(toast(page)).toHaveText("AI settings saved.");
     await expect(card.getByText("Saved, encrypted")).toBeVisible();
     expect(await page.content()).not.toContain(good);
 
@@ -134,11 +134,11 @@ test("removes the settings", async ({ page }) => {
     await card.getByRole("button", { name: "Set up" }).click();
     const form = await fillLocal(page, "e2e-tools");
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(toast(page)).toHaveText("Saved the AI settings.");
+    await expect(toast(page)).toHaveText("AI settings saved.");
 
     await card.getByRole("button", { name: "Remove" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove settings" }).click();
-    await expect(toast(page)).toHaveText("Removed the AI settings.");
+    await expect(toast(page)).toHaveText("AI settings removed.");
     await expect(card.getByText("Not set up", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Provider" })).toBeFocused();
   });

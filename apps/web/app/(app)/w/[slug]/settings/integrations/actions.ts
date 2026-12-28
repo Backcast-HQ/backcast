@@ -276,10 +276,6 @@ export const addWorkspaceLoginAction = workspaceAction(
   },
 );
 
-export interface RemoveLoginState {
-  error?: string;
-}
-
 /**
  * Removes a workspace login from Integrations (ADR 0010, "Removing a login"), after the person saw
  * which connections it would leave with no login and confirmed. Those stay, with their history,
@@ -289,9 +285,9 @@ export interface RemoveLoginState {
 export const removeWorkspaceLoginAction = workspaceAction(
   asError,
   async function removeWorkspaceLoginAction(
-    _prev: RemoveLoginState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<RemoveLoginState> {
+  ): Promise<ActionResult> {
     const parsed = mapTarget.safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "That login wasn't found." };
     const { slug, loginId } = parsed.data;
@@ -307,8 +303,7 @@ export const removeWorkspaceLoginAction = workspaceAction(
   },
 );
 
-export interface MapFormState {
-  error?: string;
+export interface MapFormState extends ActionResult {
   /** How each account went. Names are shown as text. */
   results?: { accountId: string; name: string; brand: string; ok: boolean; message?: string }[];
 }

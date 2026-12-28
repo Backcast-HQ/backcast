@@ -13,11 +13,10 @@ import {
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { type ActionResult } from "../../../../../../lib/action-result.ts";
 
-export interface McpKeyState {
+export interface McpKeyState extends ActionResult {
   /** The whole MCP key, shown once. Lives only in this response; never stored or logged. */
   token?: string;
   keyId?: string;
-  error?: string;
   field?: KeyField;
   /** What was picked, kept after an error so a retry doesn't widen the key. */
   scope?: string;

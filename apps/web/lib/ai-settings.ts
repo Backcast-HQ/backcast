@@ -16,11 +16,11 @@ import {
 import { Secret } from "@backcast/core";
 import { canKeepKey, type AiSettings, type AiSettingsInput } from "@backcast/db";
 import { normalBaseUrl, type AiField, type AiSettingsForm } from "./ai-forms.ts";
+import type { ActionResult } from "./action-result.ts";
 
-export interface TestState {
+export interface TestState extends ActionResult {
   /** What the test found, to show beside the button. */
   result?: { ok: boolean; message: string };
-  error?: string;
   field?: AiField;
 }
 
