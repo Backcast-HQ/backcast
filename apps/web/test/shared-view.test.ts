@@ -196,6 +196,7 @@ describe.runIf(adminUrl)("openShareLink", () => {
     // under that workspace's RLS, finds no brand, and counts nothing on the real link.
     const forged = {
       workspaceId: other,
+      workspaceSlug: "other",
       linkId,
       brandId: brand,
       view: { kind: "brand_report" as const, brandId: brand, controls: { month: "latest" } },

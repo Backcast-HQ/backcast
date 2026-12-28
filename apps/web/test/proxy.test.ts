@@ -101,6 +101,17 @@ describe("without workspace subdomains", () => {
     expect(from("203.0.113.8").status).not.toBe(429);
   });
 
+  it("leaves a logo its own stricter policy, a host frame's too", () => {
+    for (const path of ["/r/abc_def/logo", "/r/abc_def/frame-logo"]) {
+      const res = proxy(request(`${BASE}${path}`));
+      expect(passed(res), path).toBe(true);
+      expect(res.headers.has("content-security-policy"), path).toBe(false);
+    }
+    expect(proxy(request(`${BASE}/r/abc_def`)).headers.get("content-security-policy")).toContain(
+      "img-src 'self' data: blob:;",
+    );
+  });
+
   it("without a trusted proxy, limits each link rather than everyone together", () => {
     const open = (id: string) => proxy(request(`${BASE}/r/${id}_${"s".repeat(43)}`));
     for (let i = 0; i < 60; i++) expect(open("aaaaaaaaaaaaaaaa").status).not.toBe(429);

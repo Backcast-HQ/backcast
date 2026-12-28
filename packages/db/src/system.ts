@@ -102,6 +102,8 @@ export interface InvitationView {
 /** What an open share link may show: one view of one brand in one workspace (ADR 0020). */
 export interface SharedLinkScope {
   workspaceId: string;
+  /** For asking a host about the workspace, never shown. */
+  workspaceSlug: string;
   linkId: string;
   brandId: string;
   view: ShareView;
@@ -335,6 +337,7 @@ export function systemDatabase(
       const [row] = await db
         .select({
           workspaceId: shareLinks.workspaceId,
+          workspaceSlug: workspaces.slug,
           linkId: shareLinks.linkId,
           brandId: shareLinks.brandId,
           viewKind: shareLinks.viewKind,
@@ -361,6 +364,7 @@ export function systemDatabase(
       if (row.expiresAt && row.expiresAt <= now) return null;
       return {
         workspaceId: row.workspaceId,
+        workspaceSlug: row.workspaceSlug,
         linkId: row.linkId,
         brandId: row.brandId,
         view: { kind: row.viewKind, id: row.viewId, controls: row.controls },

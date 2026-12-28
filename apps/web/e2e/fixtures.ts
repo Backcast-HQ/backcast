@@ -51,12 +51,20 @@ export function databaseUrl(): string {
   return url;
 }
 
-export async function inDemo(fn: (client: pg.Client) => Promise<void>): Promise<void> {
+export function inDemo(fn: (client: pg.Client) => Promise<void>): Promise<void> {
+  return inWorkspace(DEMO_WORKSPACE_ID, fn);
+}
+
+/** The same, in another workspace. */
+export async function inWorkspace(
+  workspaceId: string,
+  fn: (client: pg.Client) => Promise<void>,
+): Promise<void> {
   const client = new pg.Client({ connectionString: databaseUrl() });
   await client.connect();
   try {
     await client.query("begin");
-    await client.query("select set_config('app.workspace_id', $1, true)", [DEMO_WORKSPACE_ID]);
+    await client.query("select set_config('app.workspace_id', $1, true)", [workspaceId]);
     await fn(client);
     await client.query("commit");
   } finally {
@@ -935,35 +943,37 @@ export async function removeSeededReport(reportId: string): Promise<void> {
  * A brand-level share link as an earlier version made it (ADR 0020's `brand_report` or
  * `brand_overview`), written straight to the table: the app no longer offers them, but links already
  * sent keep opening until they're revoked. Returns its path, `/r/<token>`. Its sealed copy is a
- * placeholder, since opening a link never reads it.
+ * placeholder, since opening a link never reads it. In the demo, or `where` says.
  */
 export async function seedBrandLink(
   kind: "brand_report" | "brand_overview",
   controls: Record<string, unknown>,
   label: string,
+  where = { workspaceId: DEMO_WORKSPACE_ID, brandId: DEMO_BRAND_ID },
 ): Promise<string> {
-  return seedLink(kind, DEMO_BRAND_ID, controls, label);
+  return seedLink(kind, where.brandId, controls, label, where);
 }
 
-/** A share link to any view of the demo brand; returns its path. */
+/** A share link to any view of a brand, the demo's unless `where` says; returns its path. */
 async function seedLink(
   kind: "brand_report" | "brand_overview" | "saved_report",
   viewId: string,
   controls: Record<string, unknown>,
   label: string,
+  where = { workspaceId: DEMO_WORKSPACE_ID, brandId: DEMO_BRAND_ID },
 ): Promise<string> {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   const linkId = [...randomBytes(16)].map((b) => alphabet[b % 36]).join("");
   const secret = randomBytes(32).toString("base64url");
-  await inDemo((c) =>
+  await inWorkspace(where.workspaceId, (c) =>
     c
       .query(
-        // Made by the e2e user, a member of the demo workspace, so it's theirs to see and revoke.
+        // Made by the e2e user, a member of the workspace, so it's theirs to see and revoke.
         "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed, created_by) values ($1, $2, $3, $4, $9, $5, $6, $7, 'e2e-placeholder', (select id from users where email = $8))",
         [
-          DEMO_WORKSPACE_ID,
+          where.workspaceId,
           linkId,
-          DEMO_BRAND_ID,
+          where.brandId,
           kind,
           JSON.stringify(controls),
           label,

@@ -7,12 +7,17 @@ import Link from "next/link";
 import { PageHeader } from "../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../../../components/list.tsx";
+import { frameTitle } from "../../../../lib/frame-title.ts";
 import { isClient } from "../../../../lib/clients.ts";
 import { canAddBrands } from "../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../lib/workspace-hosts.ts";
 
-export const metadata: Metadata = { title: "Brands" };
+/** Named here in a host's frame: the layout's template covers only the pages under this one. */
+export async function generateMetadata({ params }: PageProps<"/w/[slug]">): Promise<Metadata> {
+  const name = await frameTitle((await params).slug);
+  return { title: name ? { absolute: `Brands · ${name}` } : "Brands" };
+}
 
 /** The workspace's brands: name, reporting currency and time zone. */
 export default async function BrandsPage({ params }: PageProps<"/w/[slug]">) {

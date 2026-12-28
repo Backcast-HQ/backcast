@@ -13,6 +13,7 @@ import { SharedFrame } from "../../../components/shared-frame.tsx";
 import { ViewControls } from "../../../components/view-controls.tsx";
 import { appNow } from "../../../lib/clock.ts";
 import { getDb, getSystemDb } from "../../../lib/db.ts";
+import { askFrame } from "../../../lib/frame.ts";
 import { pickLocale } from "../../../lib/locale.ts";
 import { monthLabel, recentMonths } from "../../../lib/report.ts";
 import { asksForPaper, openShareLink, type ReaderParams } from "../../../lib/shared-view.ts";
@@ -73,10 +74,16 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   if (!opened) notFound();
   const { data } = opened;
   const locale = pickLocale((await headers()).get("accept-language"));
-  // The logo through the link's own route, which checks the token as this page does.
+  // The logos through the link's own routes, which check the token as this page does.
+  const link = `/r/${encodeURIComponent((await props.params).token)}`;
+  const hosted = await askFrame(
+    { id: opened.scope.workspaceId, slug: opened.scope.workspaceSlug },
+    { id: data.brand.id, name: data.brand.name },
+  );
+  const frame = hosted && { ...hosted, src: `${link}/frame-logo` };
   const logo = data.brand.logo
     ? {
-        src: `/r/${encodeURIComponent((await props.params).token)}/logo`,
+        src: `${link}/logo`,
         background: data.brand.logoBackground,
       }
     : null;
@@ -89,6 +96,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
         brand={data.brand.name}
         accent={data.brand.accentColor}
         logo={logo}
+        frame={frame}
         print={paper}
       >
         <PageHeader
@@ -119,6 +127,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
         brand={data.brand.name}
         accent={data.brand.accentColor}
         logo={logo}
+        frame={frame}
         print={paper}
       >
         <PageHeader eyebrow={data.brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
@@ -136,7 +145,13 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
     );
   }
   return (
-    <SharedFrame brand={data.brand.name} accent={data.brand.accentColor} logo={logo} print={paper}>
+    <SharedFrame
+      brand={data.brand.name}
+      accent={data.brand.accentColor}
+      logo={logo}
+      frame={frame}
+      print={paper}
+    >
       <PageHeader eyebrow="Overview" title={data.brand.name} />
       {printing}
       {paper ? null : (

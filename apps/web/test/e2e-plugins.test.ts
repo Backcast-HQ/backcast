@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   e2ePlugins,
   E2E_HOST_LINKS,
+  E2E_FRAME,
+  E2E_FRAME_PREFIX,
   E2E_HOST_LINKS_PREFIX,
   E2E_SCOPES_PREFIX,
 } from "../lib/e2e-plugins.ts";
@@ -21,6 +23,14 @@ describe("the browser checks' stand-in host", () => {
       E2E_HOST_LINKS,
     );
     expect(await links({ id: "w", slug: "demo" }, "owner")).toEqual([]);
+  });
+
+  it("frames only its own workspaces", async () => {
+    const [host] = e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on" });
+    const frame = host?.services?.frame;
+    if (!frame) throw new Error("no frame");
+    expect(await frame({ id: "w", slug: `${E2E_FRAME_PREFIX}x` })).toBe(E2E_FRAME);
+    expect(await frame({ id: "w", slug: "demo" })).toBeNull();
   });
 
   it("offers brand scopes only in its own workspaces", async () => {

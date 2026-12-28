@@ -190,6 +190,7 @@ describe.runIf(adminUrl)("published reports and share links for plugins", () => 
     expect(await system.shareLinkByToken(tokenOf(made.path), NOW)).toEqual({
       workspaceId: A,
       linkId: made.linkId,
+      workspaceSlug: "plugin-a",
       brandId: brandA,
       view: { kind: "saved_report", id: published, controls: {} },
     });

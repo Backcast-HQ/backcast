@@ -14,6 +14,7 @@ const WHOLE_WORKSPACE: Record<string, string> = {
   "app/(app)/actions.ts": "adds someone to the demo workspace, before they're a member",
   "app/api/shopify/webhooks/[workspaceId]/[appId]/route.ts": "Shopify's privacy requests",
   "app/r/[token]/logo/route.ts": "a share link's one brand",
+  "app/r/[token]/frame-logo/route.ts": "a share link's one brand, for its name",
   "lib/shared-view.ts": "a share link's one view",
   "lib/mcp/tools.ts": "asReader: an API key; a person goes through withMember beside it",
   "lib/query-api.ts": "an API key's query log row",

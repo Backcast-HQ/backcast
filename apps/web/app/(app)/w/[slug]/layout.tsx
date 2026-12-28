@@ -1,5 +1,6 @@
 import { logoUrl } from "../../../../lib/brand-theme.ts";
 import { getAiSettings, listBrands, walkthroughSeen, workspaceDeletion } from "@backcast/db";
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { BrandNav } from "../../../../components/brand-nav.tsx";
 import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
@@ -9,6 +10,8 @@ import { UpdateBanner } from "../../../../components/update-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
 import { isClient } from "../../../../lib/clients.ts";
 import { getDb } from "../../../../lib/db.ts";
+import { clientFrame } from "../../../../lib/frame.ts";
+import { frameTitle } from "../../../../lib/frame-title.ts";
 import { currentOperateAs } from "../../../../lib/operate-as.ts";
 import { walkthroughFeatures, walkthroughSteps } from "../../../../lib/walkthrough.ts";
 import { currentUpdateNotice } from "../../../../lib/update-notice.ts";
@@ -19,6 +22,12 @@ import { sharedUrl, workspaceDomain, workspacePath } from "../../../../lib/works
 import { workspaceNav } from "../../../../lib/workspace-nav.ts";
 import { deletionDate } from "../../../../lib/workspace-deletion-copy.ts";
 
+/** In a host's frame (ADR 0063), a client's tabs name whose app it is, not Backcast. */
+export async function generateMetadata({ params }: LayoutProps<"/w/[slug]">): Promise<Metadata> {
+  const name = await frameTitle((await params).slug);
+  return name ? { title: { default: name, template: `%s · ${name}` } } : {};
+}
+
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
@@ -26,7 +35,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const jar = await cookies();
   const operating = await currentOperateAs();
   const client = isClient(workspace.role);
-  const [links, access, { brands, aiModel, deletion }, update, seen] = await Promise.all([
+  const [links, access, { brands, aiModel, deletion }, update, seen, frame] = await Promise.all([
     // The host's links lead to its own pages (billing, for one), which a session as a member
     // never reaches: none in a session, nor a read-only notice's link.
     // Nor does a client (ADR 0060), who has no business with the host.
@@ -54,10 +63,12 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     // the demo included: it's where most people first look around. Never in a session as a
     // member (ADR 0030), which is support staff looking, not the member.
     ctx.user.own ? walkthroughSeen(getDb().tenant, ctx.user.id) : true,
+    client ? clientFrame(workspace.id, workspace.slug) : null,
   ]);
   return (
     <SignedInShell
       nav={workspaceNav(workspace.slug, links, workspace.role)}
+      frame={frame && { ...frame, src: workspacePath(workspace.slug, "/frame-logo") }}
       // The walkthrough shows a team how to set a workspace up: none of it is a client's to do.
       {...(client
         ? {}

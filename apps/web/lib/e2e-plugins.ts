@@ -9,6 +9,20 @@ export const E2E_HOST_LINKS_PREFIX = "e2e-hostlinks-";
 /** Where the stand-in host offers brand scopes and the client role (ADR 0060). */
 export const E2E_SCOPES_PREFIX = "e2e-scopes-";
 
+/** Where the stand-in host puts its own frame on share links and what clients see (ADR 0063). */
+export const E2E_FRAME_PREFIX = "e2e-frame-";
+
+/** A 96 by 32 plum lozenge, as a host's logo. */
+const E2E_LOGO =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAgCAYAAADtwH1UAAAAoElEQVR42u3asRGAMAwEwS+HoSKqoP8MKiB+2WygAnw3HlvS5z6vQ/UqGxziIaAD/asIKEBfVkY2hL6UjGwOfbyM/Aj6SBn5KfQxMgJ6V0ZA78oI6F0ZAb0rI6B3ZQT0royA3pUR0LsyAnhXiBsw6AZ4A4a9AWQM+gWRMagPIGNQJ2wWZBpqGmofYCNmI2YnLBUhFSEXJBknGScbKh29Vr0l6qqBDYkpTwAAAABJRU5ErkJggg==";
+
+export const E2E_FRAME = {
+  name: "Example Agency",
+  logoUrl: E2E_LOGO,
+  footer: "Prepared by Example Agency. Questions? Ask <b>your team</b>.",
+  poweredBy: false,
+};
+
 /** The stand-in host's links: two with icons, one without, and one with an icon it doesn't know. */
 export const E2E_HOST_LINKS = [
   { label: "Billing", href: "https://host.example/billing", icon: "billing" },
@@ -28,7 +42,10 @@ export function e2ePlugins(
       services: {
         workspaceLinks: (workspace) =>
           workspace.slug.startsWith(E2E_HOST_LINKS_PREFIX) ? E2E_HOST_LINKS : [],
-        memberScopes: (workspace) => workspace.slug.startsWith(E2E_SCOPES_PREFIX),
+        memberScopes: (workspace) =>
+          workspace.slug.startsWith(E2E_SCOPES_PREFIX) ||
+          workspace.slug.startsWith(E2E_FRAME_PREFIX),
+        frame: (workspace) => (workspace.slug.startsWith(E2E_FRAME_PREFIX) ? E2E_FRAME : null),
       },
     }),
   ];

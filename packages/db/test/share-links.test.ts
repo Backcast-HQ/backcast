@@ -121,6 +121,7 @@ describe.runIf(adminUrl)("share links", () => {
 
     expect(await system.shareLinkByToken(made.token)).toEqual({
       workspaceId: A,
+      workspaceSlug: expect.any(String),
       linkId: made.linkId,
       brandId: brandA,
       view: { kind: "brand_report", id: brandA, controls: { month: "latest" } },
@@ -396,6 +397,7 @@ describe.runIf(adminUrl)("share links", () => {
       );
       expect(await system.shareLinkByToken(made.token)).toEqual({
         workspaceId: A,
+        workspaceSlug: expect.any(String),
         linkId: made.linkId,
         brandId: brandA,
         view: { kind: "saved_report", id: published, controls: {} },

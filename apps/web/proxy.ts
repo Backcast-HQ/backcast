@@ -37,9 +37,10 @@ const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
 // An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
 const UNSUBSCRIBE = /^(?:\/api)?\/unsubscribe\/([^/]*)/;
-// A brand's logo, on a share link (/r/<token>/logo) or the team's (.../b/<id>/logo/<sha256>): it
+// A brand's logo, on a share link (/r/<token>/logo) or the team's (.../b/<id>/logo/<sha256>), and
+// the logo of a host's frame (.../frame-logo): it
 // sends a stricter policy of its own (lib/logo-response.ts).
-const OWN_POLICY = /\/logo(?:\/[0-9a-f]{64})?$/;
+const OWN_POLICY = /\/(?:frame-)?logo(?:\/[0-9a-f]{64})?$/;
 
 // A share link's page (ADR 0020) answers anyone, so each address may open so many a minute: enough
 // to read a report and change its month, too few to try tokens. Without a trusted proxy to say who's
@@ -76,7 +77,7 @@ function sharedPage(request: NextRequest, forwarded: Headers) {
   const link = unsubscribing?.[1]?.slice(0, 16) ?? request.nextUrl.pathname.slice(3, 19);
   const throttles = unsubscribing
     ? unsubscribeThrottles
-    : /^\/r\/[^/]+\/logo$/.test(request.nextUrl.pathname)
+    : /^\/r\/[^/]+\/(?:frame-)?logo$/.test(request.nextUrl.pathname)
       ? logoThrottles
       : pageThrottles;
   const wait = address

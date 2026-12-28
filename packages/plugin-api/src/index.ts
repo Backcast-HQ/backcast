@@ -610,6 +610,31 @@ export interface HostTemplate {
   locked: boolean;
 }
 
+/** The brand a share link shows, as `frame` is asked about it. */
+export interface HostFrameBrand {
+  id: string;
+  name: string;
+}
+
+/**
+ * The frame a host puts around what people outside the team see (ADR 0063). Names and footers are
+ * plain text: markup in them shows as typed.
+ */
+export interface HostFrame {
+  /**
+   * The logo: an https URL of a PNG, JPEG or WebP, or the same as a base64 `data:` URL, at most
+   * 512 KB and 32 to 4096 pixels a side, not animated. The core fetches it and serves it from its
+   * own address, so readers' browsers never reach yours. One it can't use leaves the name.
+   */
+  logoUrl?: string;
+  /** Whose page it is, at most 80 characters. */
+  name?: string;
+  /** A line at the foot of the page, at most 300 characters. */
+  footer?: string | null;
+  /** `false` takes "Powered by Backcast" off. Anything else keeps it. */
+  poweredBy: boolean;
+}
+
 /**
  * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
  * the core behaves as a self-hosted install. Each may be set by one plugin only.
@@ -746,6 +771,18 @@ export interface HostServices {
    * answers, enforced by the database, and an owner can always narrow, widen or remove them.
    */
   memberScopes?: (workspace: HostWorkspace) => boolean | Promise<boolean>;
+  /**
+   * The frame around what people outside the team see (ADR 0063): share links, and the app as a
+   * client (ADR 0060) sees it. Members see Backcast's. `brand` is the brand a share link shows, and
+   * absent for a client, who may have several. Asked as each page is drawn, so answer quickly.
+   *
+   * `null`, a throw, a rejection, an answer that isn't an object, or none within FRAME_TIMEOUT_MS
+   * gives the core's own frame. It's presentation only: it decides nothing about who sees what.
+   */
+  frame?: (
+    workspace: HostWorkspace,
+    brand?: HostFrameBrand,
+  ) => HostFrame | null | Promise<HostFrame | null>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -1026,6 +1063,28 @@ export function askMemberScopes(
     .then(() => service(workspace))
     .then((answer) => answer === true);
   return Promise.race([asked, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How long the core waits for a host's frame before drawing its own. */
+export const FRAME_TIMEOUT_MS = 2_000;
+
+/**
+ * Asks a host something a request waits for, failing if it takes longer than `timeoutMs`.
+ * `service` is the hook's name, for the error.
+ */
+export function askWithin<T>(
+  service: HostServiceName,
+  timeoutMs: number,
+  ask: () => T | Promise<T>,
+): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's ${service} took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  return Promise.race([Promise.resolve().then(ask), timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Two plugins set the same host service, or two share a name. Thrown at startup. */

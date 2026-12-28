@@ -233,6 +233,19 @@ export async function ageSession(cookie: string): Promise<boolean> {
   });
 }
 
+/** One query as backcast_system, which sees every workspace. */
+export async function systemQuery<R extends pg.QueryResultRow>(
+  text: string,
+  values: unknown[],
+): Promise<pg.QueryResult<R>> {
+  let result: pg.QueryResult<R> | undefined;
+  await asSystem(async (client) => {
+    result = await client.query<R>(text, values);
+  });
+  if (!result) throw new Error("DATABASE_SYSTEM_URL must be set for this check");
+  return result;
+}
+
 async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<boolean> {
   const url = systemUrl();
   if (!url) return false;
