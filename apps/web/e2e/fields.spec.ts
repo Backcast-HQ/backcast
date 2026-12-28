@@ -90,8 +90,9 @@ test("a field previews as it's written, refuses a broken pattern, and saves", as
   await expectFocusKept(page, card.getByRole("group", { name: /^Remove / }));
   await card.getByRole("button", { name: "Keep it" }).click();
   await expectFocusKept(page, card.getByRole("button", { name: "Remove field" }));
-  await card.getByRole("button", { name: "Remove field" }).click();
-  await card.getByRole("button", { name: "Remove", exact: true }).click();
+  // By keyboard: focus moves to a heading further up, and only a keyboard press scrolls to it.
+  await card.getByRole("button", { name: "Remove field" }).press("Enter");
+  await card.getByRole("button", { name: "Remove", exact: true }).press("Enter");
   await expect(card).toHaveCount(0);
   await expectFocusKept(page);
 });

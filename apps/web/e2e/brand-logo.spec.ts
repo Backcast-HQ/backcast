@@ -142,7 +142,8 @@ test("an admin uploads a logo, which the menu, brands list and share links show"
 
   // Removing it brings the initials back.
   await page.goto(SETTINGS);
-  await page.getByRole("button", { name: "Remove logo" }).click();
+  // By keyboard: focus moves to the heading above, and only a keyboard press scrolls to it.
+  await page.getByRole("button", { name: "Remove logo" }).press("Enter");
   await expect(toast(page)).toContainText("Logo removed.");
   await expectFocusKept(page);
   await expect(page.getByText("No logo yet")).toBeVisible();
