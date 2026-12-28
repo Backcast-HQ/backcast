@@ -19,6 +19,8 @@ import { checkDefinition, readDefinition, starterControls } from "@backcast/repo
 import { checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CUSTOM_GROUP } from "../lib/metric-builder.ts";
+import { loadCustomMetrics } from "../lib/metric-builder-data.ts";
 import { CUSTOM_METRICS_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
 import { runReportTab } from "../lib/report-run.ts";
 import { canShare, fileLabel, metricInfo, metricNames } from "../lib/report-view.ts";
@@ -120,6 +122,21 @@ describe.runIf(adminUrl)("reports with sources and custom metrics", () => {
   afterAll(async () => {
     await conn?.close();
     await db?.drop();
+  });
+
+  it("offers the metric builder each metric once, the brand's own last", async () => {
+    const { options } = await inA((tx) =>
+      loadCustomMetrics(
+        tx,
+        brandA,
+        { from: "2026-03-01", to: "2026-03-31" },
+        { now, formatTime: (at) => at.toISOString(), fields: new Map() },
+      ),
+    );
+    const keys = options.map((o) => o.key);
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+    expect(options.filter((o) => o.group === CUSTOM_GROUP).length).toBeGreaterThan(0);
+    expect(options.at(-1)?.group).toBe(CUSTOM_GROUP);
   });
 
   it("offers each metric by its source, then the brand's custom metrics, and never a bare key", async () => {
