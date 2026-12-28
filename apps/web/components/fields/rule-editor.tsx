@@ -28,7 +28,7 @@ import {
 } from "../../lib/fields.ts";
 
 export const selectClass =
-  "h-10 rounded-md border border-border-strong bg-surface px-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
+  "h-10 rounded-md border border-border-strong bg-surface px-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--focus-halo)] focus-visible:outline-none aria-invalid:border-danger";
 
 interface Props {
   rules: FieldRule[];

@@ -84,7 +84,23 @@ function failures(t: Readonly<ThemeTokens>): string[] {
   need("notice icon", t.info, t["info-bg"], GRAPHIC_CONTRAST);
   need("notice text", t["info-text"], t["info-bg"], TEXT_CONTRAST);
   need("muted on hover", t.muted, t["ghost-hover"], TEXT_CONTRAST);
+  need(
+    "hovered border on its fill",
+    t["secondary-hover-border"],
+    t["secondary-hover"],
+    GRAPHIC_CONTRAST,
+  );
+  if (
+    contrast(t["secondary-hover-border"], t.surface) <= contrast(t["border-strong"], t.surface) ||
+    deltaE(t["secondary-hover-border"], t["border-strong"]) < 0.04
+  ) {
+    out.push(
+      `hovering a border doesn't strengthen it: ${t["border-strong"]} ${t["secondary-hover-border"]}`,
+    );
+  }
   for (const p of pages) {
+    need("field border", t["border-strong"], p, GRAPHIC_CONTRAST);
+    need("hovered border", t["secondary-hover-border"], p, GRAPHIC_CONTRAST);
     need("link", t.action, p, TEXT_CONTRAST);
     need("focus", t.focus, p, GRAPHIC_CONTRAST);
     need("info icon", t.info, p, GRAPHIC_CONTRAST);

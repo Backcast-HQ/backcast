@@ -186,7 +186,7 @@ function TemplateCard({
       className={cn(
         "relative flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5",
         !pending && "hover:border-border-strong hover:bg-secondary-hover",
-        "has-[button:focus-visible]:border-focus has-[button:focus-visible]:shadow-[0_0_0_3px_var(--secondary-hover-border)]",
+        "has-[button:focus-visible]:border-focus has-[button:focus-visible]:shadow-[0_0_0_3px_var(--focus-halo)]",
         // Forced colors drop the shadow and repaint borders: an outline still shows focus there.
         "has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-transparent",
         sending && "border-focus",

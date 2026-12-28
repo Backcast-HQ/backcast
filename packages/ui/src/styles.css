@@ -9,6 +9,10 @@
  * and progress, never buttons, links or errors. Status colors always come with a word or icon.
  * Targets are a dashed ink line.
  *
+ * What each must clear, against what it's drawn on, is in docs/ui.md and held by
+ * packages/branding/test/contour.test.ts. Light's --border-strong, --viz-3, --viz-4 and --target are
+ * the kit's a little darker, and dark's --border-strong lighter, to reach 3:1.
+ *
  * Import after `tailwindcss`. The app adds `@source` for this package so its classes are built.
  */
 
@@ -19,7 +23,7 @@
   --surface: #ffffff;
   --sunken: #e9eeea;
   --border: #dce3dd;
-  --border-strong: #c2ccc5;
+  --border-strong: #878e89;
   --text: #16302a;
   --text-2: #34493f;
   --muted: #56675f;
@@ -30,11 +34,12 @@
   --action-text: #ffffff;
   --ghost-hover: #e9eeea;
   --secondary-hover: #eef4f1;
-  --secondary-hover-border: #afcbbf;
+  --secondary-hover-border: #647e73;
   --nav-active: #1f4a3f;
   --nav-active-text: #ffffff;
   --focus: #2f6b5a;
-  --target: #e37a5c;
+  --focus-halo: #afcbbf;
+  --target: #db7659;
   --target-text: #a84b2f;
   --success: #3d6630;
   --success-bg: #e6efe0;
@@ -63,15 +68,15 @@
   --chart-grid: #dce3dd;
   --viz-1: #2f6b5a;
   --viz-2: #3a6ea5;
-  --viz-3: #c98a12;
-  --viz-4: #7fa35b;
+  --viz-3: #c38611;
+  --viz-4: #7a9c57;
   --viz-5: #7a6aa8;
   --viz-6: #6f8178;
 }
 
 /*
  * Dark, from the kit's dark dashboard. Not in the kit, derived from its scales: --disabled,
- * --ghost-hover, --secondary-hover*, --danger-hover, the --info-* notice colors and --viz-5.
+ * --ghost-hover, --secondary-hover*, --focus-halo, --danger-hover, the --info-* notice colors and --viz-5.
  *
  * The --info-* notice colors come from the Spruce scale in both themes, on purpose: the kit's
  * Glacier blue banner clashed with the green UI, most of all in dark mode. Glacier stays a chart
@@ -84,7 +89,7 @@
   --surface: #142622;
   --sunken: #0f201c;
   --border: #24403a;
-  --border-strong: #335a50;
+  --border-strong: #43776a;
   --text: #e8eeea;
   --text-2: #c2ccc5;
   --muted: #95a9a0;
@@ -99,6 +104,7 @@
   --nav-active: #1f4a3f;
   --nav-active-text: #e8eeea;
   --focus: #7fb3a1;
+  --focus-halo: #4f8e7a;
   --target: #f08e70;
   --target-text: #f5bba6;
   --success: #8dbb72;

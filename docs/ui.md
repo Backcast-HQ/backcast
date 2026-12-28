@@ -52,6 +52,24 @@ those names, never raw hex, so dark mode follows.
   `e2e/chart-tables.spec.ts`.
 - Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
 
+### What each token must clear
+
+WCAG asks 4.5:1 of text (1.4.3) and 3:1 of anything else someone has to see to use the page (1.4.11).
+`packages/branding/test/contour.test.ts` holds Contour's tokens to it in both themes, and
+`theme.test.ts` beside it holds every brand's theme to it, so change a color there and the test says
+what it broke.
+
+| Token                                                             | Against                                        | Least | Why                                                                                                |
+| ----------------------------------------------------------------- | ---------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------- |
+| `--text`, `--text-2`, `--muted`                                   | `--surface`, `--canvas`, `--sunken`            | 4.5:1 | It's read.                                                                                         |
+| `--action`, `--target-text`, `--success`, `--warning`, `--danger` | `--surface`, `--canvas`                        | 4.5:1 | Links and words in a color. A status color's own background too.                                   |
+| `--border-strong`                                                 | `--surface`, `--canvas`                        | 3:1   | A field's border is all that says where it is. `--border` only separates, so it needn't.           |
+| `--secondary-hover-border`                                        | the same, and its own fill `--secondary-hover` | 3:1   | And stronger than `--border-strong`, so an outline never fades under the pointer.                  |
+| `--focus`                                                         | every surface, the menu included               | 3:1   | The focus ring. `--focus-halo`, the soft ring round a focused field, is extra: the border says it. |
+| `--chart-line`, `--viz-1` to `--viz-6`, `--target`                | `--surface`                                    | 3:1   | Lines, bars and the target are drawn in cards. Never draw them straight on the canvas in light.    |
+
+`--disabled` clears neither: WCAG leaves out controls that are turned off.
+
 ## Theme
 
 People pick light or dark with the toggle at the foot of the menu; with no choice, the system
