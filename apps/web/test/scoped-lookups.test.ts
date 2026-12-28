@@ -10,6 +10,7 @@ import {
   connections,
   createField,
   createLookup,
+  deleteField,
   listBrandLookups,
   memberships,
   setMemberAccess,
@@ -244,5 +245,33 @@ describe.runIf(adminUrl)("a workspace's lookups, to someone held to one brand", 
     } finally {
       await inA((tx) => setMemberAccess(tx, sam, { role: "member", brandIds: [acorn] }));
     }
+  });
+
+  it("loads the Posts tab when the field it sorts by is deleted meanwhile", async () => {
+    const id = await inA((tx) =>
+      createField(tx, A, acorn, {
+        key: "a_short_lived_field",
+        label: "A short-lived field",
+        rules: [
+          { when: [{ field: "post.format", op: "is", value: "short" }], then: { value: "Shorts" } },
+        ],
+        fallback: { value: "Other" },
+      }),
+    );
+    let deleted: Promise<boolean> | undefined;
+    const tab = await inA((tx) => {
+      const query = {
+        field: "a_short_lived_field",
+        // Read once the fields are listed and before anything is queried by them.
+        get metric() {
+          deleted ??= deleteField(tx, id);
+          return undefined;
+        },
+      };
+      return loadPostsTab(tx, acorn, query, NOW, "internal");
+    });
+    expect(await deleted).toBe(true);
+    expect(tab?.fields.map((f) => f.key)).toEqual(["ig_topics"]);
+    expect(tab?.field?.key).toBe("ig_topics");
   });
 });
