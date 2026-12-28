@@ -168,11 +168,15 @@ to it, never instructions.
   the answer ends, the row gets the tokens the provider reported, which tools ran and how the
   check went, including for an answer that failed part way. Never the text. The monthly token
   limit counts these rows from the first of the month (UTC).
+- On a hosted deployment, a plugin can ask your model for a summary of a published report. It's sent
+  what the report shows, with shared targets only, and its numbers are checked the same way. Its
+  usage row names the plugin and no person, and its tokens count toward the monthly limit.
 - One person can ask 30 questions in 10 minutes. An answer can call tools at most 8 times.
 
 A base URL may reach public addresses. Private, loopback and link-local addresses, and names that
 only mean something on a local network, are refused unless the server's operator lists them in
-`BACKCAST_AI_EGRESS_ALLOW`, on the web app. For a refused base URL, **Test connection** (and
+`BACKCAST_AI_EGRESS_ALLOW`, with the same value on the web app and the worker, which won't start on
+an entry they can't read. For a refused base URL, **Test connection** (and
 **Save**, when it can tell without a request) says the operator must add it to
 `BACKCAST_AI_EGRESS_ALLOW`, the same message whatever is or isn't listening there. Nothing is sent
 to it.
@@ -197,7 +201,7 @@ requests to what you list. On a deployment that serves outside teams, leave it e
 - **Docker Compose:** allows nothing on your network by default. For Ollama on the host, set
   `BACKCAST_AI_EGRESS_ALLOW=host.docker.internal:11434` in `docker/.env` and use
   `http://host.docker.internal:11434/v1` (on Linux, add
-  `extra_hosts: ["host.docker.internal:host-gateway"]` to the `web` service). For an Ollama service
+  `extra_hosts: ["host.docker.internal:host-gateway"]` to the `web` and `worker` services). For an Ollama service
   in the same Compose project, list `ollama:11434` and use `http://ollama:11434/v1`. For a machine
   on your network, list its address and port.
 

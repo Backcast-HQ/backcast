@@ -292,7 +292,7 @@ export {
   type PluginShareLinkServices,
   type PublishedReportSummary,
 } from "./plugin-shares.ts";
-export { PluginRefusedError, type PluginChangeDeps } from "./plugin-refusals.ts";
+export { openWorkspace, PluginRefusedError, type PluginChangeDeps } from "./plugin-refusals.ts";
 export {
   checkOperateAsRequest,
   hashOperateAsToken,

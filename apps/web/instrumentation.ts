@@ -121,6 +121,20 @@ export async function register(): Promise<void> {
         () => getDb().tenant,
         () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
       ),
+      // A checked draft of a report's summary (ADR 0059), loaded on first use.
+      ai: {
+        summarize: async (request) =>
+          (await import("@backcast/report-run/summary")).summarizeReport(
+            {
+              tenant: getDb().tenant,
+              vault: getVault(),
+              now: appNow,
+              operating: pluginChangeDeps(plugin.name).operating,
+            },
+            plugin.name,
+            request,
+          ),
+      },
       // Email through the core's setup, as backcast_system.
       mail: pluginMailServices(
         {

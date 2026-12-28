@@ -141,7 +141,11 @@ The open core would otherwise lend its operator's sending address to whoever hol
   escaped, as the assistant's tool results do. The model gets no tools, so an instruction hidden in
   a campaign's name has nothing to call.
 - **It counts like an answer.** One `ai_usage` row, with the plugin's name and no person (migration
-  0122), under the workspace's monthly token limit, and 30 summaries in ten minutes per plugin.
+  0124), under the workspace's monthly token limit, and 30 summaries in ten minutes per plugin.
+- **It can't crowd out the rest of a process.** Each writes two summaries at a time with at most ten
+  waiting, and answers `limited` past that. A call to the model is given up on after two minutes,
+  what's sent and what may come back are capped, and no transaction is open while it runs: one ends
+  before the model is asked, and the check opens its own after.
 - Asking changes nothing in the workspace, so a read-only one allows it, as it does the assistant.
 
 ### Where they run
@@ -176,3 +180,5 @@ in packages both import, and the worker reads the same model settings and egress
    the pages, the rows, the words around the numbers and `reports.run` itself. The page and the data
    a plugin reads share the words, so they never say different things. Each process runs two reports
    for plugins at a time, so a schedule can't take the connections syncs and pages need.
+5. **Numbers in a summary's `instructions` are checked too**, unlike what a person types to the
+   assistant: whoever approves the summary may not be who wrote them.

@@ -311,3 +311,9 @@ the person, and the same rate, tool-call, output and monthly token limits, all e
   about another, and access taken away mid-answer stops there. Clients aren't offered the assistant,
   and its route answers them 404. Conversations about a brand someone has lost are hidden, not
   deleted.
+- **Text for a plugin** ([ADR 0059](0059-published-reports-for-plugins.md), 2026-12-27).
+  `core.ai.summarize` writes a report's summary with the workspace's own model and settings, the
+  first text that isn't an answer in the chat. It gets no tools and saves no conversation. Its
+  numbers are checked against a fresh run of the report, those that don't trace go back with it, and
+  it's always a draft for a person to approve. Its `ai_usage` row has the plugin's name (`plugin`,
+  migration 0124) in place of a person, and counts toward the monthly limit.

@@ -12,12 +12,14 @@
     "./labels": "./src/labels.ts",
     "./notices": "./src/notices.ts",
     "./retention": "./src/retention.ts",
+    "./summary": "./src/summary.ts",
     "./view": "./src/view.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@backcast/ai": "workspace:*",
     "@backcast/core": "workspace:*",
     "@backcast/db": "workspace:*",
     "@backcast/goals": "workspace:*",
@@ -27,6 +29,9 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@backcast/demo": "workspace:*"
+    "@backcast/demo": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "ai": "^7.1.4",
+    "pg": "^8.23.1"
   }
 }

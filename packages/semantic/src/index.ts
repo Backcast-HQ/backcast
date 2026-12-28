@@ -136,6 +136,7 @@ export {
 } from "./flags.ts";
 export { brandDimensionNames, pickedDimensionLabels } from "./dimension-names.ts";
 export { providerName } from "./provider-names.ts";
+export { METRIC_WORDS } from "./metric-words.ts";
 export { metricInfo, type MetricInfo, type MetricNames } from "./metric-info.ts";
 export { brandStarterSources, starterSources } from "./overview-sources.ts";
 export {

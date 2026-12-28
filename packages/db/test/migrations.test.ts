@@ -2317,6 +2317,31 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0124 names the plugin that asked for AI text, never beside a person, and its down keeps the row", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0124");
+    await migrateUp(c);
+    const ws = "00000000-0000-4000-8000-000000000124";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0124')", [ws]);
+    const insert = (plugin: string | null, user: string | null) =>
+      c.query(
+        `insert into ai_usage (workspace_id, id, plugin, user_id, provider, model, outcome)
+         values ($1, gen_random_uuid(), $2, $3, 'openai', 'm', 'answered')`,
+        [ws, plugin, user],
+      );
+    await insert("@example/host", null);
+    await insert(null, ws);
+    await expect(insert("@example/host", ws)).rejects.toThrow(/ai_usage_one_asker/);
+    await expect(insert("", null)).rejects.toThrow(/ai_usage_plugin_check/);
+    await migrateDown(c, before.at(-1) ?? null);
+    const left = await c.query("select * from ai_usage where workspace_id = $1", [ws]);
+    expect(left.rowCount).toBe(2);
+    expect(left.rows[0]).not.toHaveProperty("plugin");
+    await c.query("delete from workspaces where id = $1", [ws]);
+    expect(await migrateUp(c)).toContain("0124_ai_usage_plugin");
+  });
+
   it("0121 adds outside recipients and sends, and its down drops both and keeps members' sends", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

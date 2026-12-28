@@ -24,7 +24,7 @@ import {
   SyncStatusInput,
   TargetPacingInput,
 } from "@backcast/core";
-import { METRICS } from "@backcast/semantic";
+import { METRIC_WORDS } from "@backcast/semantic";
 import type { z } from "zod";
 import {
   draftCustomMetric,
@@ -54,6 +54,8 @@ import {
   type ToolReader,
 } from "../mcp/tools.ts";
 import { queryAs, type QueryApiDeps } from "../query-api.ts";
+
+export { METRIC_WORDS };
 
 export type AssistantToolDeps = ToolDeps & Pick<QueryApiDeps, "report">;
 
@@ -335,13 +337,3 @@ function fieldChangeDraftTool(
     { drafts: true },
   );
 }
-
-/** Plural words in the catalog's labels (`orders`, `clicks`): a small count before one is checked. */
-export const METRIC_WORDS: ReadonlySet<string> = new Set(
-  METRICS.flatMap((m) =>
-    m.label
-      .toLowerCase()
-      .split(/[^a-z]+/)
-      .filter((w) => w.length > 3 && w.endsWith("s") && !w.endsWith("ss")),
-  ),
-);
