@@ -18,6 +18,7 @@ import { currentUpdateNotice } from "../../../../lib/update-notice.ts";
 import { workspaceLinks } from "../../../../lib/plugins.ts";
 import { workspaceAccess } from "../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
+import { currentCustomHost } from "../../../../lib/workspace-session.ts";
 import { sharedUrl, workspaceDomain, workspacePath } from "../../../../lib/workspace-hosts.ts";
 import { workspaceNav } from "../../../../lib/workspace-nav.ts";
 import { deletionDate } from "../../../../lib/workspace-deletion-copy.ts";
@@ -35,11 +36,14 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const jar = await cookies();
   const operating = await currentOperateAs();
   const client = isClient(workspace.role);
+  // On a custom domain (ADR 0063) this workspace is all there is: no list, no pages of the host's,
+  // which know nothing of a sign-in there, and no news of the install.
+  const custom = (await currentCustomHost()) !== null;
   const [links, access, { brands, aiModel, deletion }, update, seen, frame] = await Promise.all([
     // The host's links lead to its own pages (billing, for one), which a session as a member
     // never reaches: none in a session, nor a read-only notice's link.
     // Nor does a client (ADR 0060), who has no business with the host.
-    operating || client ? [] : workspaceLinks(workspace, workspace.role),
+    operating || client || custom ? [] : workspaceLinks(workspace, workspace.role),
     workspaceAccess(workspace.id, workspace.slug),
     // The switcher lists the brands this person can open: listBrands reads under RLS, in the
     // workspace, after the membership check.
@@ -56,7 +60,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     ),
     // Owners and admins hear about a newer release (issue #192); members never do.
     // Not in a session as a member: the install's updates are for its own owners and admins.
-    operating
+    operating || custom
       ? null
       : currentUpdateNotice(workspace.role, { cookie: (name) => jar.get(name)?.value }),
     // The walkthrough opens by itself on someone's first visit to a workspace, any workspace,
@@ -68,6 +72,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   return (
     <SignedInShell
       nav={workspaceNav(workspace.slug, links, workspace.role)}
+      {...(custom ? { home: workspacePath(workspace.slug) } : {})}
       frame={frame && { ...frame, src: workspacePath(workspace.slug, "/frame-logo") }}
       // The walkthrough shows a team how to set a workspace up: none of it is a client's to do.
       {...(client
@@ -85,7 +90,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
         <WorkspaceSwitcher
           workspace={workspace}
           count={workspaces.length}
-          href={sharedUrl("/?all")}
+          href={custom ? null : sharedUrl("/?all")}
         />
       }
       sections={
@@ -104,7 +109,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       {/* The host's message is to the team (its plan, say). A client could change nothing anyway. */}
       {access.mode === "read_only" && !client ? (
         <ReadOnlyBanner
-          access={operating ? { mode: access.mode, message: access.message } : access}
+          access={operating || custom ? { mode: access.mode, message: access.message } : access}
         />
       ) : null}
       {update ? <UpdateBanner notice={update} cookieDomain={workspaceDomain()?.domain} /> : null}

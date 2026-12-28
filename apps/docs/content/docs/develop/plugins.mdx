@@ -113,6 +113,8 @@ and name both plugins.
 | `auditLog`            | Nothing: turns on a workspace's audit log              | web, worker     |
 | `memberScopes`        | Nothing: offers brand scopes and the client role       | web (members)   |
 | `frame`               | Backcast's name and logo on share links and to clients | web             |
+| `customHost`          | Nothing: serves a workspace on a domain of its own     | web, worker     |
+| `customOrigin`        | Nothing: puts a workspace's links on that domain       | web, worker     |
 
 ### masterKeyring
 
@@ -577,6 +579,60 @@ definePlugin({
 It's asked each time a page is drawn, so answer quickly. A throw, a rejection, an answer that isn't an
 object, or none within two seconds (`FRAME_TIMEOUT_MS`) gives Backcast's own frame. It decides how a
 page looks and nothing about who may see it.
+
+### customHost
+
+A function given a host name, returning `{ workspaceId, origin }` for the workspace whose custom
+domain it is, or `null` for one you don't know, or a promise of either. `origin` is the domain's own,
+such as `https://reports.agency.example`.
+
+```ts
+definePlugin({
+  name: "@example/custom-domains",
+  services: {
+    customHost: async (host) => {
+      const domain = await domains.findVerified(host);
+      return domain ? { workspaceId: domain.workspaceId, origin: `https://${host}` } : null;
+    },
+    customOrigin: async (workspace) => (await domains.verifiedFor(workspace.id))?.origin ?? null,
+  },
+});
+```
+
+It's asked for a request on any DNS name other than the install's own hosts, by the request's `Host`
+header in lowercase with no port. Your reverse proxy must pass `Host` on; `X-Forwarded-Host` is never
+read. Each answer is kept for a minute in each process, `null` too.
+
+A domain that matches serves that one workspace:
+
+- its share links (`/r/...`), and no other workspace's
+- its pages, to someone signed in to it there
+
+Signing in and up, invitations, connecting a platform, webhooks, the query API and MCP stay on the
+shared host, and a custom domain sends people there. Links you add with `workspaceLinks` and a
+read-only workspace's `action` aren't shown on it.
+
+**Whoever controls a domain's DNS can read every cookie sent to it.** So a sign-in there opens that
+workspace alone, whichever others the person belongs to, and nothing of their account. Answer only
+for a domain whose owner has proved it's theirs, and stop as soon as it isn't: sign-ins on it end
+with your next answer.
+
+It fails closed. If the function throws, takes longer than two seconds (`CUSTOM_HOST_TIMEOUT_MS`), or
+answers anything but `null` or an existing workspace with an `https` origin on the host it was asked
+about, the request gets a 503, since otherwise it would get your shared site on someone else's
+domain. Your last answer about that host stands in first, for up to five minutes. `/api/health` is
+always answered.
+
+Certificates, and routing the domains to the app, are yours to run.
+
+### customOrigin
+
+A function given the workspace (`{ id, slug }`), returning the origin of its custom domain, or `null`,
+or a promise of either. With it, the workspace's share links, invitations and connection alerts go on
+that domain wherever they're made, and so do the links your plugin makes with `core.shareLinks`, the
+paths in email it sends with `core.mail`, and that email's unsubscribe page. Without it, a link does
+only while the person making it is on the domain. It's used only when `customHost` says the domain is this workspace's. `null`, a failure, or
+no answer within two seconds leaves links on the workspace's usual address.
 
 ## Operate as
 

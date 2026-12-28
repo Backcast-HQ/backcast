@@ -29,7 +29,11 @@ describe.runIf(adminUrl)("email from plugins", () => {
     BACKCAST_BASE_URL: "https://backcast.example.com",
     BACKCAST_PLUGIN_EMAILS_PER_HOUR: "1000",
   };
-  const mail = (plugin = "@example/host", e: Record<string, string> = env) =>
+  const mail = (
+    plugin = "@example/host",
+    e: Record<string, string> = env,
+    originFor?: (id: string) => Promise<string | null>,
+  ) =>
     pluginMailServices(
       {
         system: () => system,
@@ -39,6 +43,7 @@ describe.runIf(adminUrl)("email from plugins", () => {
           outbox.push(m);
         },
         env: e,
+        ...(originFor ? { originFor } : {}),
       },
       plugin,
     );
@@ -84,6 +89,13 @@ describe.runIf(adminUrl)("email from plugins", () => {
     failFor = new Set();
     canSend = true;
     await admin.query("delete from plugin_emails");
+  });
+
+  it("puts a path on the workspace's custom domain, when it has one", async () => {
+    await mail(undefined, env, async (id) =>
+      id === W ? "https://reports.agency.example" : null,
+    ).send(notice());
+    expect(outbox[0]?.text).toContain("Choose a plan: https://reports.agency.example/settings");
   });
 
   it("sends the owners each a copy in the core's layout, and records it", async () => {

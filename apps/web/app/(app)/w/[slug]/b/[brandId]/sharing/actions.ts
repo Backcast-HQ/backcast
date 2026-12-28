@@ -18,7 +18,7 @@ import {
   revokeLink,
   SHARE_REFUSED,
 } from "../../../../../../../lib/share-links.ts";
-import { sharedUrl } from "../../../../../../../lib/workspace-hosts.ts";
+import { shareLinkUrl } from "../../../../../../../lib/workspace-links.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -46,9 +46,6 @@ const typed = (form: FormData) => {
 // The Reports page lists older brand links, and each saved report's page its own.
 const pagesFor = (slug: string, brandId: string) =>
   revalidatePath(`/w/${slug}/b/${brandId}/reports`, "layout");
-
-/** The shared host serves every link, so a workspace's own host never shows in one. */
-const linkUrl = (token: string) => sharedUrl(`/r/${token}`);
 
 /**
  * Makes a share link to a saved report (ADR 0020), for an owner or admin: the role is read in the
@@ -92,7 +89,7 @@ export const createShareLinkAction = workspaceAction(
       };
     }
     pagesFor(slug, input.brandId);
-    return { url: linkUrl(result.token), linkId: result.linkId };
+    return { url: await shareLinkUrl(ctx.workspace, result.token), linkId: result.linkId };
   },
 );
 
@@ -119,7 +116,7 @@ export const copyShareLinkAction = workspaceAction(
       ),
     );
     return token
-      ? { url: linkUrl(token) }
+      ? { url: await shareLinkUrl(ctx.workspace, token) }
       : { error: "This link has stopped working. Make a new one." };
   },
   { allowReadOnly: () => true },

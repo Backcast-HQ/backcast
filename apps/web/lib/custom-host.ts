@@ -2,28 +2,13 @@
 // that a host's plugin says is one workspace's. Whoever that workspace belongs to controls the
 // domain's DNS, so nothing there is trusted beyond that one workspace.
 //
-// No server-only import: proxy.ts reads this too. The matcher is kept on globalThis, since Next
-// loads the proxy and the pages as separate copies of a module; instrumentation.ts sets it at
-// startup when a plugin has the hook. Without one there are no custom domains, and nothing is asked.
+// No server-only import: proxy.ts reads this too. The matcher (@backcast/db) is kept on globalThis,
+// since Next loads the proxy and the pages as separate copies of a module; instrumentation.ts sets
+// it at startup when a plugin has the hook. Without one there are no custom domains, and nothing is
+// asked.
+import type { CustomHost, CustomHosts } from "@backcast/db";
 
-/** A custom domain and the one workspace it serves. */
-export interface CustomHost {
-  /** The domain, lowercase, with no port. */
-  host: string;
-  /** Its origin, e.g. "https://reports.agency.example": always on `host`. */
-  origin: string;
-  workspaceId: string;
-  /** The workspace's address. */
-  slug: string;
-}
-
-export interface CustomHosts {
-  /**
-   * The custom domain a request's Host header names, or null for every other host. Rejects when it
-   * can't tell: the caller must refuse the request, never treat it as another host's.
-   */
-  match(host: string | null): Promise<CustomHost | null>;
-}
+export type { CustomHost, CustomHosts };
 
 const KEY = Symbol.for("backcast.custom-hosts");
 const shared = globalThis as { [KEY]?: CustomHosts | undefined };

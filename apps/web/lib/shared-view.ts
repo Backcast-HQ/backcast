@@ -68,15 +68,18 @@ export interface SharedDeps {
 
 /**
  * The scope a token opens, or null for every link that doesn't: unknown, wrong, revoked, expired,
- * for an archived brand, or with controls that no longer parse. Never says which.
+ * for an archived brand, or with controls that no longer parse. Never says which. With
+ * `onlyWorkspace`, the workspace whose custom domain the reader is on (ADR 0063), another
+ * workspace's link is unknown too.
  */
 export async function resolveShareLink(
   deps: Pick<SharedDeps, "system">,
   token: string,
   now: Date,
+  onlyWorkspace: string | null = null,
 ): Promise<SharedScope | null> {
   const found = await deps.system.shareLinkByToken(token, now);
-  if (!found) return null;
+  if (!found || (onlyWorkspace !== null && found.workspaceId !== onlyWorkspace)) return null;
   const view = readShareView(found.view, found.brandId);
   if (!view || view.brandId !== found.brandId) return null;
   return {
@@ -175,8 +178,9 @@ export async function openShareLink(
   token: string,
   now: Date,
   params: ReaderParams = {},
+  onlyWorkspace: string | null = null,
 ): Promise<{ scope: SharedScope; data: SharedData } | null> {
-  const scope = await resolveShareLink(deps, token, now);
+  const scope = await resolveShareLink(deps, token, now, onlyWorkspace);
   if (!scope) return null;
   const data = await loadSharedView(deps, scope, now, params);
   return data && { scope, data };

@@ -29,6 +29,7 @@ const PACKAGES_WHOLE_WORKSPACE: Record<string, string> = {
   "db/src/audit-sign-ins.ts":
     "writes an account's sign-ins to each of its workspaces' logs: the log is the workspace's, and shows them nothing",
   "db/src/audit.ts": "a host's plugin reading the log, which decides who may see it",
+  "db/src/custom-hosts.ts": "the workspace's address, for the domain a host says is its own",
   "db/src/members.ts": "a workspace's own row, and making one",
   "db/src/operate-as-session.ts":
     "a host starting a session; the session itself reads as the member",

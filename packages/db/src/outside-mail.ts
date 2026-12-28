@@ -364,15 +364,23 @@ export function emailBrand(brand: {
   };
 }
 
-/** An address's unsubscribe page, and the address a mail program's one click posts to. */
+/**
+ * An address's unsubscribe page, and the address a mail program's one click posts to. The page is on
+ * the workspace's custom domain when it has one (`origin`, ADR 0063). The one click never is: whoever
+ * runs a domain could let it lapse, or ignore what's posted there, and an opt-out must always work.
+ */
 export function unsubscribeUrls(
   env: Readonly<Record<string, string | undefined>>,
   recipient: OutsideRecipient,
+  origin: string | null = null,
 ): { page: string; oneClick: string } {
   const base = appBaseUrl(env);
   if (!base) throw new Error("email outside a workspace needs BACKCAST_BASE_URL");
   const token = `${recipient.id}_${recipient.secret}`;
-  return { page: `${base}/unsubscribe/${token}`, oneClick: `${base}/api/unsubscribe/${token}` };
+  return {
+    page: `${origin ?? base}/unsubscribe/${token}`,
+    oneClick: `${base}/api/unsubscribe/${token}`,
+  };
 }
 
 export const pdfAttachment = (file: { filename: string; content: Buffer }): EmailAttachment => ({

@@ -17,7 +17,7 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptInvite } from "../app/(auth)/invite/[token]/actions.ts";
-import { signOut } from "../app/(auth)/actions.ts";
+import { signIn, signInWith, signOut, signUp } from "../app/(auth)/actions.ts";
 import { openDemo } from "../app/(app)/actions.ts";
 import { createWorkspaceAction } from "../app/(app)/create-actions.ts";
 import { setCustomHosts, type CustomHost } from "../lib/custom-host.ts";
@@ -136,7 +136,10 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
     request.path = null;
     request.betterAuth = null;
     serves = domain;
-    setCustomHosts({ match: async (host) => (host === HOST ? serves : null) });
+    setCustomHosts({
+      match: async (host) => (host === HOST ? serves : null),
+      originFor: async () => null,
+    });
   });
 
   it("is that person, in that workspace, and none of their others", async () => {
@@ -188,7 +191,10 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
     serves = { ...domain, workspaceId: B, slug: slug.b };
     expect(await currentUser()).toBeNull();
     // And when whose it is can't be told, nobody is let in.
-    setCustomHosts({ match: () => Promise.reject(new Error("the host is down")) });
+    setCustomHosts({
+      match: () => Promise.reject(new Error("the host is down")),
+      originFor: async () => null,
+    });
     await expect(currentUser()).rejects.toThrow("the host is down");
   });
 
@@ -209,6 +215,15 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
     request.host = "localhost:3000";
     expect(await currentUser()).toMatchObject({ onlyWorkspace: null });
     expect(await myWorkspaces(ada)).toHaveLength(2);
+  });
+
+  it("takes no password and starts no full sign-in there", async () => {
+    const form = new FormData();
+    form.set("email", "ada@example.com");
+    form.set("password", "correct horse battery staple");
+    await expect(signIn({}, form)).rejects.toThrow("redirect:/sign-in");
+    await expect(signUp({}, form)).rejects.toThrow("redirect:/sign-in");
+    await expect(signInWith("google", form)).rejects.toThrow("redirect:/sign-in");
   });
 
   it("sends someone signed out to the domain's own sign-in, with a path to come back to", async () => {

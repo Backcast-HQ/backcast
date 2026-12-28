@@ -178,6 +178,21 @@ describe.runIf(adminUrl)("published reports and share links for plugins", () => 
     await expect(publishedReports(c.tenant, "x")).rejects.toThrow(/UUID/);
   });
 
+  it("puts a link on the workspace's custom domain, when it has one", async () => {
+    const create = (originFor: PluginShareLinkDeps["originFor"] & object) =>
+      links(undefined, { originFor }).create({
+        workspaceId: A,
+        reportId: published,
+        label: "On a domain",
+      });
+    const there = await create(async (id) => (id === A ? "https://reports.agency.example" : null));
+    expect(there.url).toBe(`https://reports.agency.example${there.path}`);
+    const usual = await create(async () => null);
+    expect(usual.url).toBe(`https://backcast.example.com${usual.path}`);
+    for (const made of [there, usual]) await links().revoke(made.linkId);
+    await admin.query("delete from share_links where label = 'On a domain'");
+  });
+
   it("makes a link that opens, listed with the plugin that made it", async () => {
     const made = await links().create({
       workspaceId: A,

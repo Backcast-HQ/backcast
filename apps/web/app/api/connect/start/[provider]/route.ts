@@ -30,7 +30,8 @@ import {
 } from "../../../../../lib/oauth-server.ts";
 import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
-import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
+import { returnTo } from "../../../../../lib/connect-return.ts";
+import { publicUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -73,16 +74,14 @@ export async function GET(
   if (!app) return notFound();
   if (products) app.scopes = googleScopes(products);
 
-  const back = publicUrl(
-    workspaceUrl(
-      ctx.workspace.slug,
-      forBrand
-        ? `/b/${brandId}/connections/new${products ? "/google" : ""}`
-        : products
-          ? "/settings/integrations"
-          : "/settings/integrations/logins/new",
-    ),
-    request.url,
+  // On the custom domain it started from (proxy.ts says which), if that's this workspace's.
+  const home = await returnTo(ctx.workspace.slug, query.get("from"), request.url);
+  const back = home.url(
+    forBrand
+      ? `/b/${brandId}/connections/new${products ? "/google" : ""}`
+      : products
+        ? "/settings/integrations"
+        : "/settings/integrations/logins/new",
   );
   if (!products) back.searchParams.set("provider", provider);
   // Integrations opens the Google row, where its sign-in is.
@@ -123,6 +122,7 @@ export async function GET(
       ...(region ? { region } : {}),
       ...(app.appId ? { app: app.appId } : {}),
       ...(products ? { products } : {}),
+      ...(home.from ? { from: home.from } : {}),
     },
     stateSecret(),
   );

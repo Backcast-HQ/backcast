@@ -1,7 +1,12 @@
 // A stand-in host plugin for the browser checks, so they can see what a host adds to a page. Only
 // with BACKCAST_E2E_HOST_LINKS=on and outside production, as lib/clock.ts pins time; and only in
 // workspaces whose address starts "e2e-hostlinks-" or "e2e-scopes-", so every other spec sees the core alone.
-import { definePlugin, type BackcastPlugin, type HostLink } from "@backcast/plugin-api";
+import {
+  definePlugin,
+  type BackcastPlugin,
+  type HostCustomHost,
+  type HostLink,
+} from "@backcast/plugin-api";
 
 /** Where the stand-in host adds its links. */
 export const E2E_HOST_LINKS_PREFIX = "e2e-hostlinks-";
@@ -31,11 +36,33 @@ export const E2E_HOST_LINKS = [
   { label: "Status", href: "https://status.host.example/", icon: "rocket" },
 ] as unknown as readonly HostLink[];
 
+/**
+ * The custom domains the stand-in host serves (ADR 0063), from BACKCAST_E2E_CUSTOM_HOSTS:
+ * "reports.agency.test=<workspace id>,..." . On the shared host's scheme and port.
+ */
+export function e2eCustomHosts(
+  env: Record<string, string | undefined> = process.env,
+): Map<string, HostCustomHost> {
+  const base = new URL(env.BACKCAST_BASE_URL ?? "http://localhost:3000");
+  const port = base.port ? `:${base.port}` : "";
+  return new Map(
+    (env.BACKCAST_E2E_CUSTOM_HOSTS ?? "")
+      .split(",")
+      .map((pair) => pair.split("="))
+      .flatMap(([host, workspaceId]) =>
+        host && workspaceId
+          ? [[host, { workspaceId, origin: `${base.protocol}//${host}${port}` }] as const]
+          : [],
+      ),
+  );
+}
+
 /** The stand-in plugins: none unless the browser checks asked for them. */
 export function e2ePlugins(
   env: Record<string, string | undefined> = process.env,
 ): BackcastPlugin[] {
   if (env.BACKCAST_E2E_HOST_LINKS !== "on" || env.NODE_ENV === "production") return [];
+  const domains = e2eCustomHosts(env);
   return [
     definePlugin({
       name: "@backcast/e2e-host",
@@ -45,6 +72,7 @@ export function e2ePlugins(
         memberScopes: (workspace) =>
           workspace.slug.startsWith(E2E_SCOPES_PREFIX) ||
           workspace.slug.startsWith(E2E_FRAME_PREFIX),
+        ...(domains.size > 0 ? { customHost: (host) => domains.get(host) ?? null } : {}),
         frame: (workspace) => (workspace.slug.startsWith(E2E_FRAME_PREFIX) ? E2E_FRAME : null),
       },
     }),

@@ -100,15 +100,16 @@ who signs in there, for as long as that session lasts.
 
 ### What a custom host serves
 
-| Path                                                                         | Answer                                                  |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `/r/<token>`                                                                 | the link if it's this workspace's; otherwise not found  |
-| the workspace's pages                                                        | as on its own host                                      |
-| `/w/<another workspace>`                                                     | not found                                               |
-| `/api/assistant`                                                             | here: the browser calls it from the page                |
-| `/sign-in`                                                                   | off to the shared host, below                           |
-| `/operate-as`                                                                | not found: staff sessions stay off domains we don't run |
-| sign-up, invitations, connecting a platform, webhooks, the query API and MCP | sent to the shared host                                 |
+| Path                                                                         | Answer                                                          |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `/r/<token>`                                                                 | the link if it's this workspace's; otherwise not found          |
+| `/unsubscribe/<token>`, `/api/unsubscribe/<token>`                           | the link if it's in this workspace's email; otherwise not found |
+| the workspace's pages                                                        | as on its own host                                              |
+| `/w/<another workspace>`                                                     | not found                                                       |
+| `/api/assistant`                                                             | here: the browser calls it from the page                        |
+| `/sign-in`                                                                   | off to the shared host, below                                   |
+| `/operate-as`                                                                | not found: staff sessions stay off domains we don't run         |
+| sign-up, invitations, connecting a platform, webhooks, the query API and MCP | sent to the shared host                                         |
 
 `safeNext`, `isOwnOrigin` and Better Auth's `trustedOrigins` are **unchanged**: they don't accept a
 custom host. The request asked for them to; nothing below needs it, and an origin the shared host
@@ -146,8 +147,9 @@ signing out as usual.
 ### Links
 
 While the request is on a custom host, or when `customOrigin` gives one, the workspace's share links,
-invitation emails and connection alerts are built on that origin. Everything else keeps today's
-address.
+invitation emails and connection alerts are built on that origin. So are the links a plugin makes and
+sends for it (ADR 0059): share links, a path in its email, and the page to unsubscribe. Everything
+else keeps today's address.
 
 ### The frame
 
@@ -181,4 +183,20 @@ the workspace's layout for a client (ADR 0060). Members see the app as it is.
 
 ## Amended at build
 
-Nothing yet.
+- `frame`'s `logoUrl` may also be the image itself, as a base64 `data:` URL: nothing to fetch, for a
+  host that keeps logos in its own database. It's checked the same way.
+- In a host's frame, a client's page titles end with the frame's name, not "Backcast". The logo sits
+  on white in dark mode, as a brand's does. The tab's icon is still Backcast's.
+- Reaching a custom domain with `/api/connect/start/...` adds `from=<host>` on the way to the shared
+  host, which matches it again against the workspace before it's used to go back.
+- The sign-in, sign-up and Google and Microsoft actions refuse on a custom domain. Nothing there
+  shows those forms, but an action answers whoever posts to it.
+- `backcast_system` can't update `workspace_sessions`, so nothing can extend a session or move it to
+  another workspace or host. Starting one locks the workspace, then the membership, in the order at
+  the top of `team.ts`, and clears only that person's own expired ones.
+- An email that a workspace will be deleted keeps the usual address: canceling needs a full sign-in.
+- The address a mail program's one-click unsubscribe posts to (`List-Unsubscribe`, ADR 0059) stays on
+  the shared host, though the page beside it moves to the domain. A mail program follows no redirect,
+  and whoever holds a domain could let it lapse or drop what's posted there; an opt-out has to work.
+- `?print=1` opens a custom domain's own links there. The exception that leaves out
+  `upgrade-insecure-requests` for a renderer inside the network doesn't apply: the domain is public.

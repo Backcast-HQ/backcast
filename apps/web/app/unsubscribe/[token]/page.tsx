@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { UnsubscribeFrame } from "../../../components/unsubscribe-frame.tsx";
 import { getSystemDb } from "../../../lib/db.ts";
+import { currentCustomHost } from "../../../lib/workspace-session.ts";
 
 export const metadata: Metadata = {
   title: "Email settings",
@@ -25,7 +26,9 @@ const Text = ({ children }: { children: ReactNode }) => (
 export default async function UnsubscribePage({ params }: PageProps<"/unsubscribe/[token]">) {
   const { token } = await params;
   const found = await getSystemDb().unsubscribe.view(token);
-  if (!found) notFound();
+  const at = await currentCustomHost();
+  // A workspace's custom domain (ADR 0063) opens the links in its own email alone.
+  if (!found || (at && found.workspaceId !== at.workspaceId)) notFound();
   const workspace = clipName(found.workspaceName) || "this workspace";
   if (found.unsubscribed) {
     return (

@@ -610,6 +610,13 @@ export interface HostTemplate {
   locked: boolean;
 }
 
+/** Whose domain a host is, as `customHost` answers. */
+export interface HostCustomHost {
+  workspaceId: string;
+  /** The domain's own origin, such as "https://reports.agency.example": https, and that host. */
+  origin: string;
+}
+
 /** The brand a share link shows, as `frame` is asked about it. */
 export interface HostFrameBrand {
   id: string;
@@ -783,6 +790,25 @@ export interface HostServices {
     workspace: HostWorkspace,
     brand?: HostFrameBrand,
   ) => HostFrame | null | Promise<HostFrame | null>;
+  /**
+   * Which workspace a custom domain serves, or null for a host you don't know (ADR 0063). Asked for
+   * a request on any DNS name outside the install's own hosts, by its Host header, lowercase and
+   * with no port, and kept for a minute in each process, null too. On a domain that matches, only
+   * that workspace is served: its share links, and its pages to someone signed in to it there.
+   *
+   * Answer only domains whose owner has shown it's theirs, and stop as soon as one isn't: sessions
+   * on it end with the next answer. It fails closed. A throw, a rejection, an answer that isn't a
+   * workspace and an origin on the host asked about, or none within CUSTOM_HOST_TIMEOUT_MS refuses
+   * the request with a 503, unless an answer from the last few minutes can stand in.
+   */
+  customHost?: (host: string) => HostCustomHost | null | Promise<HostCustomHost | null>;
+  /**
+   * The origin of a workspace's custom domain, or null: the other way round from `customHost`, for
+   * links made where no request is on the domain, such as an emailed alert. Used only when
+   * `customHost` agrees that it's this workspace's. Null, a failure or no answer within
+   * CUSTOM_HOST_TIMEOUT_MS leaves links on the workspace's usual address.
+   */
+  customOrigin?: (workspace: HostWorkspace) => string | null | Promise<string | null>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -1064,6 +1090,9 @@ export function askMemberScopes(
     .then((answer) => answer === true);
   return Promise.race([asked, timeout]).finally(() => clearTimeout(timer));
 }
+
+/** How long the core waits for a host's customHost or customOrigin. */
+export const CUSTOM_HOST_TIMEOUT_MS = 2_000;
 
 /** How long the core waits for a host's frame before drawing its own. */
 export const FRAME_TIMEOUT_MS = 2_000;

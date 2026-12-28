@@ -23,6 +23,11 @@ export function tracingRoot(value: string | undefined, dir?: string): string {
 
 const workspaceDomain = process.env.BACKCAST_WORKSPACE_DOMAIN?.trim().replace(/^\.+|\.+$/g, "");
 
+// The browser checks' custom domains (lib/e2e-plugins.ts), for `next dev` alone.
+const e2eHosts = (process.env.BACKCAST_E2E_CUSTOM_HOSTS ?? "")
+  .split(",")
+  .flatMap((pair) => pair.split("=")[0] || []);
+
 const nextConfig: NextConfig = {
   // A self-contained server for the Docker image; tracing from the repo root picks up workspace packages.
   output: "standalone",
@@ -35,7 +40,9 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // `next dev` with workspace subdomains: let each workspace's host load the dev server's assets.
   // Only `next dev` reads this, and only with the setting.
-  ...(workspaceDomain ? { allowedDevOrigins: [workspaceDomain, `*.${workspaceDomain}`] } : {}),
+  ...(workspaceDomain
+    ? { allowedDevOrigins: [workspaceDomain, `*.${workspaceDomain}`, ...e2eHosts] }
+    : {}),
   experimental: { agentUpgrade: false },
   // No X-Powered-By: nothing gains from knowing the framework.
   poweredByHeader: false,

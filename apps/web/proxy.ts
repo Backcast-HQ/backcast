@@ -10,7 +10,9 @@ import { signInUrl } from "./lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
 import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
+import { customHosts, type CustomHost } from "./lib/custom-host.ts";
 import { contentSecurityPolicy, NONCE_HEADER, newNonce } from "./lib/security-headers.ts";
+import { workspaceSessionCookieName } from "./lib/workspace-session-cookie.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import { Throttle } from "./lib/throttle.ts";
 import {
@@ -37,6 +39,9 @@ const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
 // An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
 const UNSUBSCRIBE = /^(?:\/api)?\/unsubscribe\/([^/]*)/;
+// Answered on every host whatever a plugin says of it: a load balancer's check mustn't fail because
+// a plugin did.
+const HEALTH = "/api/health";
 // A brand's logo, on a share link (/r/<token>/logo) or the team's (.../b/<id>/logo/<sha256>), and
 // the logo of a host's frame (.../frame-logo): it
 // sends a stricter policy of its own (lib/logo-response.ts).
@@ -129,27 +134,46 @@ function signUpPage(request: NextRequest, forwarded: Headers) {
  * With workspace subdomains on (BACKCAST_WORKSPACE_DOMAIN, lib/workspace-hosts.ts), it also maps
  * <slug>.<domain>/<path> onto /w/<slug>/<path>, and sends each request to the host that serves it.
  *
+ * On a custom domain a plugin says is a workspace's (ADR 0063), it serves that workspace and nothing
+ * else (onCustomHost). When whose it is can't be told, the request is refused: taken for any other
+ * host, it would get the shared site's pages, sign-in form and all, on a domain someone else runs.
+ *
  * Every answer carries the Content-Security-Policy, with its own nonce (lib/security-headers.ts).
  */
-export function proxy(request: NextRequest) {
+export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
+  const hosts = customHosts();
+  if (!hosts || request.nextUrl.pathname === HEALTH) return respond(request, null);
+  // Only the Host header says where a request is: never X-Forwarded-Host, which a client can send.
+  return hosts.match(request.headers.get("host")).then((at) => respond(request, at), unavailable);
+}
+
+/** A request's answer, on the custom domain `at` or, with null, on any other host. */
+function respond(request: NextRequest, at: CustomHost | null): NextResponse {
   // Next reads the nonce from the request's policy and marks its own scripts with it; the root
   // layout reads it from x-nonce to mark the theme script.
   const nonce = newNonce();
   const policy = contentSecurityPolicy({
     nonce,
     dev: process.env.NODE_ENV === "development",
-    https: servedOverHttps(request) && !printedInside(request),
-    sharedOrigin: workspaceDomain()?.shared.origin,
+    // A custom domain is public: https holds there, printed or not.
+    https: servedOverHttps(request) && (at !== null || !printedInside(request)),
+    // On a custom domain too: connecting a platform leaves from it through the shared host.
+    sharedOrigin: at ? sharedHost(request).origin : workspaceDomain()?.shared.origin,
   });
   const forwarded = new Headers(request.headers);
   forwarded.set("content-security-policy", policy);
   forwarded.set(NONCE_HEADER, nonce);
-  const res = route(request, forwarded);
+  const res = at ? onCustomHost(request, forwarded, at) : route(request, forwarded);
   // A policy set here replaces the route's own, so a brand's logo keeps its stricter one.
   if (!OWN_POLICY.test(request.nextUrl.pathname)) {
     res.headers.set("content-security-policy", policy);
   }
   return res;
+}
+
+/** The install's own address, where sign-in, the APIs and connecting a platform are. */
+function sharedHost(request: NextRequest): URL {
+  return publicUrl("/", request.url);
 }
 
 /** Whether the app's public address is https, as the session cookie's Secure flag decides. */
@@ -254,6 +278,66 @@ function onWorkspaceHost(
     rewrite,
     config.shared,
   );
+}
+
+/**
+ * A request on a workspace's custom domain (ADR 0063). It serves that workspace: its share links (the
+ * page checks whose a link is), and its pages to someone signed in there. Another workspace's pages
+ * don't exist here, and neither does a staff session (ADR 0030): whoever runs the domain could take
+ * it. What belongs to the shared host goes there.
+ *
+ * With workspace subdomains the pages have no /w/<slug>, as on the workspace's own host; without
+ * them they keep it, as everywhere else on that install.
+ */
+function onCustomHost(request: NextRequest, forwardedHeaders: Headers, at: CustomHost) {
+  const { pathname, search } = request.nextUrl;
+  // The workspace's share links, and the unsubscribe links of its email: each page checks whose it is.
+  if (SHARED_PAGE.test(pathname) || UNSUBSCRIBE.test(pathname)) {
+    return sharedPage(request, forwardedHeaders);
+  }
+  if (OPERATE_AS_PATH.test(pathname)) return notFound();
+  if (ASSISTANT.test(pathname))
+    return NextResponse.next({ request: { headers: forwardedHeaders } });
+  const shared = sharedHost(request);
+  if (SHARED_ONLY.test(pathname)) {
+    const to = new URL(`${pathname}${search}`, shared);
+    // Connecting a platform comes back to the domain it began on.
+    if (pathname.startsWith("/api/connect/start/")) to.searchParams.set("from", at.host);
+    return NextResponse.redirect(to, 307);
+  }
+  const prefixed = WORKSPACE_PATH.exec(pathname);
+  if (prefixed && prefixed[1] !== at.slug) return notFound();
+  const rest = prefixed ? (prefixed[2] ?? "/") : pathname;
+  const reads = request.method === "GET" || request.method === "HEAD";
+  const home = `/w/${at.slug}${rest === "/" ? "" : rest}`;
+  // The one form of the address this install uses, so its links and menu match it.
+  const own = workspaceDomain() ? rest : home;
+  if (reads && pathname !== own) {
+    return NextResponse.redirect(`${at.origin}${own}${search}`, 307);
+  }
+  const forwarded = new Headers(forwardedHeaders);
+  forwarded.set(PATH_HEADER, `${own}${search}`);
+  // Only a session made for this domain opens anything here: no other cookie is looked at. An
+  // action (a POST) can't follow a redirect, so its own requireUser answers.
+  if (reads && !request.cookies.has(workspaceSessionCookieName())) {
+    return NextResponse.redirect(new URL(signInUrl("/"), shared));
+  }
+  const rewrite = request.nextUrl.clone();
+  rewrite.pathname = home;
+  const init = { request: { headers: forwarded } };
+  return pathname === home ? NextResponse.next(init) : NextResponse.rewrite(rewrite, init);
+}
+
+/** Whose domain this is couldn't be told: nobody's page, and worth trying again soon. */
+function unavailable() {
+  return new NextResponse("This address can't be checked right now. Try again in a minute.", {
+    status: 503,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
+      "retry-after": "30",
+    },
+  });
 }
 
 /**

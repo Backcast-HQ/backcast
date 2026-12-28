@@ -4,6 +4,7 @@ import { getDb, getSystemDb } from "../../../../lib/db.ts";
 import { askFrame } from "../../../../lib/frame.ts";
 import { imageResponse, noLogo } from "../../../../lib/logo-response.ts";
 import { resolveShareLink } from "../../../../lib/shared-view.ts";
+import { currentCustomHost } from "../../../../lib/workspace-session.ts";
 
 /**
  * The logo of the host's frame around a share link's page (ADR 0063), from this address and not the
@@ -11,7 +12,8 @@ import { resolveShareLink } from "../../../../lib/shared-view.ts";
  */
 export async function GET(_request: Request, { params }: RouteContext<"/r/[token]/frame-logo">) {
   const { token } = await params;
-  const scope = await resolveShareLink({ system: getSystemDb() }, token, appNow());
+  const only = (await currentCustomHost())?.workspaceId ?? null;
+  const scope = await resolveShareLink({ system: getSystemDb() }, token, appNow(), only);
   if (!scope) return noLogo();
   const brand = await getDb().tenant.withWorkspace(scope.workspaceId, (tx) =>
     getBrand(tx, scope.brandId),

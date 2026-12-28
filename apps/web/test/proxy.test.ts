@@ -1,7 +1,11 @@
 // proxy.ts, with workspace subdomains off (as every install is unless it sets them) and on.
-import { NextRequest } from "next/server";
+import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { proxy } from "../proxy.ts";
+import { setCustomHosts, type CustomHost } from "../lib/custom-host.ts";
+import { proxy as run } from "../proxy.ts";
+
+/** With no custom domains, it answers at once. */
+const proxy = (r: NextRequest) => run(r) as NextResponse;
 
 const SESSION = "better-auth.session_token=abc.def";
 // With workspace subdomains the session cookie has a name of its own.
@@ -19,7 +23,10 @@ const rewrite = (res: Response) => res.headers.get("x-middleware-rewrite");
 const passed = (res: Response) => res.headers.get("x-middleware-next") === "1";
 const forwardedPath = (res: Response) => res.headers.get("x-middleware-request-x-backcast-path");
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setCustomHosts(undefined);
+});
 
 describe("without workspace subdomains", () => {
   const BASE = "http://localhost:3000";
@@ -400,5 +407,199 @@ describe("with workspace subdomains", () => {
     const picker = proxy(request(`${SHARED}/?all`, { session: true }));
     expect(passed(picker)).toBe(true);
     expect(rewrite(picker)).toBeNull();
+  });
+});
+
+describe("on a custom domain", () => {
+  const HOST = "reports.agency.example";
+  const ORIGIN = `https://${HOST}`;
+  const APP = "https://app.example.com";
+  const at: CustomHost = { host: HOST, origin: ORIGIN, workspaceId: "a", slug: "acme" };
+  const COOKIE = "__Host-backcast-workspace=x";
+  const visit = async (
+    path: string,
+    { cookie = "", method = "GET", host = HOST, headers = {} } = {},
+  ) =>
+    run(
+      new NextRequest(`https://${host}${path}`, {
+        method,
+        headers: { host, ...(cookie ? { cookie } : {}), ...headers },
+      }),
+    );
+
+  function subdomains() {
+    vi.stubEnv("BACKCAST_BASE_URL", APP);
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    setCustomHosts({ match: async (h) => (h === HOST ? at : null), originFor: async () => null });
+  }
+  function oneHost() {
+    subdomains();
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "");
+  }
+
+  it("serves the workspace's pages to its own session, as on the workspace's host", async () => {
+    subdomains();
+    const page = await visit("/b/1?x=1", { cookie: COOKIE });
+    expect(rewrite(page)).toBe(`${ORIGIN}/w/acme/b/1?x=1`);
+    expect(forwardedPath(page)).toBe("/b/1?x=1");
+    expect(rewrite(await visit("/", { cookie: COOKIE }))).toBe(`${ORIGIN}/w/acme`);
+    expect(location(await visit("/w/acme/b/1?x=1", { cookie: COOKIE }))).toBe(`${ORIGIN}/b/1?x=1`);
+    // An action has no redirect to follow: it goes to the page, which checks for itself.
+    expect(rewrite(await visit("/b/1", { method: "POST" }))).toBe(`${ORIGIN}/w/acme/b/1`);
+  });
+
+  it("keeps the install's addresses where workspaces have no host of their own", async () => {
+    oneHost();
+    expect(location(await visit("/", { cookie: COOKIE }))).toBe(`${ORIGIN}/w/acme`);
+    expect(location(await visit("/b/1?x=1", { cookie: COOKIE }))).toBe(`${ORIGIN}/w/acme/b/1?x=1`);
+    const page = await visit("/w/acme/b/1", { cookie: COOKIE });
+    expect(passed(page)).toBe(true);
+    expect(forwardedPath(page)).toBe("/w/acme/b/1");
+  });
+
+  it("knows no other workspace, and no staff session", async () => {
+    for (const mode of [subdomains, oneHost]) {
+      mode();
+      for (const path of [
+        "/w/beta",
+        "/w/beta/b/1",
+        "/w/ACME",
+        "/w/%61cme",
+        "/operate-as/abc",
+        "/operate-as/abc/start",
+      ]) {
+        expect((await visit(path, { cookie: COOKIE })).status, path).toBe(404);
+        expect((await visit(path, { method: "POST" })).status, path).toBe(404);
+      }
+    }
+  });
+
+  it("answers unsubscribe links itself, and a page laid out to print", async () => {
+    for (const mode of [subdomains, oneHost]) {
+      mode();
+      const token = `aaaaaaaaaaaaaaaa_${"s".repeat(43)}`;
+      for (const path of [`/unsubscribe/${token}`, `/api/unsubscribe/${token}`]) {
+        for (const method of ["GET", "POST"]) {
+          const res = await visit(path, { method });
+          expect(passed(res), path).toBe(true);
+          expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+          expect(res.headers.get("referrer-policy"), path).toBe("no-referrer");
+        }
+      }
+      // Other addresses that only start the same way are the workspace's own, behind its session.
+      expect(passed(await visit("/unsubscribed"))).toBe(false);
+      // A custom domain is public, so printing there still asks for https.
+      const paper = await visit("/r/abc_def?print=1");
+      expect(passed(paper)).toBe(true);
+      expect(paper.headers.get("content-security-policy")).toContain("upgrade-insecure-requests");
+    }
+  });
+
+  it("looks at no cookie but its own", async () => {
+    subdomains();
+    for (const cookie of [
+      "",
+      "__Secure-backcast-shared.session_token=a.b",
+      "__Secure-better-auth.session_token=a.b",
+      "__Host-backcast-operate-as=x",
+      // Over https, an unprefixed one could have been set by a sibling of the domain.
+      "backcast-workspace=x",
+    ]) {
+      expect(location(await visit("/b/1", { cookie })), cookie).toBe(`${APP}/sign-in`);
+    }
+  });
+
+  it("serves share links and the assistant, and sends the rest of the shared host's there", async () => {
+    subdomains();
+    const link = await visit("/r/abc_def");
+    expect(passed(link)).toBe(true);
+    expect(link.headers.get("cache-control")).toBe("private, no-store");
+    expect(link.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(passed(await visit("/api/assistant", { method: "POST" }))).toBe(true);
+    expect(passed(await visit("/api/assistant/conversations?slug=acme"))).toBe(true);
+    for (const path of [
+      "/sign-up",
+      "/invite/abc",
+      "/workspaces/new",
+      "/v1/query",
+      "/mcp",
+      "/api/auth/get-session",
+      "/api/shopify/webhooks/a/b",
+      "/api/connect/callback/google?code=x",
+    ]) {
+      const res = await visit(path, { cookie: COOKIE, method: "POST" });
+      expect(res.status, path).toBe(307);
+      expect(location(res), path).toBe(`${APP}${path}`);
+    }
+  });
+
+  it("says where connecting a platform started, whatever the address claimed", async () => {
+    subdomains();
+    expect(location(await visit("/api/connect/start/ga4?slug=acme&from=evil.example&from=x"))).toBe(
+      `${APP}/api/connect/start/ga4?slug=acme&from=${HOST}`,
+    );
+  });
+
+  it("lets its forms post to the shared host, and nowhere new otherwise", async () => {
+    subdomains();
+    const there = (await visit("/r/abc_def")).headers.get("content-security-policy") ?? "";
+    const usual = (await visit("/r/x", { host: "app.example.com" })).headers.get(
+      "content-security-policy",
+    );
+    const plain = (policy: string | null) => policy?.replace(/'nonce-[^']+'/, "");
+    expect(plain(there)).toBe(plain(usual));
+    oneHost();
+    expect((await visit("/r/abc_def")).headers.get("content-security-policy")).toContain(
+      `form-action 'self' ${APP} `,
+    );
+  });
+
+  it("goes by the Host header alone", async () => {
+    subdomains();
+    const res = await visit("/w/acme", {
+      host: "unknown.example",
+      cookie: COOKIE,
+      headers: { "x-forwarded-host": HOST, forwarded: `host=${HOST}` },
+    });
+    // As on any host the install doesn't know.
+    expect(location(res)).toBe("https://acme.example.com/");
+  });
+
+  it("leaves a host that doesn't match as it was", async () => {
+    vi.stubEnv("BACKCAST_BASE_URL", APP);
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    const paths = ["/", "/r/abc_def", "/sign-in", "/w/acme/b/1", "/v1/query", "/operate-as/x"];
+    const seen = async () => {
+      const all = [];
+      for (const path of paths) {
+        for (const host of ["unknown.example", "app.example.com", "acme.example.com", "10.0.0.1"]) {
+          const res = await visit(path, { host });
+          const headers = [...res.headers].map(([k, v]) => [
+            k,
+            v.replace(/nonce-[^']+/, "").replace(/^[A-Za-z0-9+/]{22}==$/, ""),
+          ]);
+          all.push([path, host, res.status, headers]);
+        }
+      }
+      return all;
+    };
+    const before = await seen();
+    setCustomHosts({ match: async (h) => (h === HOST ? at : null), originFor: async () => null });
+    expect(await seen()).toEqual(before);
+  });
+
+  it("refuses a request when whose domain it is can't be told, but for the health check", async () => {
+    subdomains();
+    setCustomHosts({
+      match: () => Promise.reject(new Error("secret detail")),
+      originFor: async () => null,
+    });
+    for (const path of ["/", "/sign-in", "/r/abc_def", "/w/acme"]) {
+      const res = await visit(path, { cookie: COOKIE });
+      expect(res.status, path).toBe(503);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.text()).not.toContain("secret");
+    }
+    expect(passed(await visit("/api/health"))).toBe(true);
   });
 });

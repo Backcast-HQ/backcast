@@ -244,6 +244,7 @@ describe.runIf(adminUrl)("plugin email outside a workspace", () => {
     });
     expect(tokenIn(ben)).not.toBe(token);
     expect(await system.unsubscribe.view(token)).toEqual({
+      workspaceId: W,
       workspaceName: "Acme Agency",
       unsubscribed: false,
     });
@@ -257,6 +258,26 @@ describe.runIf(adminUrl)("plugin email outside a workspace", () => {
         outcome: "sent",
       }),
     ]);
+  });
+
+  it("puts its links on the workspace's custom domain, and never the one click", async () => {
+    const asked: string[] = [];
+    const originFor = async (id: string) => {
+      asked.push(id);
+      return "https://reports.agency.example";
+    };
+    await mail(undefined, { originFor }).send(
+      report({ button: { label: "Open the report", href: "/r/abc" } }),
+    );
+    const [ana] = outbox;
+    const token = tokenIn(ana);
+    expect(ana?.text).toContain("Open the report: https://reports.agency.example/r/abc");
+    expect(ana?.text).toContain(`https://reports.agency.example/unsubscribe/${token}`);
+    // An opt-out must work whatever becomes of the domain.
+    expect(ana?.headers?.["List-Unsubscribe"]).toBe(
+      `<https://app.example.com/api/unsubscribe/${token}>`,
+    );
+    expect(asked).toEqual([W]);
   });
 
   it("skips an address that unsubscribed, for that kind and workspace only", async () => {
