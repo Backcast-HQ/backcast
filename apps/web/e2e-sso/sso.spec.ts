@@ -355,3 +355,79 @@ test("a link can't sign someone out and into another account without asking", as
   await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
   await expectNoPolicyViolations(page);
 });
+
+/** What the assistant's two addresses answer this page's session, for a workspace, on this host. */
+async function assistant(page: Page, slug: string): Promise<{ list: number; ask: unknown[] }> {
+  return page.evaluate(
+    async ([s = "", brandId = ""]) => {
+      const list = await fetch(`/api/assistant/conversations?slug=${s}&brandId=${brandId}`);
+      const ask = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          slug: s,
+          brandId,
+          conversationId: null,
+          question: "How is it going?",
+        }),
+      });
+      const said = await ask.text();
+      return { list: list.status, ask: [ask.status, said.includes("asks for your organization")] };
+    },
+    // No such brand: whoever gets past the workspace is told so instead.
+    [slug, randomUUID()],
+  );
+}
+
+test("a workspace that asks for its provider sends a password sign-in there, but for an owner", async ({
+  page,
+  baseURL,
+}) => {
+  const { shared, own, other: elsewhere } = origins(baseURL);
+  await givePassword(ADA);
+  const asked = provider(shared, ADA);
+  await page.goto(`${shared}/sign-in`);
+  await page.getByRole("button", { name: "Sign in with a password" }).click();
+  await page.getByLabel("Email").fill(ADA);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(heading(page, "Workspaces")).toBeVisible();
+
+  // Her other workspace opens on the password; this one by way of its provider.
+  await page.goto(`${elsewhere}/`);
+  await expect(heading(page, "Brands")).toBeVisible();
+  expect(asked).toHaveLength(0);
+  // Nor does the assistant answer the password for this one, whichever host it's asked on.
+  expect(await assistant(page, SLUG)).toEqual({ list: 403, ask: [403, true] });
+  expect(await assistant(page, OTHER_SLUG)).toEqual({ list: 404, ask: [200, false] });
+  const list = `/api/assistant/conversations?slug=${SLUG}&brandId=${randomUUID()}`;
+  expect((await page.goto(`${own}${list}`))?.status()).toBe(403);
+  expect(asked).toHaveLength(0);
+  await page.goto(`${own}/health`);
+  await expect(page).toHaveURL(`${own}/health`);
+  await expect(heading(page, "Health")).toBeVisible();
+  expect(asked).toHaveLength(1);
+  // Having been, she's answered.
+  expect(await assistant(page, SLUG)).toEqual({ list: 404, ask: [200, false] });
+  // And her other one is still open: the full sign-in beside it is hers.
+  await page.goto(`${elsewhere}/`);
+  await expect(heading(page, "Brands")).toBeVisible();
+
+  // An owner's password is enough.
+  await page.context().clearCookies();
+  await asSystem((c) =>
+    c.query(
+      `update memberships set role = 'owner'
+       where workspace_id = $1 and user_id = (select id from users where email = $2)`,
+      [E2E_SSO.workspaceId, ADA],
+    ),
+  );
+  await page.goto(`${own}/health`);
+  await page.getByRole("button", { name: "Sign in with a password" }).click();
+  await page.getByLabel("Email").fill(ADA);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${own}/health`);
+  expect(asked).toHaveLength(1);
+  expect(await assistant(page, SLUG)).toEqual({ list: 404, ask: [200, false] });
+});

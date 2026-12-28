@@ -11,7 +11,7 @@ import { isClient } from "../../../lib/clients.ts";
 import { getDb, getVault } from "../../../lib/db.ts";
 import { currentOperateAs, operateAsRefusal } from "../../../lib/operate-as.ts";
 import { currentUser } from "../../../lib/session.ts";
-import { myWorkspaces } from "../../../lib/workspace.ts";
+import { myWorkspaces, SSO_NEEDED, ssoMissing } from "../../../lib/workspace.ts";
 import { workspaceAccess } from "../../../lib/workspace-access.ts";
 import { deletionLockMessage } from "../../../lib/workspace-deletion.ts";
 
@@ -59,6 +59,8 @@ export async function POST(request: NextRequest) {
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
   // Nor for a client (ADR 0060): asking writes, and spends the team's allowance.
   if (!workspace || isClient(workspace.role)) return refuse(404, "No such brand or conversation.");
+  // One that asks for its identity provider (ADR 0064) answers only who came through it.
+  if (await ssoMissing(user, workspace)) return refuse(403, SSO_NEEDED);
   // A workspace scheduled for deletion is locked (ADR 0039): its assistant with it.
   if (workspace.deleteAfter) return refuse(423, deletionLockMessage(workspace.deleteAfter));
   // A read-only workspace keeps the assistant (ADR 0024): asking writes only the person's own

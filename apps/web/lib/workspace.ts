@@ -8,13 +8,20 @@ import {
   type MembershipRole,
   type ScopedTx,
 } from "@backcast/db";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { auditLog } from "./audit.ts";
 import { getDb } from "./db.ts";
 import { currentOperateAs } from "./operate-as.ts";
 import { currentUser, requireUser, type SignedInUser } from "./session.ts";
-import { workspaceUrl } from "./workspace-hosts.ts";
+import { safeNext } from "./auth-messages.ts";
+import { handoffTarget } from "./handoff.ts";
+import { PATH_HEADER } from "./path-header.ts";
+import { ssoRequired } from "./require-sso.ts";
+import { SSO_NEEDED_PATH, ssoOn } from "./sso-on.ts";
+import { publicUrl, sharedUrl, workspaceUrl } from "./workspace-hosts.ts";
+import { currentCustomHost } from "./workspace-session.ts";
 
 /**
  * The signed-in user's workspaces. Read once per request. In an operate-as session (ADR 0030),
@@ -38,14 +45,43 @@ export interface WorkspaceContext {
 }
 
 /**
+ * Whether the workspace asks for its identity provider (ADR 0064) and this person didn't come through
+ * it. Never of an owner, whose password is the way in when the provider breaks, nor of a host's staff
+ * viewing as someone (ADR 0030), whose session the host started and answers for. Everything that opens
+ * a workspace asks this: requireWorkspace does, and test/require-sso-reach.test.ts finds the rest.
+ */
+export async function ssoMissing(user: SignedInUser, workspace: MemberWorkspace): Promise<boolean> {
+  if (workspace.role === "owner" || user.sso === workspace.id) return false;
+  if (!(await ssoRequired(workspace))) return false;
+  return (await currentOperateAs()) === null;
+}
+
+/** Said by an API route to someone ssoMissing is true of. */
+export const SSO_NEEDED = "This workspace asks for your organization's sign-in. Reload the page.";
+
+/** The workspace's provider, and back after to the page that was asked for on this host. */
+async function ssoUrl(workspace: MemberWorkspace): Promise<string> {
+  if (!ssoOn()) return sharedUrl(SSO_NEEDED_PATH);
+  const at = await currentCustomHost();
+  const asked = handoffTarget(safeNext((await headers()).get(PATH_HEADER) ?? "/"));
+  const query = new URLSearchParams({ workspace: workspace.slug, next: asked.next });
+  const host = at?.host ?? asked.host;
+  if (host) query.set("host", host);
+  // The shared host's full address, so it's the browser that goes (lib/handoff-paths.ts: leaveUrl).
+  return publicUrl(`/auth/sso/start?${query.toString()}`, "http://localhost:3000").href;
+}
+
+/**
  * The signed-in user and the workspace at `/w/<slug>`. A workspace they don't belong to is a 404,
- * the same as one that doesn't exist, so the page says nothing about other tenants.
+ * the same as one that doesn't exist, so the page says nothing about other tenants. One that asks for
+ * its identity provider sends whoever hasn't been to it there (ADR 0064).
  */
 export const requireWorkspace = cache(async (slug: string): Promise<WorkspaceContext> => {
   const user = await requireUser(workspaceUrl(slug));
   const workspaces = await myWorkspaces(user.id);
   const workspace = workspaces.find((w) => w.slug === slug);
   if (!workspace) notFound();
+  if (await ssoMissing(user, workspace)) redirect(await ssoUrl(workspace));
   return { user, workspace, workspaces };
 });
 

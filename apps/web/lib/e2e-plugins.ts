@@ -58,6 +58,9 @@ export function e2eCustomHosts(
   );
 }
 
+/** The workspace whose members must come through that provider. */
+export const E2E_SSO_SLUG = "e2e-sso-customer";
+
 /**
  * The identity provider the stand-in host sends one domain's addresses to (ADR 0064), from
  * BACKCAST_E2E_SSO: "customer.test=<provider id>=<workspace id>". The browser check saves it.
@@ -88,7 +91,8 @@ export function e2ePlugins(
         memberScopes: (workspace) =>
           workspace.slug.startsWith(E2E_SCOPES_PREFIX) ||
           workspace.slug.startsWith(E2E_FRAME_PREFIX),
-        ...(sso ? { sso } : {}),
+        // Its workspace asks for it too, of everyone but owners.
+        ...(sso ? { sso, requireSso: (workspace) => workspace.slug === E2E_SSO_SLUG } : {}),
         ...(domains.size > 0 ? { customHost: (host) => domains.get(host) ?? null } : {}),
         frame: (workspace) => (workspace.slug.startsWith(E2E_FRAME_PREFIX) ? E2E_FRAME : null),
       },

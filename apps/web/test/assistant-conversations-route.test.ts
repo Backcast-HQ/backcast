@@ -13,6 +13,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("../lib/session.ts", () => ({ currentUser: async () => user }));
 vi.mock("../lib/workspace.ts", () => ({
   myWorkspaces: async () => [{ id: "ws-1", slug: "acme" }],
+  ssoMissing: async () => false,
 }));
 vi.mock("../lib/db.ts", () => ({ getDb: () => ({}) }));
 vi.mock("../lib/assistant/panel.ts", () => ({

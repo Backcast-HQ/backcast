@@ -299,3 +299,10 @@ anyone to, so a yes would only lock people out.
 - Asking a provider needs JavaScript, for the same reason the handoff does.
 - On an install without workspace subdomains, a provider's session is the shared host's one sign-in to
   one workspace. Signing in through a second workspace's provider takes the first one's place there.
+- `requireSso` answering yes for a workspace with no provider is taken at its word: owners get in, and
+  anyone else gets a page that says why and who can fix it. Only a failure is read as no there.
+- The check is in `requireWorkspace`, which every page, action and workspace route starts from. The
+  assistant's two routes find the workspace themselves and ask on their own; a test reads the source
+  and fails for any other that does.
+- The standalone production build was tried with a signed answer, a forged one and a replay, since the
+  library and what it depends on have to be traced into it.

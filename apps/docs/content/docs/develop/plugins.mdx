@@ -116,6 +116,7 @@ and name both plugins.
 | `customHost`          | Nothing: serves a workspace on a domain of its own     | web, worker     |
 | `customOrigin`        | Nothing: puts a workspace's links on that domain       | web, worker     |
 | `sso`                 | Nothing: sends addresses to an identity provider       | web (sign-in)   |
+| `requireSso`          | Nothing: may require a workspace's identity provider   | web             |
 
 ### masterKeyring
 
@@ -707,6 +708,34 @@ dashboard should open your workspace's address instead.
 Changing a provider, or removing it with `core.sso.remove`, signs out everyone who came through it, at
 once. To turn one off, remove it. Someone removed from the workspace stays out, whatever the provider
 says, until they're invited again.
+
+### requireSso
+
+A function given the workspace (`{ id, slug }`), returning whether its members must come through its
+identity provider, or a promise of that.
+
+```ts
+definePlugin({
+  name: "@example/sso",
+  services: {
+    requireSso: (workspace) => settings.requiresSso(workspace.id),
+  },
+});
+```
+
+It's asked on every page, action and API route that opens the workspace, so it holds for people who are
+signed in already, and your answer is kept for a minute in each process. Anyone who hasn't come through
+the provider is sent to it, and back to the page they asked for.
+
+- **Owners can always use a password**, so a provider that breaks can't lock everyone out.
+- API and MCP keys go on working: they're the workspace's, and nobody's sign-in.
+- Someone invited can accept, and then needs the provider to open the workspace.
+- Your staff's sessions ([Operate as](#operate-as)) aren't asked.
+
+If it throws, takes longer than two seconds, or answers anything but `true` or `false`, your last answer
+stands in for five minutes. After that it counts as `true` for a workspace with a provider, so that
+someone the customer has cut off doesn't get in because your service is down, and `false` for one
+without. A `true` for a workspace with no provider lets in only its owners.
 
 ## Operate as
 
