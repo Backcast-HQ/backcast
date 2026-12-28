@@ -137,6 +137,11 @@ export interface PluginShareLinkDeps extends PluginChangeDeps {
   system: () =>
     | { pluginShareLinkWorkspace(plugin: string, linkId: string): Promise<string | null> }
     | undefined;
+  /**
+   * The workspace's custom domain (ADR 0063: CustomHosts.originFor), or null for the shared host.
+   * Never rejects, and is asked outside any transaction.
+   */
+  originFor?: (workspaceId: string) => Promise<string | null>;
   /** What a link made or revoked is logged as (AuditGate.system, ADR 0061), asked beforehand. */
   audit: (workspaceId: string) => Promise<AuditContext | null>;
   env?: Readonly<Record<string, string | undefined>>;
@@ -190,6 +195,7 @@ export function pluginShareLinkServices(
       );
       await refuseReadOnly(deps, workspace);
       const audit = await deps.audit(link.workspaceId);
+      const origin = (await deps.originFor?.(link.workspaceId)) ?? base;
       const make = async (tx: ScopedTx) => {
         await openWorkspace(tx, link.workspaceId);
         return createShareLink(
@@ -208,7 +214,7 @@ export function pluginShareLinkServices(
       };
       const { linkId, token } = await deps.tenant.withWorkspace(link.workspaceId, make, { audit });
       const path = `/r/${token}`;
-      return { linkId, url: `${base}${path}`, path };
+      return { linkId, url: `${origin}${path}`, path };
     },
     async revoke(linkId) {
       if (typeof linkId !== "string" || !LINK_ID.test(linkId)) return false;

@@ -39,7 +39,7 @@ describe.runIf(adminUrl)("unsubscribe links", () => {
   });
 
   it("changes nothing when it's opened, and stops that kind of email once asked", async () => {
-    const open = { workspaceName: "Acme", unsubscribed: false };
+    const open = { workspaceId: W, workspaceName: "Acme", unsubscribed: false };
     expect(await system.unsubscribe.view(token)).toEqual(open);
     expect(await system.unsubscribe.view(token)).toEqual(open);
     expect(await system.unsubscribe.stop(token)).toBe(true);

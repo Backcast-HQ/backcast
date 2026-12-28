@@ -32,7 +32,8 @@ import {
 } from "../../../../../lib/oauth-server.ts";
 import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
-import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
+import { returnTo } from "../../../../../lib/connect-return.ts";
+import { publicUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -81,11 +82,11 @@ export async function GET(
   if (!useNonce(state.nonce, state.expires * 1000)) return done("/");
 
   // No brand: a login added on Integrations, whose accounts are mapped to brands after.
-  const brandPath = (path: string) =>
-    publicUrl(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}${path}`), request.url);
+  const home = await returnTo(state.workspaceSlug, state.from, request.url);
+  const brandPath = (path: string) => home.url(`/b/${state.brandId}${path}`);
   // Integrations' Google row, where a sign-in for several products with no brand starts and ends.
   const integrations = () => {
-    const url = publicUrl(workspaceUrl(state.workspaceSlug, "/settings/integrations"), request.url);
+    const url = home.url("/settings/integrations");
     url.hash = "google";
     return url;
   };
@@ -94,10 +95,7 @@ export async function GET(
       ? brandPath(`/connections/new${state.products ? "/google" : ""}`)
       : state.products
         ? integrations()
-        : publicUrl(
-            workspaceUrl(state.workspaceSlug, "/settings/integrations/logins/new"),
-            request.url,
-          );
+        : home.url("/settings/integrations/logins/new");
     if (state.products) {
       if (state.brandId) for (const p of state.products) url.searchParams.append("product", p);
     } else url.searchParams.set("provider", state.provider);
@@ -232,8 +230,7 @@ export async function GET(
     return done(next);
   }
   return done(
-    workspaceUrl(
-      state.workspaceSlug,
+    home.url(
       state.brandId
         ? `/b/${state.brandId}/connections/new/${loginId}`
         : `/settings/integrations/logins/${loginId}`,

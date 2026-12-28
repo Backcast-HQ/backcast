@@ -185,6 +185,8 @@ export interface AlertEmailDeps {
   platform: (provider: string) => string;
   env?: Record<string, string | undefined>;
   now?: () => Date;
+  /** The workspace's custom domain (ADR 0063), or null for its usual address. Never rejects. */
+  originFor?: (workspaceId: string) => Promise<string | null>;
 }
 
 /**
@@ -198,6 +200,8 @@ export async function sendAlertEmail(
 ): Promise<"sent" | "skipped"> {
   const { db, log } = deps;
   const fields = { workspaceId: job.workspaceId, alertId: job.alertId, kind: job.kind };
+  // Asked before the transaction, so a slow host never holds its locks.
+  const custom = (await deps.originFor?.(job.workspaceId)) ?? null;
   // One transaction around the send: the email's record commits only if it went (or may have),
   // so a retry after a refused send sends it, and a second job for it waits, then sends nothing.
   return db.tenant.withWorkspace(job.workspaceId, async (tx) => {
@@ -212,7 +216,7 @@ export async function sendAlertEmail(
       if (alert.closedAt) return "skipped";
       throw new Error("connection alert not marked yet; retrying");
     }
-    const home = workspaceBaseUrl(deps.env ?? process.env, alert.workspaceSlug);
+    const home = custom ?? workspaceBaseUrl(deps.env ?? process.env, alert.workspaceSlug);
     if (!deps.canSend() || !home) {
       log.warn("connection alert not emailed: email isn't set up (BACKCAST_SMTP_URL)", fields);
       return "skipped";

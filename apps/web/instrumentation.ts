@@ -48,6 +48,10 @@ export async function register(): Promise<void> {
     process.exit(1);
     return;
   }
+  // Custom domains (ADR 0063), where a plugin has them: the proxy and the pages share this matcher.
+  const { setCustomHosts } = await import("./lib/custom-host.ts");
+  const { customHostsFrom } = await import("./lib/custom-host-setup.ts");
+  setCustomHosts(customHostsFrom(hostServices()));
   // A new install's first account needs a one-time setup code: while there are no users, each
   // start prints a fresh one to the log (lib/auth.ts).
   if (
@@ -77,6 +81,8 @@ export async function register(): Promise<void> {
   const { brandServices } = await import("@backcast/semantic");
   const { appNow } = await import("./lib/clock.ts");
   const { pluginChangeDeps } = await import("./lib/plugin-changes.ts");
+  const { customHosts } = await import("./lib/custom-host.ts");
+  const originFor = async (id: string) => (await customHosts()?.originFor(id)) ?? null;
   startPlugins(
     plugins,
     (plugin) => ({
@@ -99,6 +105,7 @@ export async function register(): Promise<void> {
           vault: getVault,
           system: () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
           audit: (id) => auditLog().system(id),
+          originFor,
           ...pluginChangeDeps(plugin.name),
         },
         plugin.name,
@@ -142,6 +149,7 @@ export async function register(): Promise<void> {
           canSend: canSendEmail,
           send: sendEmail,
           outside: () => ({ tenant: getDb().tenant, vault: getVault() }),
+          originFor,
           ...pluginChangeDeps(plugin.name),
           // Only the error's class: an SMTP error can echo the message.
           onError: (error) =>

@@ -21,17 +21,18 @@ export function WorkspaceSwitcher({
 }: {
   workspace: MemberWorkspace;
   count: number;
-  /** The workspace list, on the shared host. */
-  href: string;
+  /** The workspace list, on the shared host; null where there's none (a custom domain). */
+  href: string | null;
 }) {
-  return (
-    <Link
-      href={href}
-      className="flex min-h-11 min-w-0 shrink-0 flex-col gap-1.5 rounded-md border border-border bg-surface px-2.5 py-2 hover:bg-ghost-hover"
-    >
+  const card =
+    "flex min-h-11 min-w-0 shrink-0 flex-col gap-1.5 rounded-md border border-border bg-surface px-2.5 py-2";
+  const body = (
+    <>
       <span className="flex items-center justify-between gap-2">
         <InitialsTile name={workspace.name} size={24} />
-        <Icon name="chevronsUpDown" size={16} className="shrink-0 text-muted" />
+        {href === null ? null : (
+          <Icon name="chevronsUpDown" size={16} className="shrink-0 text-muted" />
+        )}
       </span>
       <span
         title={workspace.name}
@@ -40,7 +41,15 @@ export function WorkspaceSwitcher({
       >
         {workspace.name}
       </span>
-      <span className="sr-only">{count > 1 ? "(switch workspace)" : "(workspace list)"}</span>
+      {href === null ? null : (
+        <span className="sr-only">{count > 1 ? "(switch workspace)" : "(workspace list)"}</span>
+      )}
+    </>
+  );
+  if (href === null) return <div className={card}>{body}</div>;
+  return (
+    <Link href={href} className={`${card} hover:bg-ghost-hover`}>
+      {body}
     </Link>
   );
 }

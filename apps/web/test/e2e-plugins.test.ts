@@ -25,6 +25,22 @@ describe("the browser checks' stand-in host", () => {
     expect(await links({ id: "w", slug: "demo" }, "owner")).toEqual([]);
   });
 
+  it("serves custom domains only where it's told to", async () => {
+    const on = {
+      BACKCAST_E2E_HOST_LINKS: "on",
+      BACKCAST_BASE_URL: "http://app.backcast.test:3418",
+    };
+    expect(e2ePlugins(on)[0]?.services?.customHost).toBeUndefined();
+    const [host] = e2ePlugins({ ...on, BACKCAST_E2E_CUSTOM_HOSTS: "reports.agency.test=w1" });
+    const serves = host?.services?.customHost;
+    if (!serves) throw new Error("no customHost");
+    expect(await serves("reports.agency.test")).toEqual({
+      workspaceId: "w1",
+      origin: "http://reports.agency.test:3418",
+    });
+    expect(await serves("other.agency.test")).toBeNull();
+  });
+
   it("frames only its own workspaces", async () => {
     const [host] = e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on" });
     const frame = host?.services?.frame;

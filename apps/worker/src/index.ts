@@ -15,6 +15,7 @@ import {
   auditGate,
   auditServices,
   connect,
+  customHostMatcher,
   DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
   finishSyncRun,
@@ -39,6 +40,8 @@ import { canSendEmail, sendEmail } from "@backcast/core/email";
 import { updateCheckEnabled } from "@backcast/core/updates";
 import {
   askAuditLog,
+  askWithin,
+  CUSTOM_HOST_TIMEOUT_MS,
   resolveHostServices,
   startHostKeyring,
   startPlugins,
@@ -92,6 +95,8 @@ let onOperateAs: HostServices["onOperateAs"];
 let allowOperateAsWrite: HostServices["allowOperateAsWrite"];
 let auditHook: HostServices["auditLog"];
 let syncConcurrency: HostServices["syncConcurrency"];
+let customHost: HostServices["customHost"];
+let customOrigin: HostServices["customOrigin"];
 try {
   // Two plugins setting the same host service stops the worker here, as it stops the web app.
   const services = resolveHostServices(plugins);
@@ -100,6 +105,8 @@ try {
   allowOperateAsWrite = services.allowOperateAsWrite;
   auditHook = services.auditLog;
   syncConcurrency = services.syncConcurrency;
+  customHost = services.customHost;
+  customOrigin = services.customOrigin;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
   keyring = services.masterKeyring
@@ -179,6 +186,23 @@ const audit = auditGate({
     }),
   tenant: () => db.tenant,
 });
+// A workspace's custom domain (ADR 0063), for links in email.
+const askHost = customHost;
+const askOrigin = customOrigin;
+const customHosts = askHost
+  ? customHostMatcher({
+      ask: (host) => askWithin("customHost", CUSTOM_HOST_TIMEOUT_MS, () => askHost(host)),
+      askOrigin:
+        askOrigin &&
+        ((workspace) =>
+          askWithin("customOrigin", CUSTOM_HOST_TIMEOUT_MS, () => askOrigin(workspace))),
+      tenant: () => db.tenant,
+      onError: (error) =>
+        log.warn("the host's custom domains service failed", {
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+    })
+  : undefined;
 // After a master key rotation, say if `backcast rewrap-keys` hasn't moved every data key yet.
 if (system) await warnDataKeysOffMasterKey({ system, currentId: keyring.currentId, log });
 /** The host's answer on a workspace's access, for a plugin's changes: a failure is full access. */
@@ -195,6 +219,7 @@ const readOnly = async (workspace: HostWorkspace): Promise<boolean> => {
 };
 const SUPPORT_WEB_ONLY =
   "support actions are offered in the web app's process only, not the worker's";
+const originFor = async (id: string) => (await customHosts?.originFor(id)) ?? null;
 // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
 startPlugins(
   plugins,
@@ -210,6 +235,7 @@ startPlugins(
         vault: () => vault,
         system: () => system,
         audit: audit.system,
+        originFor,
         readOnly,
       },
       plugin.name,
@@ -242,6 +268,7 @@ startPlugins(
         canSend: canSendEmail,
         send: sendEmail,
         outside: () => ({ tenant: db.tenant, vault }),
+        originFor,
         readOnly,
         onError: (error) =>
           log.warn("a plugin's email failed", {
@@ -386,6 +413,7 @@ if (connectors.size === 0) {
       canSend: canSendEmail,
       mail: sendEmail,
       platform: (provider) => connectors.get(provider)?.name ?? provider,
+      originFor,
     });
   } catch (error) {
     log.error("could not start connection alerts", { error });

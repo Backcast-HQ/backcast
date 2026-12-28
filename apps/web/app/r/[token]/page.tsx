@@ -17,6 +17,7 @@ import { askFrame } from "../../../lib/frame.ts";
 import { pickLocale } from "../../../lib/locale.ts";
 import { monthLabel, recentMonths } from "../../../lib/report.ts";
 import { asksForPaper, openShareLink, type ReaderParams } from "../../../lib/shared-view.ts";
+import { currentCustomHost } from "../../../lib/workspace-session.ts";
 
 // The token is the whole of the access: never sent on to another site, never indexed. The proxy
 // also sets these as headers, with no-store and a rate limit.
@@ -33,7 +34,9 @@ const open = cache(async (token: string, query: string) => {
   const given: ReaderParams = Object.fromEntries(new URLSearchParams(query));
   // Printed by a renderer (ADR 0059): the whole report, every page in order.
   const params = asksForPaper(given) ? { ...given, pages: "all" } : given;
-  return openShareLink({ db: getDb(), system: getSystemDb() }, token, appNow(), params);
+  // On a custom domain, only that workspace's links open.
+  const only = (await currentCustomHost())?.workspaceId ?? null;
+  return openShareLink({ db: getDb(), system: getSystemDb() }, token, appNow(), params, only);
 });
 
 async function load({ params, searchParams }: PageProps<"/r/[token]">) {

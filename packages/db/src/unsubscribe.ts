@@ -10,7 +10,9 @@ import { parseShareToken } from "./share-links.ts";
 
 /** What an unsubscribe link's page may show. */
 export interface UnsubscribeView {
-  /** The workspace the email came from, as its footer named it. */
+  /** The workspace the email came from. */
+  workspaceId: string;
+  /** Its name, as the email's footer said it. */
   workspaceName: string;
   unsubscribed: boolean;
 }
@@ -35,6 +37,7 @@ export function unsubscribeStore(db: NodePgDatabase): UnsubscribeStore {
         id: r.id,
         secretHash: r.secretHash,
         unsubscribedAt: r.unsubscribedAt,
+        workspaceId: r.workspaceId,
         workspaceName: workspaces.name,
       })
       .from(r)
@@ -46,7 +49,9 @@ export function unsubscribeStore(db: NodePgDatabase): UnsubscribeStore {
   return {
     async view(token) {
       const row = await find(token);
-      return row && { workspaceName: row.workspaceName, unsubscribed: row.unsubscribedAt !== null };
+      if (!row) return null;
+      const { workspaceId, workspaceName, unsubscribedAt } = row;
+      return { workspaceId, workspaceName, unsubscribed: unsubscribedAt !== null };
     },
     async stop(token) {
       const row = await find(token);

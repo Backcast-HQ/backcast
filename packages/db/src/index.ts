@@ -321,6 +321,16 @@ export {
   type HeldSession,
   type WorkspaceSessionStore,
 } from "./workspace-sessions.ts";
+export {
+  CUSTOM_HOST_ANSWER_MS,
+  CUSTOM_HOST_STALE_MS,
+  CustomHostError,
+  customHostMatcher,
+  customHostName,
+  type CustomHost,
+  type CustomHostDeps,
+  type CustomHosts,
+} from "./custom-hosts.ts";
 export { hashToken, isToken, newToken } from "./one-time-tokens.ts";
 export {
   beginOperateAs,

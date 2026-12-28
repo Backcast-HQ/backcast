@@ -97,6 +97,8 @@ const text = (form: FormData, key: string) => {
 };
 
 export async function signIn(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
+  // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
+  if (await currentCustomHost()) redirect("/sign-in");
   const email = text(form, "email");
   const parsed = SignIn.safeParse({ email, password: text(form, "password") });
   if (!parsed.success) return { error: "Enter your email and password.", email };
@@ -171,6 +173,8 @@ const SIGN_UP_ERRORS: Record<Exclude<AuthField, "setupCode">, string> = {
 const SETUP_CODE_MAX = 64;
 
 export async function signUp(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
+  // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
+  if (await currentCustomHost()) redirect("/sign-in");
   const email = text(form, "email");
   const name = text(form, "name");
   const parsed = SignUp.safeParse({ name, email, password: text(form, "password") });
@@ -264,6 +268,8 @@ export async function signOut(): Promise<void> {
  * provider or Backcast refuses comes back to the sign-in page, which says why.
  */
 export async function signInWith(provider: string, form: FormData): Promise<void> {
+  // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
+  if (await currentCustomHost()) redirect("/sign-in");
   const chosen = signInProviders().find((p) => p === provider);
   if (!chosen) redirect("/sign-in");
   const next = safeNext(form.get("next"));

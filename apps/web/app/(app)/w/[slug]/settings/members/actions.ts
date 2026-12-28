@@ -41,11 +41,8 @@ import { invitationEmail, sentNothing } from "../../../../../../lib/email-settin
 import { INVITATION_EMAIL_CAP } from "../../../../../../lib/invitation-emails.ts";
 import { memberScopesOffered } from "../../../../../../lib/plugins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
-import {
-  sharedUrl,
-  workspaceDomain,
-  workspaceOrigin,
-} from "../../../../../../lib/workspace-hosts.ts";
+import { sharedUrl } from "../../../../../../lib/workspace-hosts.ts";
+import { invitationBase } from "../../../../../../lib/workspace-links.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
@@ -173,11 +170,7 @@ export const inviteMember = workspaceAction(
     );
     if (!result.ok) return { error: result.error, field: result.field, ...typed };
     revalidatePath(`/w/${slug}/settings/members`);
-    // With workspace subdomains the link names the workspace's own host, which hands /invite to the
-    // shared host; either way the invitation is accepted there.
-    const config = workspaceDomain();
-    const base = config ? workspaceOrigin(config, slug) : (process.env.BACKCAST_BASE_URL ?? "");
-    const link = invitationLink(base, result.token);
+    const link = invitationLink(await invitationBase(ctx.workspace), result.token);
     if (!emails) return { link, invited: result.email };
     if (result.limited) return { link, invited: result.email, emailed: "limited" };
     try {

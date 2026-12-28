@@ -253,6 +253,8 @@ export const oauthState = z.object({
   shop: z.string().optional(),
   /** Where an Amazon sign-in happens: Login with Amazon grants, and refreshes, per region. */
   region: z.enum(AMAZON_REGIONS).optional(),
+  /** The custom domain it started on (ADR 0063), to go back to; absent for the usual address. */
+  from: z.string().max(253).optional(),
   /** The workspace app signed in through; absent for the server's own Google client. */
   app: z.uuid().optional(),
   /**

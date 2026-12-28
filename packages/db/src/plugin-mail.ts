@@ -402,6 +402,11 @@ export interface PluginMailDeps extends PluginChangeDeps {
    * only then, so member email works without a master key.
    */
   outside?: () => { tenant: TenantDatabase; vault: Pick<Vault, "fingerprint"> };
+  /**
+   * The workspace's custom domain (ADR 0063: CustomHosts.originFor), or null for the shared host.
+   * Never rejects, and is asked outside any transaction.
+   */
+  originFor?: (workspaceId: string) => Promise<string | null>;
   /** The system database's store, or undefined without DATABASE_SYSTEM_URL. */
   system: () => { pluginMail: PluginMailStore } | undefined;
   canSend: () => boolean;
@@ -468,22 +473,23 @@ export function pluginMailServices(
       return { ...none, outcome: reserved.outcome, emailId, unsubscribed };
     }
     const { button } = checked;
+    const origin = (await deps.originFor?.(workspaceId)) ?? null;
     const failed: string[] = [];
     let sent = 0;
     for (const [i, address] of outside.addresses.entries()) {
       const recipient = recipients[i];
       if (!recipient || !reserved.sendTo.has(recipient.id)) continue;
-      const links = unsubscribeUrls(env, recipient);
+      const links = unsubscribeUrls(env, recipient, origin);
       const notice = noticeEmail({
         to: address,
         subject: checked.subject,
         paragraphs: checked.paragraphs,
-        // A reader outside has no way into the workspace: a path is on the shared address, where
-        // share links open.
+        // A reader outside has no way into the workspace: a path is on the shared address, or the
+        // workspace's custom domain, where share links open.
         ...(button
           ? {
               button: isPath(button.href)
-                ? { ...button, href: `${appBaseUrl(env) ?? ""}${button.href}` }
+                ? { ...button, href: `${origin ?? appBaseUrl(env) ?? ""}${button.href}` }
                 : button,
             }
           : {}),
@@ -543,7 +549,8 @@ export function pluginMailServices(
       if (reserved.outcome !== "send") {
         return { outcome: reserved.outcome, emailId: reserved.emailId, sent: 0, failed: 0 };
       }
-      const base = workspaceBaseUrl(env, reserved.workspaceSlug);
+      const origin = (await deps.originFor?.(checked.workspaceId)) ?? null;
+      const base = origin ?? workspaceBaseUrl(env, reserved.workspaceSlug);
       const button = checked.button && {
         label: checked.button.label,
         href: isPath(checked.button.href)

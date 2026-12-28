@@ -278,8 +278,13 @@ describe.runIf(adminUrl)("connection alerts in the worker", () => {
     await expect(
       sendAlertEmail({ ...deps, mail: async () => Promise.reject(refused) }, retry),
     ).rejects.toBe(refused);
-    expect(await sendAlertEmail(deps, retry)).toBe("sent");
+    // On the workspace's custom domain (ADR 0063) when it has one.
+    const originFor = async (id: string) => (id === ws ? "https://reports.agency.example" : null);
+    expect(await sendAlertEmail({ ...deps, originFor }, retry)).toBe("sent");
     expect(sent).toHaveLength(2);
+    expect(sent[0]?.text).toContain(`${BASE}/w/`);
+    expect(sent[1]?.text).toContain("https://reports.agency.example/b/");
+    expect(sent[1]?.text).not.toContain(BASE);
   });
 
   it("doesn't retry an email that may have arrived", async () => {

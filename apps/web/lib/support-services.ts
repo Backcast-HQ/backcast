@@ -22,6 +22,7 @@ import { getDb, getSystemDb } from "./db.ts";
 import { invitationEmail, sentNothing } from "./email-settings.ts";
 import { INVITATION_EMAIL_CAP } from "./invitation-emails.ts";
 import { invitationLink } from "./members.ts";
+import { customHosts } from "./custom-host.ts";
 import { workspaceDomain, workspaceOrigin } from "./workspace-hosts.ts";
 
 const log = createLogger({ fields: { service: "web", task: "support" } });
@@ -118,11 +119,14 @@ async function invitationResend(
   if (result.outcome === "limited") return answer("limited", invitationId);
   const { invitation, id, token } = result;
   onReplaced(id);
-  // On the workspace's own host with workspace subdomains, as inviting puts it.
+  // Where inviting puts it: the workspace's custom domain if it has one, or its own host with
+  // workspace subdomains.
   const config = workspaceDomain();
-  const base = config
-    ? workspaceOrigin(config, invitation.workspaceSlug)
-    : (process.env.BACKCAST_BASE_URL ?? "");
+  const base =
+    (await customHosts()?.originFor(workspaceId)) ??
+    (config
+      ? workspaceOrigin(config, invitation.workspaceSlug)
+      : (process.env.BACKCAST_BASE_URL ?? ""));
   try {
     await sendEmail(
       invitationEmail({

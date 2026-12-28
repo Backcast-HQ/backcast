@@ -208,6 +208,17 @@ describe.runIf(adminUrl)("openShareLink", () => {
     expect(row?.viewCount).toBe(0);
   });
 
+  it("opens on a custom domain only for that domain's workspace", async () => {
+    const { token, linkId } = await link();
+    expect(await openShareLink(deps(), token, NOW, {}, other)).toBeNull();
+    // Refused before it's read, so it isn't a view.
+    const views = async () =>
+      (await inW((tx) => listShareLinks(tx, W, brand))).find((l) => l.linkId === linkId)?.viewCount;
+    expect(await views()).toBe(0);
+    expect(await openShareLink(deps(), token, NOW, {}, W)).not.toBeNull();
+    expect(await views()).toBe(1);
+  });
+
   it("opens the brand's Overview with its saved controls", async () => {
     const { token } = await inW((tx) =>
       createShareLink(tx, vault, W, {
