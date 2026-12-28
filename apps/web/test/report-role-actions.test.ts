@@ -110,7 +110,11 @@ describe("publishing a report", () => {
     role = r;
     const { publishReportAction } = await reports();
     const answer = await publishReportAction(form({ reportId: REPORT, loadedAt: LOADED }));
-    expect(answer).toEqual({ published: true, updatedAt: LOADED, version: 2 });
+    expect(answer).toEqual({
+      done: "Published as version 2. Readers see it now.",
+      updatedAt: LOADED,
+      version: 2,
+    });
     expect(called("publishReport")).toHaveLength(1);
   });
 });
@@ -170,7 +174,9 @@ describe("saving a template", () => {
   it("goes ahead for an admin", async () => {
     role = "admin";
     const { saveTemplateAction } = await reports();
-    expect(await saveTemplateAction(template())).toEqual({ done: true, name: "Kept" });
+    expect(await saveTemplateAction(template())).toEqual({
+      done: "Template “Kept” saved. It's under Add tab and New report, in Your templates.",
+    });
   });
 });
 

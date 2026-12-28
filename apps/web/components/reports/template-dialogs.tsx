@@ -2,7 +2,7 @@
 
 import type { ReportDefinition } from "@backcast/reporting";
 import { Alert, Badge, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   deleteTemplateAction,
   saveTemplateAction,
@@ -10,30 +10,9 @@ import {
   type TemplateState,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { templateDefinition } from "../../lib/report-templates.ts";
+import { useFormAction } from "../../lib/use-action.ts";
 
 const PURPOSE_MAX = 500;
-
-/**
- * What the form held when it was sent. React resets a form after its action runs, back to the
- * fields' default values, so these become the defaults: a refusal keeps what was typed.
- */
-interface Entered {
-  name: string;
-  purpose: string;
-  kind: "report" | "tab";
-}
-
-function entered(form: FormData): Entered {
-  const text = (key: string) => {
-    const v = form.get(key);
-    return typeof v === "string" ? v : "";
-  };
-  return {
-    name: text("name"),
-    purpose: text("purpose"),
-    kind: form.get("kind") === "report" ? "report" : "tab",
-  };
-}
 
 /** The fields every template form has: its name and what it's for. */
 function TemplateFields({
@@ -77,8 +56,8 @@ function TemplateFields({
   );
 }
 
-function Refusal({ id, state }: { id: string; state: TemplateState | null }) {
-  if (!state || state.done) return null;
+function Refusal({ id, state }: { id: string; state: TemplateState }) {
+  if (!state.error) return null;
   return (
     <Alert tone="danger" role="alert" id={id}>
       <p>{state.error}</p>
@@ -112,96 +91,98 @@ export function SaveTemplateButton({
   tabName: string;
   disabled: boolean;
 }) {
-  const [state, setState] = useState<TemplateState | null>(null);
-  const [pending, setPending] = useState(false);
-  const [sent, setSent] = useState<Entered | null>(null);
+  const [sending, setSending] = useState(false);
   return (
     <Modal
-      title={state?.done ? "Template saved" : "Save as a template"}
-      description={
-        state?.done
-          ? `“${state.name}” is in Your templates: a page under Add tab and New report, a whole report under New report.`
-          : "Anyone in this workspace can start a report or a tab from it. Reports made from it get their own copy."
-      }
-      locked={pending}
-      onClosed={() => {
-        setState(null);
-        setSent(null);
-      }}
+      title="Save as a template"
+      description="Anyone in this workspace can start a report or a tab from it. Reports made from it get their own copy."
+      locked={sending}
+      onClosed={() => setSending(false)}
       trigger={(open) => (
         <Button variant="secondary" onClick={open} disabled={disabled}>
           Save as a template
         </Button>
       )}
     >
-      {(close) =>
-        state?.done ? (
-          <ModalButtons>
-            <Button onClick={close}>Done</Button>
-          </ModalButtons>
-        ) : (
-          <form
-            className="flex flex-col gap-4"
-            action={async (form) => {
-              const now = entered(form);
-              setSent(now);
-              const saved = templateDefinition(definition, now.kind, tabId);
-              if (!saved) {
-                setState({ error: "That page is gone. Pick another and try again." });
-                return;
-              }
-              form.set("definition", JSON.stringify(saved));
-              setPending(true);
-              try {
-                setState(await saveTemplateAction(form));
-              } catch {
-                setState({ error: "The template couldn't be saved. Try again." });
-              } finally {
-                setPending(false);
-              }
-            }}
-          >
-            <Refusal id="save-template-error" state={state} />
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="brandId" value={brandId} />
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1.5 text-[13px] font-medium">Save</legend>
-              <label className="flex items-center gap-2.5 text-sm">
-                <input
-                  type="radio"
-                  name="kind"
-                  value="tab"
-                  defaultChecked={sent?.kind !== "report"}
-                  className="size-4 accent-action"
-                />
-                This page, {tabName}
-              </label>
-              <label className="flex items-center gap-2.5 text-sm">
-                <input
-                  type="radio"
-                  name="kind"
-                  value="report"
-                  defaultChecked={sent?.kind === "report"}
-                  className="size-4 accent-action"
-                />
-                The whole report
-              </label>
-            </fieldset>
-            <TemplateFields
-              idPrefix="save-template"
-              name={sent?.name ?? tabName}
-              purpose={sent?.purpose ?? ""}
-              invalid={Boolean(state && !state.done)}
-            />
-            <ModalButtons onCancel={close} busy={pending}>
-              <Button type="submit" pending={pending}>
-                {pending ? "Saving…" : "Save template"}
-              </Button>
-            </ModalButtons>
-          </form>
-        )
-      }
+      {(close) => (
+        <SaveForm
+          fields={{ slug, brandId }}
+          definition={definition}
+          tabId={tabId}
+          tabName={tabName}
+          close={close}
+          onSending={setSending}
+        />
+      )}
     </Modal>
+  );
+}
+
+/** A template dialog's form: what to send it with, and what to tell its dialog. */
+interface FormProps {
+  fields: Record<string, string>;
+  close: () => void;
+  onSending: (sending: boolean) => void;
+}
+
+function Hidden({ fields }: { fields: Record<string, string> }) {
+  return Object.entries(fields).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
+function SaveForm({
+  fields,
+  definition,
+  tabId,
+  tabName,
+  close,
+  onSending,
+}: FormProps & { definition: ReportDefinition; tabId: string; tabName: string }) {
+  const { state, pending, form } = useFormAction<TemplateState>(
+    async (_prev, sent) => {
+      const kind = sent.get("kind") === "report" ? "report" : "tab";
+      const saved = templateDefinition(definition, kind, tabId);
+      if (!saved) return { error: "That page is gone. Pick another and try again." };
+      sent.set("definition", JSON.stringify(saved));
+      return saveTemplateAction(sent);
+    },
+    { onDone: close },
+  );
+  useEffect(() => onSending(pending), [pending]);
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      <Refusal id="save-template-error" state={state} />
+      <Hidden fields={fields} />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1.5 text-[13px] font-medium">Save</legend>
+        <label className="flex items-center gap-2.5 text-sm">
+          <input
+            type="radio"
+            name="kind"
+            value="tab"
+            defaultChecked
+            className="size-4 accent-action"
+          />
+          This page, {tabName}
+        </label>
+        <label className="flex items-center gap-2.5 text-sm">
+          <input type="radio" name="kind" value="report" className="size-4 accent-action" />
+          The whole report
+        </label>
+      </fieldset>
+      <TemplateFields
+        idPrefix="save-template"
+        name={tabName}
+        purpose=""
+        invalid={state.error !== undefined}
+      />
+      <ModalButtons onCancel={close} busy={pending}>
+        <Button type="submit" pending={pending}>
+          {pending ? "Saving…" : "Save template"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }
 
@@ -264,18 +245,13 @@ function EditTemplateButton({
   brandId: string;
   template: TemplateRow;
 }) {
-  const [state, setState] = useState<TemplateState | null>(null);
-  const [pending, setPending] = useState(false);
-  const [sent, setSent] = useState<Entered | null>(null);
+  const [sending, setSending] = useState(false);
   return (
     <Modal
       title="Edit template"
       description="Its name and what it's for. Reports already made from it don't change."
-      locked={pending}
-      onClosed={() => {
-        setState(null);
-        setSent(null);
-      }}
+      locked={sending}
+      onClosed={() => setSending(false)}
       trigger={(open) => (
         <Button size="sm" variant="secondary" onClick={open} aria-label={`Edit ${template.name}`}>
           Edit
@@ -283,40 +259,40 @@ function EditTemplateButton({
       )}
     >
       {(close) => (
-        <form
-          className="flex flex-col gap-4"
-          action={async (form) => {
-            setSent(entered(form));
-            setPending(true);
-            try {
-              const answer = await updateTemplateAction(form);
-              setState(answer);
-              if (answer.done) close();
-            } catch {
-              setState({ error: "The template couldn't be changed. Try again." });
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <Refusal id={`edit-template-${template.id}-error`} state={state} />
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="brandId" value={brandId} />
-          <input type="hidden" name="templateId" value={template.id} />
-          <TemplateFields
-            idPrefix={`edit-template-${template.id}`}
-            name={sent?.name ?? template.name}
-            purpose={sent?.purpose ?? template.purpose}
-            invalid={Boolean(state && !state.done)}
-          />
-          <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" pending={pending}>
-              {pending ? "Saving…" : "Save"}
-            </Button>
-          </ModalButtons>
-        </form>
+        <EditForm
+          fields={{ slug, brandId, templateId: template.id }}
+          template={template}
+          close={close}
+          onSending={setSending}
+        />
       )}
     </Modal>
+  );
+}
+
+function EditForm({ fields, template, close, onSending }: FormProps & { template: TemplateRow }) {
+  const { state, pending, form } = useFormAction<TemplateState>(
+    (_prev, sent) => updateTemplateAction(sent),
+    { onDone: close, repeatable: true },
+  );
+  useEffect(() => onSending(pending), [pending]);
+  const id = `edit-template-${template.id}`;
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      <Refusal id={`${id}-error`} state={state} />
+      <Hidden fields={fields} />
+      <TemplateFields
+        idPrefix={id}
+        name={template.name}
+        purpose={template.purpose}
+        invalid={state.error !== undefined}
+      />
+      <ModalButtons onCancel={close} busy={pending}>
+        <Button type="submit" pending={pending}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }
 
@@ -329,14 +305,13 @@ function DeleteTemplateButton({
   brandId: string;
   template: TemplateRow;
 }) {
-  const [state, setState] = useState<TemplateState | null>(null);
-  const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState(false);
   return (
     <Modal
       title="Delete this template?"
       description={`“${template.name}” goes for everyone in the workspace. Reports already made from it keep their copies.`}
-      locked={pending}
-      onClosed={() => setState(null)}
+      locked={sending}
+      onClosed={() => setSending(false)}
       trigger={(open) => (
         <Button size="sm" variant="secondary" onClick={open} aria-label={`Delete ${template.name}`}>
           Delete…
@@ -344,32 +319,31 @@ function DeleteTemplateButton({
       )}
     >
       {(close) => (
-        <form
-          className="flex flex-col gap-4"
-          action={async (form) => {
-            setPending(true);
-            try {
-              const answer = await deleteTemplateAction(form);
-              setState(answer);
-              if (answer.done) close();
-            } catch {
-              setState({ error: "The template couldn't be deleted. Try again." });
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <Refusal id={`delete-template-${template.id}-error`} state={state} />
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="brandId" value={brandId} />
-          <input type="hidden" name="templateId" value={template.id} />
-          <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" variant="danger" pending={pending}>
-              {pending ? "Deleting…" : "Delete template"}
-            </Button>
-          </ModalButtons>
-        </form>
+        <DeleteForm
+          fields={{ slug, brandId, templateId: template.id }}
+          close={close}
+          onSending={setSending}
+        />
       )}
     </Modal>
+  );
+}
+
+function DeleteForm({ fields, close, onSending }: FormProps) {
+  const { state, pending, form } = useFormAction<TemplateState>(
+    (_prev, sent) => deleteTemplateAction(sent),
+    { onDone: close, repeatable: true },
+  );
+  useEffect(() => onSending(pending), [pending]);
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      <Refusal id={`delete-template-${fields.templateId}-error`} state={state} />
+      <Hidden fields={fields} />
+      <ModalButtons onCancel={close} busy={pending}>
+        <Button type="submit" variant="danger" pending={pending}>
+          {pending ? "Deleting…" : "Delete template"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }
