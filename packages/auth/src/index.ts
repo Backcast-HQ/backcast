@@ -1,4 +1,15 @@
 export {
+  newSamlRequestId,
+  readSamlResponse,
+  SAML_MINUTES,
+  samlMetadata,
+  SamlRefusedError,
+  samlRequestUrl,
+  type SamlAnswer,
+  type SamlProvider,
+  type SamlServiceProvider,
+} from "./saml.ts";
+export {
   createAuth,
   DISABLED_PATHS,
   firstOrInvited,

@@ -6,7 +6,8 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./test-idp": "./test/test-idp.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -14,11 +15,13 @@
   "dependencies": {
     "@backcast/core": "workspace:*",
     "@backcast/db": "workspace:*",
+    "@node-saml/node-saml": "5.2.0",
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "xml-crypto": "6.4.0"
   }
 }
