@@ -24,11 +24,8 @@ those names, never raw hex, so dark mode follows.
   Escape closes it, focus returns to the button). Show a result where it belongs, such as a new
   item in its list (`NewBadge` from `components/new-marks.tsx` marks it **New**), not as a message
   left in a form that stays open.
-- A confirmation ("Target added.", "Saved.") is the kit's ink toast: `useToast()` from
-  `@backcast/ui`, under the `ToastProvider` in `app/(app)/layout.tsx`. It sits at the foot of the
-  screen for six seconds (longer while the pointer is on it) in a polite live region. Forms in a
-  `<details>` use `useDone` (`lib/use-done.ts`): on success it shows the toast, closes the
-  disclosure and puts focus back on its summary. Errors stay in the form, as a danger `Alert`.
+- Whatever a person does, they're told what became of it, in one of three places: see
+  [Telling people what happened](#telling-people-what-happened).
 - Keyboard focus is never left on `<body>` (WCAG 2.4.3). A browser takes focus from a button that
   becomes `disabled`, so a button waiting on its answer takes `pending`, never `disabled={pending}`:
   it looks turned off, keeps focus and refuses every press, Enter in its form's fields included. A
@@ -69,6 +66,57 @@ what it broke.
 | `--chart-line`, `--viz-1` to `--viz-6`, `--target`                | `--surface`                                    | 3:1   | Lines, bars and the target are drawn in cards. Never draw them straight on the canvas in light.    |
 
 `--disabled` clears neither: WCAG leaves out controls that are turned off.
+
+## Telling people what happened
+
+One rule, for every screen:
+
+1. **A toast** says what became of something a person did, whether it worked or not. A success goes
+   by itself. An error stays until it's closed, with **Try again** where trying again is safe.
+2. **In the form** goes a mistake the person has to fix: beside its field, marked `aria-invalid`,
+   announced, with focus moved there. Never a toast alone, which could be gone before they've fixed
+   it and doesn't say which field.
+3. **A banner on the page** is for a condition that goes on: a connection is down, a workspace is
+   read only. Never for something that just happened.
+
+An error that isn't about a field (you may not, it's gone, the platform refused it, it couldn't be
+saved) is a toast when there's no form, or the form has closed. When the form is still there with
+what the person typed, the error stays in it, as its `role="alert"`, and isn't said again in a toast.
+
+Some results stay on the page instead, because the person needs them there: something to keep (a new
+API key, an invitation's link, a share link), and an answer that belongs beside what asked for it (a
+connection test, a preview, which accounts connected and which didn't). Work that goes on after the
+answer says it has started, not that it's done: "Sync queued."
+
+**Words.** Short, plain, in the past tense, naming the thing: "API key “Looker” revoked." A name is
+data: shown as text and cut to a readable length. An error says what to do next. Never an internal
+error, an id, or that something exists which the person can't see.
+
+**Banners** today: a newer release (`update-banner.tsx`), a read-only workspace
+(`read-only-banner.tsx`), a session as a member (`operate-as-banner.tsx`), connections that are down
+(`connections-down.tsx`), a workspace scheduled for deletion (`deletion-scheduled.tsx`) and a report
+someone else saved while you had it open (the builder). A new one needs a condition that lasts
+longer than the visit, or that stops the page working until something's done about it.
+
+**The toast** is `useToast()` from `@backcast/ui`, under the `ToastProvider` in
+`app/(app)/layout.tsx`: `toast("Saved.")` and `toast.error("Couldn't save it.", { retry })`. The
+provider is only round the signed-in app. Sign-in, sign-up, invitations and unsubscribe answer on
+the page itself or by going to another, share links have nothing to change, and a signed-out page
+never says anything about an account in a toast.
+
+- A success is ink, with a check, for six seconds, or longer when there's more to read. The pointer
+  or keyboard focus on any toast holds them all (WCAG 2.2.1). An error is danger-toned, with an alert
+  icon, and doesn't go by itself. Each has **Close**; closing one gives focus to the next, or back to
+  where it was.
+- Up to three show, the newest last. Past that the oldest successes go first; errors wait
+  behind and say how many. The same words again replace the earlier toast.
+- They're in an element at the end of `<body>` that moves into a modal `<dialog>` while one is open,
+  since everything outside an open one can't be reached or read. It's a polite live region, so each
+  toast is read out once.
+- They sit at the foot of the screen: above the assistant's bar below 1024px, clear of its button
+  and its open panel (`app/globals.css`), and at the top while they'd cover the focused control
+  (`toastSide` in `toast-queue.ts`).
+- `e2e/toasts.spec.ts` checks all of it: `docs/screenshots/toast-*`.
 
 ## Theme
 

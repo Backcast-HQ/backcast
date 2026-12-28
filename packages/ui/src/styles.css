@@ -208,6 +208,14 @@
   }
 }
 
+/* A toast arriving (toast.tsx), unless less motion is asked for. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 /* Labels: Plex Mono 500, 11 px, +8% tracking, uppercase. */
 @utility label-mono {
   font-family: var(--font-mono);
