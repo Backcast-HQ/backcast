@@ -22,6 +22,7 @@ import {
   compileLookup,
   getMetric,
   metricSources,
+  QueryError,
   queryFlags,
   queryMetrics,
   type MetricResult,
@@ -259,8 +260,23 @@ async function postFields(
   ].sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** The Posts tab for a brand, as the URL's choices ask for it. */
+/**
+ * The Posts tab for a brand, as the URL's choices ask for it. Someone can delete the field it sorts
+ * by after the fields are listed and before the queries read them, which refuses the query. It's
+ * loaded once more then, from the fields there are now.
+ */
 export async function loadPostsTab(
+  ...args: Parameters<typeof readPostsTab>
+): Promise<PostsTab | null> {
+  try {
+    return await readPostsTab(...args);
+  } catch (error) {
+    if (!(error instanceof QueryError)) throw error;
+    return readPostsTab(...args);
+  }
+}
+
+async function readPostsTab(
   tx: ScopedTx,
   brandId: string,
   query: Record<string, string | undefined>,
