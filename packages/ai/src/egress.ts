@@ -184,11 +184,13 @@ export function refuseBaseUrl(raw: string, policy: AiEgressPolicy = envPolicy())
 /**
  * A connection pool whose every new connection is checked against the policy with the request's
  * host and port: an IP written in the URL as is, a name through the SDK's guarded lookup, which
- * resolves it once and connects only to the addresses it checked. It never uses a proxy.
+ * resolves it once and connects only to the addresses it checked. It never uses a proxy, and keeps
+ * to HTTP/1.1, as the SDK's guard does.
  * `resolve` is for tests.
  */
 export function aiDispatcher(policy: AiEgressPolicy, opts: { resolve?: Resolve } = {}): Dispatcher {
   return new Agent({
+    allowH2: false,
     connect: (options, callback) => {
       const host = normalHost(options.hostname);
       const port = portFor(options.port, options.protocol);
@@ -197,7 +199,10 @@ export function aiDispatcher(policy: AiEgressPolicy, opts: { resolve?: Resolve }
         callback(new PrivateAddressError(options.hostname, host), null);
         return;
       }
-      buildConnector({ lookup: guardedLookup(opts.resolve, allow) })(options, callback);
+      buildConnector({ lookup: guardedLookup(opts.resolve, allow), allowH2: false })(
+        options,
+        callback,
+      );
     },
   });
 }

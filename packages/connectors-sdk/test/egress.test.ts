@@ -4,7 +4,7 @@
 // when the name answers differently the second time (DNS rebinding). DNS is a fake resolver
 // throughout.
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   egressPolicy,
@@ -386,6 +386,27 @@ describe("guardedHttp, on real sockets", () => {
     });
     expect(hits.length).toBe(before);
     await dispatcher.close();
+  });
+
+  it("offers HTTP/1.1 alone over TLS, not HTTP/2", async () => {
+    let hello = "";
+    const tls = createTcpServer((socket) => {
+      socket.on("error", () => {});
+      socket.once("data", (data) => {
+        hello = data.toString("latin1");
+        socket.destroy();
+      });
+    });
+    await new Promise<void>((done) => tls.listen(0, "127.0.0.1", done));
+    const at = (tls.address() as AddressInfo).port;
+    const dispatcher = pool(resolver(["127.0.0.1"]));
+    const failed = guardedHttp({ dispatcher })(new Request(`https://files.example.com:${at}/a`));
+    await expect(failed).rejects.toThrow();
+    await dispatcher.close();
+    // The names in the client's first message: a length byte, then the protocol.
+    expect(hello).toContain("\x08http/1.1");
+    expect(hello).not.toContain("\x02h2");
+    await new Promise<void>((done) => tls.close(() => done()));
   });
 
   it("connects only to the address it checked when the name rebinds", async () => {

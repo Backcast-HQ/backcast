@@ -293,14 +293,19 @@ export function guardedLookup(
 
 /**
  * A connection pool whose every new connection is checked: an IP written in the URL against the
- * policy (a socket never looks one up), a name through `guardedLookup`. It never uses a proxy.
+ * policy (a socket never looks one up), a name through `guardedLookup`. It never uses a proxy, and
+ * keeps to HTTP/1.1, which is what every connector has been run against.
  */
 export function guardedDispatcher(
   opts: { resolve?: Resolve; allow?: AddressPolicy } = {},
 ): Dispatcher {
   const allow = opts.allow ?? isPublicAddress;
-  const connect = buildConnector({ lookup: guardedLookup(opts.resolve, allow) });
+  const connect = buildConnector({
+    lookup: guardedLookup(opts.resolve, allow),
+    allowH2: false,
+  });
   return new Agent({
+    allowH2: false,
     connect: (options, callback) => {
       const literal = unbracket(options.hostname);
       if (isIP(literal) && !allow(literal)) {

@@ -10,7 +10,7 @@ Thanks for helping. Backcast is early, so the codebase and these notes will chan
 
 ## Set up
 
-Needs Node 22 or later and pnpm 10 (`corepack enable` picks up the pinned version).
+Needs Node 22.19 or later and pnpm 10 (`corepack enable` picks up the pinned version).
 
 ```sh
 pnpm install
