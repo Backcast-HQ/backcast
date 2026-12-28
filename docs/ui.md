@@ -98,6 +98,31 @@ error, an id, or that something exists which the person can't see.
 someone else saved while you had it open (the builder). A new one needs a condition that lasts
 longer than the visit, or that stops the page working until something's done about it.
 
+**Server actions** answer with one shape, `ActionResult` (`lib/action-result.ts`): `done`, the words
+for the toast; `error`, with the `field` it's about if there is one; and `again` when nothing was
+done for a reason that may pass. An action adds its own fields beside those: what was typed, or a
+result that stays on the page. `quoted(name)` puts a name in a sentence.
+
+A component runs one through a hook from `lib/use-action.ts`, never by itself. Both tell the person
+what became of it from the action's own promise, once, so it's told after the form has closed, a
+refresh has replaced it or the person has gone to another page.
+
+- `useFormAction(action, { onDone, errors, repeatable, moved })` for a form. Spread its `form` on the
+  `<form>` and show `state.error` in it. A success closes the `<details>` the form sits in, with focus
+  on its summary. An error keeps what was typed, except a secret the server refused, and is a toast
+  once the form isn't there to show it.
+  A form that's only a button or a switch passes `errors: "toast"`. The form still posts without
+  JavaScript, or before it has loaded: the page comes back with the answer, told as it loads, as long
+  as the component is still on it. One that goes with what it removed is better called in its parent.
+- `useAct()` for everything else: `act(() => archiveThing(id), { onDone, onError, repeatable })`.
+  With `onError` the component shows the error itself while it's there.
+- `repeatable` offers **Try again**, only where doing it twice comes to the same as once (turning
+  something off, removing it), since an action that gave no answer may have been done. Never for
+  adding, sending or copying. A refusal never offers it.
+- `moved` is what to say when the action goes on to another page, which can't say it itself.
+
+`e2e/action-results.spec.ts` checks it: `docs/screenshots/toast-error-*` and `result-error-in-form-*`.
+
 **The toast** is `useToast()` from `@backcast/ui`, under the `ToastProvider` in
 `app/(app)/layout.tsx`: `toast("Saved.")` and `toast.error("Couldn't save it.", { retry })`. The
 provider is only round the signed-in app. Sign-in, sign-up, invitations and unsubscribe answer on

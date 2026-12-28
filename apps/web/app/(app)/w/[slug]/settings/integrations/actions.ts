@@ -45,11 +45,9 @@ import {
   requireWorkspace,
   type WorkspaceContext,
 } from "../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../lib/action-result.ts";
 
-export interface NewAppState {
-  /** The added app's name, to say it worked. */
-  added?: string;
-  error?: string;
+export interface NewAppState extends ActionResult {
   field?: AppField;
   /** What was typed, kept after an error. Never the secret. */
   label?: string;
@@ -99,14 +97,11 @@ export const addApp = workspaceAction(
       };
     }
     revalidatePath(`/w/${slug}/settings/integrations`);
-    return { added: label };
+    return { done: `Added ${quoted(label)}.` };
   },
 );
 
-export interface EditAppState {
-  /** The saved name, to say it worked. */
-  saved?: string;
-  error?: string;
+export interface EditAppState extends ActionResult {
   field?: AppField;
   /** The name typed, kept after an error. Never the secret. */
   label?: string;
@@ -157,23 +152,32 @@ export const editApp = workspaceAction(
     }
     if (!outcome) notFound();
     revalidatePath(`/w/${slug}/settings/integrations`);
-    return { saved: label };
+    return { done: `Saved ${quoted(label)}.` };
   },
 );
 
 /** Removes an app. Owners and admins only, checked here on every call. */
 export const removeApp = workspaceAction(
-  nothing,
-  async function removeApp(form: FormData): Promise<void> {
+  asError,
+  async function removeApp(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = RemoveAppForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, appId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const outcome = await inWorkspace(ctx, async (tx, role) =>
-      canManageApps(role) ? removePlatformApp(tx, appId) : ("forbidden" as const),
-    );
-    if (outcome === "forbidden") throw new Error("Only owners and admins can remove apps");
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageApps(role)) return "forbidden" as const;
+      const label = (await listPlatformApps(tx)).find((a) => a.id === appId)?.label;
+      await removePlatformApp(tx, appId);
+      return { label };
+    });
+    if (outcome === "forbidden") return { error: "Only owners and admins can remove apps." };
     revalidatePath(`/w/${slug}/settings/integrations`);
+    return {
+      done:
+        outcome.label === undefined
+          ? "That app was already removed."
+          : `Removed ${quoted(outcome.label)}.`,
+    };
   },
 );
 

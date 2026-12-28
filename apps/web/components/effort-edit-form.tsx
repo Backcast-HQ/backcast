@@ -1,10 +1,9 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useRef } from "react";
 import { editEffort } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
-import { useDone } from "../lib/use-done.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * Rename an effort and set its dates. Once a person changes either, discovery stops following the
@@ -19,9 +18,7 @@ export function EffortEditForm({
   brandId: string;
   effort: { id: string; name: string; startsOn: string | null; endsOn: string | null };
 }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(editEffort, {});
-  const form = useRef<HTMLFormElement>(null);
-  useDone(state, form);
+  const { state, pending, form } = useFormAction<GoalFormState>(editEffort);
   const id = (field: string) => `effort-${effort.id}-${field}`;
   // After a refused save, what was typed; otherwise what's stored. (React resets the form after
   // each send, to these values.)
@@ -31,7 +28,7 @@ export function EffortEditForm({
     endsOn: state.values?.endsOn ?? effort.endsOn ?? "",
   };
   return (
-    <form ref={form} action={action} className="flex flex-col gap-3 pt-3">
+    <form {...form} className="flex flex-col gap-3 pt-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="effortId" value={effort.id} />

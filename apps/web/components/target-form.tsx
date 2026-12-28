@@ -1,11 +1,11 @@
 "use client";
 
-import { Alert, Button, Field, Input, Select, useToast } from "@backcast/ui";
-import { Fragment, useActionState, useRef, useState } from "react";
+import { Alert, Button, Field, Input, Select } from "@backcast/ui";
+import { Fragment, useState } from "react";
 import { acceptTargetDraft, addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import { EFFORT_METRICS_NOTE } from "../lib/effort-note.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
-import { useDone } from "../lib/use-done.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** A choice in a list: the catalog and the database stay on the server, so the page passes these. */
 export interface Option {
@@ -55,32 +55,18 @@ export function TargetForm({
   /** After a save: what the page does next. */
   onDone?: () => void;
 }) {
-  const toast = useToast();
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(
-    draft
-      ? // Accepting re-renders the page without the draft, taking this form with it, so it says
-        // so here rather than in an effect that wouldn't run.
-        async (prev: GoalFormState, data: FormData) => {
-          const result = await acceptTargetDraft(prev, data);
-          if (result.done && !result.error) {
-            toast(result.done);
-            onDone?.();
-          }
-          return result;
-        }
-      : addTarget,
-    draft ? { values: draft.values } : {},
+  const { state, pending, form } = useFormAction<GoalFormState>(
+    draft ? acceptTargetDraft : addTarget,
+    { onDone },
   );
-  const form = useRef<HTMLFormElement>(null);
-  useDone(draft ? {} : state, form);
-  const v = state.values ?? {};
+  const v = state.values ?? draft?.values ?? {};
   const forEngagement = "engagementId" in owner;
   const [reads, setReads] = useState(v.reads ?? "brand");
   const onEfforts = !forEngagement || reads === "efforts";
   const metrics = onEfforts ? (choices.effortMetrics ?? []) : choices.metrics;
   const id = (name: string) => `${draft ? "draft" : "new"}-target-${name}`;
   return (
-    <form ref={form} action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       {draft ? <input type="hidden" name="draftId" value={draft.id} /> : null}
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />

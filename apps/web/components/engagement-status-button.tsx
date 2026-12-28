@@ -1,9 +1,9 @@
 "use client";
 
 import { Alert, Button } from "@backcast/ui";
-import { useActionState } from "react";
 import { setEngagementStatus } from "../app/(app)/w/[slug]/b/[brandId]/engagements/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** Archives an engagement, or restores an archived one. Its efforts stay in it. */
 export function EngagementStatusButton({
@@ -17,9 +17,9 @@ export function EngagementStatusButton({
   engagementId: string;
   archived: boolean;
 }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(setEngagementStatus, {});
+  const { state, pending, form } = useFormAction<GoalFormState>(setEngagementStatus);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="engagementId" value={engagementId} />

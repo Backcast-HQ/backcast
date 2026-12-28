@@ -183,6 +183,25 @@ export async function closeFirstWalkthrough(page: Page, close: () => Promise<voi
   await noted;
 }
 
+/** Holds every server action until `release`, counting them. */
+export async function holdActions(
+  page: Page,
+): Promise<{ sent: () => number; release: () => void }> {
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
+    sent += 1;
+    await held;
+    await route.fallback();
+  });
+  return { sent: () => sent, release };
+}
+
 /** The newest toast, which says what became of something (`useToast`). */
 export function toast(page: Page): Locator {
   return page.getByTestId("toast").last();

@@ -1,9 +1,9 @@
 "use client";
 
 import { Alert, Button } from "@backcast/ui";
-import { useActionState, useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { GoalFormState } from "../lib/goal-change.ts";
-import { useDone } from "../lib/use-done.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * A small goals form: hidden fields, whatever controls are passed in and one button. A server
@@ -22,14 +22,11 @@ export function GoalActionForm({
   variant?: "primary" | "secondary" | "danger";
   children?: ReactNode;
 }) {
-  const [state, action, pending] = useActionState(serverAction, {});
-  const form = useRef<HTMLFormElement>(null);
-  useDone(state, form);
+  const { state, pending, form } = useFormAction(serverAction);
   const errorId = useId();
   return (
     <form
-      ref={form}
-      action={action}
+      {...form}
       className="flex flex-col gap-2"
       aria-describedby={state.error ? errorId : undefined}
     >

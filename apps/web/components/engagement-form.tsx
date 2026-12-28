@@ -1,13 +1,12 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useRef } from "react";
 import {
   addEngagement,
   editEngagement,
 } from "../app/(app)/w/[slug]/b/[brandId]/engagements/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
-import { useDone } from "../lib/use-done.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * An engagement's name and dates: a new one, or changes to one. A server action, so it works
@@ -23,12 +22,9 @@ export function EngagementForm({
   /** Without one, the form makes a new engagement. */
   engagement?: { id: string; name: string; startsOn: string | null; endsOn: string | null };
 }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(
+  const { state, pending, form } = useFormAction<GoalFormState>(
     engagement ? editEngagement : addEngagement,
-    {},
   );
-  const form = useRef<HTMLFormElement>(null);
-  useDone(state, form);
   const prefix = engagement ? `engagement-${engagement.id}` : "new-engagement";
   const id = (field: string) => `${prefix}-${field}`;
   const shown = {
@@ -38,7 +34,7 @@ export function EngagementForm({
   };
   const described = state.error ? id("error") : undefined;
   return (
-    <form ref={form} action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       {engagement ? <input type="hidden" name="engagementId" value={engagement.id} /> : null}

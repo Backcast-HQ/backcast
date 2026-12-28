@@ -1,10 +1,10 @@
 "use client";
 
 import { Alert, Button, Select } from "@backcast/ui";
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { changeEfforts } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
-import { useDone } from "../lib/use-done.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** The id of the bulk form; each row's tick box joins it through its `form` attribute. */
 export const BULK_FORM = "effort-bulk";
@@ -28,12 +28,10 @@ export function EffortBulkBar({
   /** The engagement picked to begin with, if any. */
   assignTo?: string;
 }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(changeEfforts, {});
-  const form = useRef<HTMLFormElement>(null);
-  useDone(state, form);
+  const { state, pending, form } = useFormAction<GoalFormState>(changeEfforts);
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
-    // A refused change: tick what was ticked again (React's form reset cleared it).
+    // A refused change sent before the page's scripts loaded: tick what was ticked again.
     if (!state.values) return;
     const ticked = new Set(state.values.ticked?.split(","));
     for (const box of document.querySelectorAll<HTMLInputElement>(
@@ -52,9 +50,8 @@ export function EffortBulkBar({
   };
   return (
     <form
-      ref={form}
+      {...form}
       id={BULK_FORM}
-      action={action}
       aria-label="Change the ticked efforts"
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 sm:p-4"
     >
