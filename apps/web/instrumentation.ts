@@ -52,6 +52,9 @@ export async function register(): Promise<void> {
   const { setCustomHosts } = await import("./lib/custom-host.ts");
   const { customHostsFrom } = await import("./lib/custom-host-setup.ts");
   setCustomHosts(customHostsFrom(hostServices()));
+  // And whether there's sign-in through identity providers (ADR 0064).
+  const { setSsoOn } = await import("./lib/sso-on.ts");
+  setSsoOn(hostServices().sso !== undefined);
   // A new install's first account needs a one-time setup code: while there are no users, each
   // start prints a fresh one to the log (lib/auth.ts).
   if (

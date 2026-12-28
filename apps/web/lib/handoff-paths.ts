@@ -15,12 +15,31 @@ export const HANDOFF_REFUSED_PATH = "/auth/refused";
 /** On the custom domain: takes the token from the fragment and posts it to the next. */
 export const HANDOFF_PATH = "/auth/handoff";
 export const HANDOFF_FINISH_PATH = "/auth/handoff/finish";
+/** On a workspace's own host, where /sign-in is the shared host's: sets the state and leaves. */
+export const HANDOFF_ENTER_PATH = "/auth/enter";
+
+/** On the shared host: said when a provider's word isn't enough (ADR 0064). */
+export const SSO_REFUSED_PATH = "/auth/sso/refused";
+/** On the shared host: off to a workspace's identity provider. */
+export const SSO_START_PATH = "/auth/sso/start";
 
 /** How long the state lasts: long enough to sign in, or to make a password and confirm an address. */
 export const HANDOFF_STATE_SECONDS = 600;
 
 const STATE = /^[A-Za-z0-9_-]{43}$/;
 const STATE_HASH = /^[0-9a-f]{64}$/;
+
+/**
+ * The handoff page's address when what's next is on another host (`next` is /auth/start here). A form
+ * on this page got the person this far, and the Content-Security-Policy holds a form to the hosts it
+ * may reach through every redirect after it, so the page goes on itself (handoff-form.tsx).
+ */
+export const onwardUrl = (next: string): string =>
+  `${HANDOFF_PATH}?${new URLSearchParams({ on: next }).toString()}`;
+
+/** Where that page may go on to: /auth/start on this host, which checks the rest. */
+export const isOnward = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith(`${HANDOFF_START_PATH}?`);
 
 /** The state's cookie, with the __Host- prefix over https so no sibling of the domain can set it. */
 export function handoffCookieName(env: Env = process.env): string {

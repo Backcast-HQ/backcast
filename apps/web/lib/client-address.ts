@@ -17,3 +17,11 @@ export function trustedProxyHops(value = process.env.BACKCAST_TRUSTED_PROXY_HOPS
   const hops = Number(value);
   return Number.isInteger(hops) && hops > 0 ? hops : 0;
 }
+
+/** Who a request is from, for the audit log: only the address a trusted proxy gives. */
+export function clientOf(request: Request): { ip: string | null; userAgent: string | null } {
+  return {
+    ip: clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops()),
+    userAgent: request.headers.get("user-agent"),
+  };
+}

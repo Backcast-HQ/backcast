@@ -12,6 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "e2e": "playwright test",
     "e2e:subdomains": "playwright test -c playwright.subdomains.config.ts",
+    "e2e:sso": "playwright test -c playwright.sso.config.ts",
     "e2e:docs": "playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {

@@ -74,6 +74,8 @@ const LOGGED: Record<string, AuditAction[]> = {
   signIn: ["auth.signed_in", "auth.sign_in_failed"],
   signUp: ["auth.signed_in"],
   signInWith: ["auth.signed_in"],
+  // Through a provider's answer (packages/db/src/workspace-sessions.ts and sso-providers.ts).
+  continueWithEmail: ["auth.sso_signed_in", "auth.sso_refused", "member.joined"],
   signOut: ["auth.signed_out", "operate_as.ended"],
   signInAgainAction: ["auth.signed_out"],
   endOperateAsAction: ["operate_as.ended"],

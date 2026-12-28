@@ -12,6 +12,8 @@ const ASKS: Record<string, string> = {
   // The sign-in itself.
   "lib/session.ts": "where onlyWorkspace is set",
   "lib/workspace.ts": "myWorkspaces answers only that workspace, and requireWorkspace starts there",
+  "lib/held-next.ts": "goes only to that workspace",
+  "app/auth/sso/start/route.ts": "their address, to pick the workspace's provider",
   // Refuse, or show, by onlyWorkspace.
   "app/(app)/page.tsx": "opens the one workspace: no list",
   "app/(app)/actions.ts": "openDemo refuses; walkthroughDone sets the person's own flag",
@@ -22,6 +24,8 @@ const ASKS: Record<string, string> = {
   "app/(app)/layout.tsx": "that someone is signed in",
   "components/signed-in-shell.tsx": "their name and address, in the menu",
   "app/(auth)/auth/refused/page.tsx": "their address, on the shared host",
+  "app/(auth)/auth/sso/refused/page.tsx": "their address, on the shared host",
+  "app/auth/handoff/page.tsx": "their address on the shared host, before they're switched from it",
   "app/(auth)/invite/[token]/page.tsx": "whose invitation it is; accepting refuses",
   "app/(auth)/sign-in/page.tsx": "whether to skip the form",
   "app/(auth)/sign-up/page.tsx": "whether to skip the form",
@@ -34,9 +38,8 @@ const ASKS: Record<string, string> = {
 const BETTER_AUTH: Record<string, string> = {
   "lib/session.ts": "the full sign-in, never asked on a custom domain",
   "lib/workspace-deletion.ts": "a recent full sign-in, or no deletion",
-  "app/auth/start/route.ts": "the full sign-in a custom domain's session is made from",
-  "app/api/connect/start/[provider]/route.ts": "on the shared host, by the full sign-in",
-  "app/api/connect/callback/[family]/route.ts": "on the shared host, by the full sign-in",
+  "app/auth/handoff/finish/route.ts":
+    "who is signed in here: to ask before signing them out, and as proof an account is theirs",
 };
 
 function files(dir: string): string[] {

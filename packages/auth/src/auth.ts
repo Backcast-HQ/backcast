@@ -556,6 +556,9 @@ export function createAuth(config: AuthConfig) {
 
   return {
     auth,
+    /** Puts a rule about a provider's sign-ups the question, for an address its provider vouches for. */
+    ask: (rule: NonNullable<AuthConfig["allowSocialSignUp"]>, email: string) =>
+      rule({ email, emailVerified: true }, pool),
     serializeSignUp,
     signUpWithPassword,
     verificationLink,

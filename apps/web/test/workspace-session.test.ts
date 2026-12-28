@@ -23,6 +23,7 @@ import { createWorkspaceAction } from "../app/(app)/create-actions.ts";
 import { setCustomHosts, type CustomHost } from "../lib/custom-host.ts";
 import { operateAsCookieName } from "../lib/operate-as-cookie.ts";
 import { currentUser, requireUser } from "../lib/session.ts";
+import { setSsoOn } from "../lib/sso-on.ts";
 import { workspaceSessionCookieName } from "../lib/workspace-session-cookie.ts";
 import { signedInRecently } from "../lib/workspace-deletion.ts";
 import { inWorkspace, myWorkspaces, requireWorkspace } from "../lib/workspace.ts";
@@ -154,6 +155,7 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
       name: null,
       own: true,
       onlyWorkspace: A,
+      sso: null,
     });
     expect((await myWorkspaces(ada)).map((w) => w.id)).toEqual([A]);
     const ctx = await requireWorkspace(slug.a);
@@ -235,6 +237,38 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
     await expect(requireUser("https://elsewhere.example/")).rejects.toThrow(
       `${AWAY}%2Fbrands%2Fnew%3Fx%3D1`,
     );
+  });
+
+  it("made through a provider, stops when it's removed or the host stops offering any", async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into sso_providers
+         (workspace_id, registered_by, entity_id, sso_url, certificate, default_role)
+       values ($1, 'p', 'e', 'https://idp.example/', 'c', 'member') returning id`,
+      [A],
+    );
+    const token = newToken();
+    await pool.query(
+      `insert into workspace_sessions
+         (token_hash, workspace_id, user_id, host, provider_id, expires_at)
+       values ($1, $2, $3, $4, $5, now() + interval '14 days')`,
+      [hashToken(token), A, ada, HOST, rows[0]?.id],
+    );
+    request.jar.set(COOKIE, token);
+    setSsoOn(true);
+    try {
+      expect(await currentUser()).toMatchObject({ onlyWorkspace: A, sso: A });
+      setSsoOn(false);
+      expect(await currentUser()).toBeNull();
+      setSsoOn(true);
+      expect(await currentUser()).not.toBeNull();
+      // Neither a full sign-in's end nor a new password is anything to it: it has its own rule.
+      await pool.query("delete from sessions");
+      expect(await currentUser()).not.toBeNull();
+      await pool.query("delete from sso_providers");
+      expect(await currentUser()).toBeNull();
+    } finally {
+      setSsoOn(false);
+    }
   });
 
   it("signs out of both, and forgets the cookie", async () => {

@@ -619,6 +619,13 @@ export interface HostCustomHost {
   origin: string;
 }
 
+/** The identity provider an address signs in through, as `sso.providerFor` answers. */
+export interface HostSsoProvider {
+  /** As `core.sso.register` returned it. */
+  providerId: string;
+  workspaceId: string;
+}
+
 /** The brand a share link shows, as `frame` is asked about it. */
 export interface HostFrameBrand {
   id: string;
@@ -811,6 +818,19 @@ export interface HostServices {
    * CUSTOM_HOST_TIMEOUT_MS leaves links on the workspace's usual address.
    */
   customOrigin?: (workspace: HostWorkspace) => string | null | Promise<string | null>;
+  /**
+   * Sign-in through workspaces' SAML identity providers (ADR 0064), which `core.sso` registers. With
+   * it, signing in asks for an email address first, and `providerFor` says which provider that
+   * address goes to, or null for a password.
+   *
+   * Go by the address's domain alone, never by whether it has an account: the answer shows. A
+   * provider that isn't registered for that domain, null, a failure or no answer within
+   * SSO_TIMEOUT_MS leads to the password, which always works too. A provider only ever signs someone
+   * in to its own workspace.
+   */
+  sso?: {
+    providerFor: (email: string) => HostSsoProvider | null | Promise<HostSsoProvider | null>;
+  };
 }
 
 export type HostServiceName = keyof HostServices;
@@ -1100,6 +1120,9 @@ export function askMemberScopes(
 
 /** How long the core waits for a host's customHost or customOrigin. */
 export const CUSTOM_HOST_TIMEOUT_MS = 2_000;
+
+/** How long the core waits for a host's sso.providerFor. */
+export const SSO_TIMEOUT_MS = 2_000;
 
 /** How long the core waits for a host's frame before drawing its own. */
 export const FRAME_TIMEOUT_MS = 2_000;

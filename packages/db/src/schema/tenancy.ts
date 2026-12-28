@@ -15,7 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { SignupSource } from "@backcast/core/signup-source";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion, 0082's MCP switch, 0122's brand scopes). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion, 0082's MCP switch, 0122's brand scopes, 0128's accounts a provider made). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -78,6 +78,8 @@ export const users = pgTable("users", {
    * nowhere; a host reads it with signupSource.
    */
   signupSource: jsonb("signup_source").$type<SignupSource>(),
+  /** Made by a workspace's identity provider (ADR 0064, migration 0128), not by signing up. */
+  madeByProvider: boolean("made_by_provider").notNull().default(false),
 });
 
 /**

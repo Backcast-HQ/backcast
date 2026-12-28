@@ -117,6 +117,11 @@ const EVENTS = {
   "auth.signed_in": "Signed in.",
   "auth.signed_out": "Signed out.",
   "auth.handed_off": "Signed in on the workspace's own domain.",
+  "auth.sso_signed_in": "Signed in through the workspace's identity provider.",
+  "auth.sso_refused": {
+    refused: "A sign-in through the workspace's identity provider was refused.",
+    last: "A sign-in through the workspace's identity provider was refused. Later ones this hour aren't listed.",
+  },
   "auth.sso_provider_added": "Added an identity provider for signing in.",
   "auth.sso_provider_changed": "Changed an identity provider for signing in.",
   "auth.sso_provider_removed":

@@ -6,7 +6,7 @@
 // pick accounts for all of them. A Facebook Pages sign-in saves an Instagram login from the same
 // grant too, so choosing a Page offers its linked Instagram account in the same step (ADR 0046).
 import { NextResponse, type NextRequest } from "next/server";
-import { getAuth } from "../../../../../lib/auth.ts";
+import { sharedSignIn } from "../../../../../lib/session.ts";
 import { addLogin, signInFailure } from "../../../../../lib/connect.ts";
 import { connectDeps, ForbiddenError, logFailure } from "../../../../../lib/connect-server.ts";
 import { providerSetup } from "../../../../../lib/connectors.ts";
@@ -70,12 +70,12 @@ export async function GET(
     return response;
   };
   if (!FAMILIES.has(family)) return done("/");
-  const session = await getAuth().api.getSession({ headers: request.headers });
+  const session = await sharedSignIn(request.headers, null);
   if (!session) return done("/sign-in");
   const state = verifyState(query.get("state") ?? "", stateSecret(), {
     nonce,
-    userId: session.user.id,
-    sessionId: session.session.id,
+    userId: session.userId,
+    sessionId: session.sessionId,
     now: new Date(),
   });
   if (!state || OAUTH_PROVIDERS[state.provider]?.family !== family) return done("/");

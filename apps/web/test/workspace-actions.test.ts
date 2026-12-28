@@ -15,7 +15,7 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   // Makes a new workspace; there's none to be read only yet.
   "app/(app)/create-actions.ts": ["createWorkspaceAction"],
   // Signing in, up and out.
-  "app/(auth)/actions.ts": ["signIn", "signUp", "signOut", "signInWith"],
+  "app/(auth)/actions.ts": ["continueWithEmail", "signIn", "signUp", "signOut", "signInWith"],
   // Joining a workspace by invitation. Being read only doesn't stop people joining it.
   "app/(auth)/invite/[token]/actions.ts": ["acceptInvite"],
   // Ending a session as a member (ADR 0030): the browser's own session, in no workspace.
@@ -49,6 +49,9 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/(app)/w/[slug]/b/[brandId]/logo/[sha256]/route.ts":
     "a brand's logo for its team: reads only, which read-only workspaces keep",
   "app/r/[token]/logo/route.ts": "a brand's logo for a share link's page: reads only",
+  "app/auth/sso/start/route.ts": "signing in through a provider, which a read-only workspace keeps",
+  "app/auth/sso/acs/[providerId]/route.ts": "the same, coming back",
+  "app/auth/sso/metadata/[providerId]/route.ts": "what a provider is set up from: reads only",
   "app/auth/start/route.ts":
     "a sign-in on its way to a custom domain, which a read-only workspace keeps",
   "app/auth/handoff/finish/route.ts": "signing in on a custom domain, the same",

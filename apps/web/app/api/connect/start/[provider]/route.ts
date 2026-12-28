@@ -5,7 +5,7 @@ import { getBrand } from "@backcast/db";
 import { NextResponse, type NextRequest } from "next/server";
 import { canManageConnections } from "../../../../../lib/connections.ts";
 import { providerSetup, shopDomain } from "../../../../../lib/connectors.ts";
-import { getAuth } from "../../../../../lib/auth.ts";
+import { sharedSignIn } from "../../../../../lib/session.ts";
 import { getVault } from "../../../../../lib/db.ts";
 import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
@@ -63,7 +63,7 @@ export async function GET(
     return notFound();
   }
   if (appId !== undefined && !UUID.test(appId)) return notFound();
-  const session = await getAuth().api.getSession({ headers: request.headers });
+  const session = await sharedSignIn(request.headers, null);
   if (!session) return NextResponse.redirect(publicUrl("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
   const app = await inWorkspace(ctx, async (tx, role) =>
@@ -114,8 +114,8 @@ export async function GET(
       provider: first,
       workspaceSlug: ctx.workspace.slug,
       ...(forBrand ? { brandId } : {}),
-      userId: session.user.id,
-      sessionId: session.session.id,
+      userId: session.userId,
+      sessionId: session.sessionId,
       nonce,
       expires: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS,
       ...(shop ? { shop } : {}),

@@ -275,10 +275,72 @@ describe.runIf(adminUrl)("identity providers", () => {
         )
       ).rows[0]?.n;
     await admin.query("begin");
+    // 0128 builds on it.
+    await admin.query(loadMigrations().find((m) => m.id === "0128_sso_sign_in")?.down ?? "");
     await admin.query(migration.down);
     expect(await there()).toBe(0);
     await admin.query(migration.up);
     expect(await there()).toBe(2);
     await admin.query("rollback");
+  });
+
+  it("0128 goes up and down with what it holds", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0128_sso_sign_in");
+    if (!migration) throw new Error("0128_sso_sign_in is missing");
+    const { providerId } = await sso().register(details());
+    await admin.query("begin");
+    try {
+      const user = randomUUID();
+      const session = randomUUID();
+      await admin.query("insert into users (id, email) values ($1, 'x@customer.example')", [user]);
+      await admin.query("insert into memberships values ($1, $2, 'member')", [A, user]);
+      await admin.query(
+        `insert into sessions (id, user_id, token, expires_at)
+         values ($1, $2, 't', now() + interval '1 day')`,
+        [session, user],
+      );
+      await admin.query("insert into membership_departures values ($1, 'y@customer.example')", [A]);
+      const handoff = (hash: string, columns: string, values: unknown[], minutes = 1) =>
+        admin.query(
+          `insert into session_handoffs
+             (token_hash, state_hash, workspace_id, host, return_path, expires_at, ${columns})
+           values ($1, $2, $3, 'app.example.com', '/', now() + make_interval(mins => $4),
+             ${values.map((_, n) => `$${n + 5}`).join(", ")})`,
+          [hash.repeat(64), "f".repeat(64), A, minutes, ...values],
+        );
+      await handoff("a", "user_id, sign_in_id", [user, session]);
+      // A provider's own answer names an address and nobody, and has longer.
+      const answered = ["x@customer.example", providerId, new Date()];
+      const by = "sso_email, provider_id, sso_answered_at";
+      await handoff("b", by, answered, 9);
+      for (const [columns, values, minutes] of [
+        ["user_id, sign_in_id", [user, session], 3],
+        [by, answered, 11],
+        ["sso_email, provider_id", ["x@customer.example", providerId], 1],
+        ["user_id, provider_id", [user, providerId], 1],
+        [`user_id, ${by}`, [user, ...answered], 1],
+        ["sso_email, sign_in_id, sso_answered_at", ["x@customer.example", session, new Date()], 1],
+        ["user_id, sign_in_id, sso_answered_at", [user, session, new Date()], 1],
+      ] as const) {
+        await admin.query("savepoint s");
+        await expect(handoff("c", columns, [...values], minutes), columns).rejects.toMatchObject({
+          code: "23514",
+        });
+        await admin.query("rollback to savepoint s");
+      }
+      await admin.query(migration.down);
+      expect((await admin.query("select token_hash from session_handoffs")).rows).toEqual([
+        { token_hash: "a".repeat(64) },
+      ]);
+      await admin.query(migration.up);
+      const { rows } = await admin.query("select made_by_provider from users where id = $1", [
+        user,
+      ]);
+      expect(rows).toEqual([{ made_by_provider: false }]);
+      // Who left before it isn't known, and it doesn't guess.
+      expect((await admin.query("select 1 from membership_departures")).rowCount).toBe(0);
+    } finally {
+      await admin.query("rollback");
+    }
   });
 });
