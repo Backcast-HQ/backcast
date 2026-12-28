@@ -6,7 +6,7 @@ import {
   makeDemoAdmin,
   removeAlertFixture,
 } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, screenshot, useTheme, toast } from "./support.ts";
 
 // Connection alerts: the banner on a brand's pages while a connection is down, and each person's
 // own switch for the alert emails. The demo's own connections have no login, so they never count
@@ -78,6 +78,7 @@ test("an admin turns their own connection alert emails off and on", async ({ pag
     await expect(toggle).toHaveAttribute("aria-checked", "true");
   }
   await toggle.click();
+  await expect(toast(page)).toHaveText("Emails about connections turned off.");
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-checked", "false");

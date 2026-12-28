@@ -1,6 +1,6 @@
 "use server";
 
-import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import {
   addPlatformApp,
   getBrand,
@@ -187,8 +187,11 @@ export const removeApp = workspaceAction(
  * connections, if any, are untouched: they keep syncing and showing.
  */
 export const setConnectorVisibility = workspaceAction(
-  nothing,
-  async function setConnectorVisibility(form: FormData): Promise<void> {
+  asError,
+  async function setConnectorVisibility(
+    _prev: ActionResult,
+    form: FormData,
+  ): Promise<ActionResult> {
     const parsed = ConnectorVisibilityForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, provider, shown } = parsed.data;
@@ -198,9 +201,17 @@ export const setConnectorVisibility = workspaceAction(
       await setConnectorHidden(tx, ctx.workspace.id, provider, shown === "off", ctx.user.id);
       return "ok" as const;
     });
-    if (outcome === "forbidden")
-      throw new Error("Only owners and admins can show or hide connectors");
+    if (outcome === "forbidden") {
+      return { error: "Only owners and admins can show or hide connectors." };
+    }
     revalidatePath(`/w/${slug}/settings/integrations`);
+    const name = providerSetup(provider)?.name ?? provider;
+    return {
+      done:
+        shown === "off"
+          ? `${name} hidden from Add a connection.`
+          : `${name} shown in Add a connection again.`,
+    };
   },
 );
 

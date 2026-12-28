@@ -1,6 +1,6 @@
 "use server";
 
-import { asError, nothing, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import {
   getBrand,
   setCallRailLeads,
@@ -12,7 +12,12 @@ import {
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { dashboardAfterTypeChange, resetDashboard } from "../../../../../../../lib/dashboard.ts";
-import { isBrandPart, withPart } from "../../../../../../../lib/business-types.ts";
+import {
+  isBrandPart,
+  withPart,
+  partChanged,
+  STARTER_FOR,
+} from "../../../../../../../lib/business-types.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { nextPurchaseActions } from "../../../../../../../lib/conversions.ts";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
@@ -22,6 +27,7 @@ import {
 } from "../../../../../../../lib/callrail-leads.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../../lib/action-result.ts";
 
 export interface PurchaseActionsState {
   error?: string;
@@ -29,6 +35,9 @@ export interface PurchaseActionsState {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const BRAND_GONE = "This brand is gone or archived.";
+const BRAND_REFUSED = "Only the workspace's owners and admins can change a brand.";
 
 const values = (form: FormData, key: string) =>
   form.getAll(key).filter((v): v is string => typeof v === "string");
@@ -46,7 +55,7 @@ export const savePurchaseActions = workspaceAction(
     _prev: PurchaseActionsState,
     form: FormData,
   ): Promise<PurchaseActionsState> {
-    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const ctx = await requireWorkspace(slug);
     const clear = form.get("intent") === "clear";
     const outcome = await inWorkspace(ctx, async (tx, role) => {
@@ -57,9 +66,9 @@ export const savePurchaseActions = workspaceAction(
     });
     switch (outcome) {
       case "forbidden":
-        return { error: "Only the workspace's owners and admins can change a brand." };
+        return { error: BRAND_REFUSED };
       case "missing":
-        return { error: "This brand is gone or archived." };
+        return { error: BRAND_GONE };
       case "invalid":
         return {
           error:
@@ -88,7 +97,7 @@ export const saveLeadActions = workspaceAction(
     _prev: PurchaseActionsState,
     form: FormData,
   ): Promise<PurchaseActionsState> {
-    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const ctx = await requireWorkspace(slug);
     const clear = form.get("intent") === "clear";
     const outcome = await inWorkspace(ctx, async (tx, role) => {
@@ -99,9 +108,9 @@ export const saveLeadActions = workspaceAction(
     });
     switch (outcome) {
       case "forbidden":
-        return { error: "Only the workspace's owners and admins can change a brand." };
+        return { error: BRAND_REFUSED };
       case "missing":
-        return { error: "This brand is gone or archived." };
+        return { error: BRAND_GONE };
       case "invalid":
         return {
           error:
@@ -129,7 +138,7 @@ export const saveLeadEvents = workspaceAction(
     form: FormData,
   ): Promise<LeadEventsState> {
     const ctx = await requireWorkspace(slug);
-    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const names = form.getAll("event").filter((v): v is string => typeof v === "string");
     const parsed = parseLeadEvents(names, "");
     if (!parsed.ok) return { error: parsed.error };
@@ -140,9 +149,9 @@ export const saveLeadEvents = workspaceAction(
         : ("missing" as const);
     });
     if (outcome === "forbidden") {
-      return { error: "Only the workspace's owners and admins can change a brand." };
+      return { error: BRAND_REFUSED };
     }
-    if (outcome === "missing") return { error: "This brand is gone or archived." };
+    if (outcome === "missing") return { error: BRAND_GONE };
     revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
     return { done: "Leads saved. They now count these events." };
   },
@@ -163,7 +172,7 @@ export const saveCallRailLeads = workspaceAction(
     form: FormData,
   ): Promise<CallRailLeadsState> {
     const ctx = await requireWorkspace(slug);
-    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const parsed = parseCallRailLeads(form.get("calls"), form.get("forms"));
     if (!parsed.ok) return { error: parsed.error };
     const outcome = await inWorkspace(ctx, async (tx, role) => {
@@ -173,9 +182,9 @@ export const saveCallRailLeads = workspaceAction(
         : ("missing" as const);
     });
     if (outcome === "forbidden") {
-      return { error: "Only the workspace's owners and admins can change a brand." };
+      return { error: BRAND_REFUSED };
     }
-    if (outcome === "missing") return { error: "This brand is gone or archived." };
+    if (outcome === "missing") return { error: BRAND_GONE };
     revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
     return { done: "CallRail leads saved." };
   },
@@ -185,39 +194,50 @@ export const saveCallRailLeads = workspaceAction(
 /**
  * Adds or removes a brand's sales or its leads: the button on each half of the Conversions page. A brand keeps at least
  * one. Removing leads keeps the chosen key events, so adding leads back restores them. Owners and
- * admins only, checked in the same transaction as the update.
+ * admins only, checked in the same transaction as the update. A Dashboard someone edited is theirs
+ * to choose about, on the page this goes on to.
  */
 export const changeBrandPart = workspaceAction(
-  nothing,
+  asError,
   async function changeBrandPart(
     slug: string,
     brandId: string,
     part: string,
     on: boolean,
-  ): Promise<void> {
-    if (!isBrandPart(part)) return;
+    _prev: ActionResult,
+    _form: FormData,
+  ): Promise<ActionResult> {
+    if (!isBrandPart(part) || !UUID.test(brandId)) return { error: BRAND_GONE };
     const ctx = await requireWorkspace(slug);
-    const dashboard = await inWorkspace(ctx, async (tx, role) => {
-      if (!canAddBrands(role)) return "none";
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return { error: BRAND_REFUSED };
       const brand = await getBrand(tx, brandId);
-      const next = brand ? withPart(brand.businessType, part, on) : null;
-      if (!brand || !next || next === brand.businessType) return "none";
+      if (!brand) return { error: BRAND_GONE };
+      const next = withPart(brand.businessType, part, on);
+      if (!next) return { error: "A brand counts online sales, leads or both, never neither." };
+      if (next === brand.businessType) return { dashboard: "none" as const, next };
       await updateBrand(tx, brandId, { businessType: next });
       // A Dashboard nobody edited follows the new type; an edited one is the person's to choose.
-      return dashboardAfterTypeChange(tx, {
+      const dashboard = await dashboardAfterTypeChange(tx, {
         brandId,
         from: brand.businessType,
         userId: ctx.user.id,
       });
+      return { dashboard, next };
     });
+    if ("error" in outcome) return outcome;
     // The whole workspace's layout: the menu's switcher and brand section show the name too.
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    // Says what happened to the Dashboard, or asks about an edited one.
-    if (dashboard !== "none") {
-      redirect(
-        workspacePath(ctx.workspace.slug, `/b/${brandId}/conversions?dashboard=${dashboard}`),
-      );
+    if (outcome.dashboard === "ask") {
+      redirect(workspacePath(ctx.workspace.slug, `/b/${brandId}/conversions?dashboard=ask`));
     }
+    const done = partChanged(part, on);
+    return {
+      done:
+        outcome.dashboard === "reset"
+          ? `${done} The Dashboard is now the starter for ${STARTER_FOR[outcome.next]}.`
+          : done,
+    };
   },
   { operateAs: "write" },
 );
@@ -225,30 +245,31 @@ export const changeBrandPart = workspaceAction(
 /**
  * The person's answer after a type change, for a Dashboard they'd edited: reset it to the starter
  * for the brand's type now and publish it (what it replaces stays in History). Keeping it needs no
- * action. Owners and admins only, as the type change is.
+ * action. Owners and admins only, as the type change is. One saved since the choice was shown isn't
+ * reset: the page asks again.
  */
 export const resetDashboardToType = workspaceAction(
-  nothing,
+  asError,
   async function resetDashboardToType(
     slug: string,
     brandId: string,
     shownAt: string,
-  ): Promise<void> {
+    _prev: ActionResult,
+    _form: FormData,
+  ): Promise<ActionResult> {
     const loadedAt = new Date(shownAt);
-    if (Number.isNaN(loadedAt.getTime())) return;
+    if (Number.isNaN(loadedAt.getTime()) || !UUID.test(brandId)) return { error: BRAND_GONE };
     const ctx = await requireWorkspace(slug);
     const reset = await inWorkspace(ctx, async (tx, role) => {
-      if (!canAddBrands(role)) return false;
-      // Refused if the Dashboard was saved after the choice was shown: the person asks again.
+      if (!canAddBrands(role)) return "forbidden" as const;
       return resetDashboard(tx, { brandId, userId: ctx.user.id, loadedAt });
     });
+    if (reset === "forbidden") return { error: BRAND_REFUSED };
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    redirect(
-      workspacePath(
-        ctx.workspace.slug,
-        `/b/${brandId}/conversions?dashboard=${reset ? "reset" : "changed"}`,
-      ),
-    );
+    const page = `/b/${brandId}/conversions`;
+    // The page says which it was: a toast once it's reset, or the question again.
+    const answer = reset ? "reset" : "changed";
+    redirect(workspacePath(ctx.workspace.slug, `${page}?dashboard=${answer}`));
   },
   { operateAs: "write" },
 );

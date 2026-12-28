@@ -380,6 +380,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     const toggle = panel.getByRole("switch", { name: fixture.name });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await toggle.click();
+    await expect(toast(page)).toHaveText(`${fixture.name} hidden from Add a connection.`);
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await expect(toggle).toHaveAccessibleDescription(/^Hidden from Add a connection\./);
     await expect(

@@ -43,6 +43,17 @@ export function withPart(t: BusinessType, part: BrandPart, on: boolean): Busines
   return null;
 }
 
+/** What each type's Dashboard starter is for, in a sentence. */
+export const STARTER_FOR: Record<BusinessType, string> = {
+  online_store: "an online store",
+  lead_generation: "lead generation",
+  both: "online sales and leads",
+};
+
+/** What adding or removing a half did, for the toast. */
+export const partChanged = (part: BrandPart, on: boolean) =>
+  `${part === "sales" ? "Online sales" : "Leads"} ${on ? "added" : "removed"}.`;
+
 export function isBrandPart(value: string): value is BrandPart {
   return value === "sales" || value === "leads";
 }

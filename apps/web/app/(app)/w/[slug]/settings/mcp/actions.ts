@@ -1,6 +1,6 @@
 "use server";
 
-import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { McpForm, McpOnForm, type KeyField } from "../../../../../../lib/api-key-forms.ts";
@@ -11,6 +11,7 @@ import {
   type McpKeyResult,
 } from "../../../../../../lib/api-keys.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../lib/action-result.ts";
 
 export interface McpKeyState {
   /** The whole MCP key, shown once. Lives only in this response; never stored or logged. */
@@ -88,8 +89,8 @@ export const regenerateMcpKeyAction = workspaceAction(
 
 /** Turns MCP off and revokes its key at once. Owners and admins only. */
 export const turnOffMcpAction = workspaceAction(
-  nothing,
-  async function turnOffMcpAction(form: FormData): Promise<void> {
+  asError,
+  async function turnOffMcpAction(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = McpForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug } = parsed.data;
@@ -97,8 +98,9 @@ export const turnOffMcpAction = workspaceAction(
     const outcome = await inWorkspace(ctx, (tx, role) =>
       turnOffMcpFor(tx, { workspaceId: ctx.workspace.id, role }),
     );
-    if (outcome === "forbidden") throw new Error("Only owners and admins can turn MCP off");
+    if (outcome === "forbidden") return { error: "Only owners and admins can turn MCP off." };
     revalidatePath(`/w/${slug}/settings/mcp`);
     revalidatePath(`/w/${slug}/settings/api-keys`);
+    return { done: "MCP turned off." };
   },
 );

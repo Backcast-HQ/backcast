@@ -9,7 +9,7 @@ import {
   resetFixtureConnections,
   SYNC_FIXTURE,
 } from "./fixtures.ts";
-import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme, toast } from "./support.ts";
 
 // The demo brand's connections: the six accounts the demo loaded, with streams synced but no login
 // (the demo never calls a platform), so each says "Loaded" and never that it needs one, plus two
@@ -100,7 +100,10 @@ test("an admin turns loading and reporting off and on again", async ({ page }, i
     .locator("> li")
     .filter({ hasText: FIXTURE_CONNECTIONS[project].account });
   const loading = card.getByRole("switch", { name: "Load new data" });
+  const name = await card.locator("h2").innerText();
   await loading.click();
+  // The toast comes with the answer, before the page it refreshes.
+  await expect(toast(page)).toHaveText(`Load new data turned off for “${name}”.`);
   await expect(loading).toHaveAttribute("aria-checked", "false");
   await expect(card).toContainText("Paused");
   await loading.click();
@@ -110,6 +113,7 @@ test("an admin turns loading and reporting off and on again", async ({ page }, i
   await reports.click();
   await expect(reports).toHaveAttribute("aria-checked", "false");
   await reports.click();
+  await expect(toast(page)).toHaveText(`Use in reports turned on for “${name}”.`);
   await expect(reports).toHaveAttribute("aria-checked", "true");
 });
 

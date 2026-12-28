@@ -1,6 +1,6 @@
 "use server";
 
-import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { createLogger } from "@backcast/core";
 import {
   AlreadyMemberError,
@@ -20,6 +20,7 @@ import {
   removeMember,
   revokeInvitation,
   setMemberRole,
+  listInvitations,
 } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -43,6 +44,7 @@ import { memberScopesOffered } from "../../../../../../lib/plugins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { sharedUrl } from "../../../../../../lib/workspace-hosts.ts";
 import { invitationBase } from "../../../../../../lib/workspace-links.ts";
+import { quoted, type ActionResult } from "../../../../../../lib/action-result.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
@@ -205,14 +207,31 @@ export const inviteMember = workspaceAction(
 
 /** Revokes an open invitation, so its link stops working. Owners and admins only. */
 export const revokeInvite = workspaceAction(
-  nothing,
-  async function revokeInvite(slug: string, id: string): Promise<void> {
+  asError,
+  async function revokeInvite(
+    slug: string,
+    id: string,
+    _prev: ActionResult,
+    _form: FormData,
+  ): Promise<ActionResult> {
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, async (tx, role) => {
-      if (!canInvite(role)) throw new Error("Only owners and admins can revoke invitations");
-      await revokeInvitation(tx, id);
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canInvite(role)) return "forbidden" as const;
+      const email = (await listInvitations(tx)).find((i) => i.id === id)?.email;
+      return (await revokeInvitation(tx, id)) ? { email } : ("gone" as const);
     });
+    if (outcome === "forbidden") {
+      return { error: "Only owners and admins can revoke invitations." };
+    }
     revalidatePath(`/w/${slug}/settings/members`);
+    if (outcome === "gone") {
+      return { error: "That invitation isn't open any more: it was accepted or revoked." };
+    }
+    return {
+      done: outcome.email
+        ? `Invitation for ${quoted(outcome.email)} revoked.`
+        : "Invitation revoked.",
+    };
   },
 );
 

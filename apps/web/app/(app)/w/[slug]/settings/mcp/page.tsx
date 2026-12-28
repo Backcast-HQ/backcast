@@ -1,4 +1,4 @@
-import { Badge, Button, Card } from "@backcast/ui";
+import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
@@ -9,6 +9,7 @@ import { pickLocale } from "../../../../../../lib/locale.ts";
 import { MCP_DOCS, mcpServerUrl } from "../../../../../../lib/mcp-setup.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { turnOffMcpAction } from "./actions.ts";
+import { ButtonForm } from "../../../../../../components/action-forms.tsx";
 
 export const metadata: Metadata = { title: "MCP" };
 
@@ -136,18 +137,20 @@ function TurnOff({ slug }: { slug: string }) {
         <span className="group-open:hidden">Turn off…</span>
         <span className="hidden group-open:inline">Keep it on</span>
       </summary>
-      <form action={turnOffMcpAction} className="mt-3 flex flex-col gap-3">
-        <input type="hidden" name="slug" value={slug} />
+      <ButtonForm
+        action={turnOffMcpAction}
+        fields={{ slug }}
+        repeatable
+        className="mt-3 flex flex-col items-start gap-3"
+        label="Turn off MCP"
+        waiting="Turning off…"
+        button={{ variant: "danger", size: "sm", "aria-describedby": "mcp-turn-off" }}
+      >
         <p id="mcp-turn-off" className="text-sm text-text-2">
           Turn MCP off? Every assistant using it stops at once, whatever key it has, and the MCP key
           is revoked. API keys keep working with the query API.
         </p>
-        <div>
-          <Button type="submit" variant="danger" size="sm" aria-describedby="mcp-turn-off">
-            Turn off MCP
-          </Button>
-        </div>
-      </form>
+      </ButtonForm>
     </details>
   );
 }
