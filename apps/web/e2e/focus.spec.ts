@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { clickUntilShown, expectFocusKept, holdActions, useTheme } from "./support.ts";
+import { clickUntilShown, expectFocusKept, holdActions, toast, useTheme } from "./support.ts";
 
 // Keyboard focus is never left on <body> (WCAG 2.4.3): a button waiting on its answer keeps it, a
 // refused form gives it to what was refused, and a control replaced in place passes it on and gets
@@ -105,7 +105,7 @@ test("a note's form, its confirm and the note itself pass focus on and give it b
 
   await remove.press("Enter");
   await item.getByRole("button", { name: "Delete it" }).press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Note deleted." })).toBeVisible();
+  await expect(toast(page)).toHaveText("Note deleted.");
   await expect(item).toHaveCount(0);
   await expectFocusKept(page);
 });

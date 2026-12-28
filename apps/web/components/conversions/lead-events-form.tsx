@@ -2,10 +2,11 @@
 
 import { Alert, Button, Field, Icon, Input } from "@backcast/ui";
 import { useState } from "react";
-import { EVENT_NAME, MAX_LEAD_EVENTS, type LeadEventsState } from "../../lib/lead-events.ts";
+import { EVENT_NAME, MAX_LEAD_EVENTS } from "../../lib/lead-events.ts";
 import { useFormAction } from "../../lib/use-action.ts";
+import type { ActionResult } from "../../lib/action-result.ts";
 
-type Action = (prev: LeadEventsState, form: FormData) => Promise<LeadEventsState>;
+type Action = (prev: ActionResult, form: FormData) => Promise<ActionResult>;
 
 /** Why a typed name can't be added, or null when it can. */
 function nameProblem(name: string, taken: readonly string[]): string | null {

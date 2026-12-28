@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "../../../../../../../lib/db.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../../lib/action-result.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export const deleteConversationAction = workspaceAction(
   asError,
-  async function deleteConversationAction(form: FormData): Promise<{ error?: string }> {
+  async function deleteConversationAction(form: FormData): Promise<ActionResult> {
     const slug = form.get("slug");
     const brandId = form.get("brandId");
     const id = form.get("conversationId");
@@ -27,7 +28,7 @@ export const deleteConversationAction = workspaceAction(
       deleteConversation(tx, ctx.workspace.id, ctx.user.id, id),
     );
     if (!gone) return { error: "That conversation is already gone." };
-    return {};
+    return { done: "Conversation deleted." };
   },
   { allowReadOnly: () => true },
 );

@@ -26,11 +26,9 @@ import {
   type WorkspaceContext,
 } from "../../../../../../../lib/workspace.ts";
 import { canShareNotes, noteInputOf, sameNoteDraft } from "../../../../../../../lib/notes.ts";
+import { type ActionResult } from "../../../../../../../lib/action-result.ts";
 
-export interface NoteResult {
-  error?: string;
-  done?: string;
-}
+export type NoteResult = ActionResult;
 
 const brandId = z.guid();
 const noteId = z.guid();

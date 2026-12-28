@@ -19,13 +19,6 @@ export const FORM_CHOICES: readonly { value: CallRailLeads["forms"]; label: stri
   { value: "qualified_submissions", label: "Submissions marked Good lead in CallRail" },
 ];
 
-/** What saving the form answers. */
-export interface CallRailLeadsState {
-  error?: string;
-  /** What a successful save says, shown as a toast. */
-  done?: string;
-}
-
 const isCallRule = (v: unknown): v is CallRailLeads["calls"] =>
   CALL_CHOICES.some((c) => c.value === v);
 const isFormRule = (v: unknown): v is CallRailLeads["forms"] =>

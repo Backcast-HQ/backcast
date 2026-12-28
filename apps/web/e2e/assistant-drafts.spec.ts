@@ -135,7 +135,8 @@ test("a discarded draft adds nothing", async ({ page }, info) => {
     const chat = await askForDraft(page, key);
     const card = chat.getByRole("region", { name: `AI draft: E2E drafts ${key}` });
     await card.getByRole("button", { name: "Discard" }).click();
-    await expect(card.getByRole("status")).toHaveText("Discarded.");
+    await expect(toast(page)).toHaveText("Draft discarded.");
+    await expect(card.getByText("Discarded.", { exact: true })).toBeVisible();
     await page.goto(`${BRAND}/fields?tab=metrics`);
     await expect(page.getByText(`E2E drafts ${key}`)).toHaveCount(0);
   });

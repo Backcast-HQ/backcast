@@ -1,7 +1,9 @@
 "use client";
 
 import { Alert, Button, Modal, ModalButtons } from "@backcast/ui";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useAct } from "../lib/use-action.ts";
 
 /** Deletes one of the person's conversations, after a confirmation. It's gone for good. */
 export function DeleteConversation({
@@ -12,7 +14,7 @@ export function DeleteConversation({
   title,
   onDeleted,
 }: {
-  action: (form: FormData) => Promise<{ error?: string }>;
+  action: (form: FormData) => Promise<ActionResult>;
   slug: string;
   brandId: string;
   conversationId: string;
@@ -20,7 +22,7 @@ export function DeleteConversation({
   /** Told once it's gone. */
   onDeleted: () => void;
 }) {
-  const [busy, start] = useTransition();
+  const [act, busy] = useAct();
   const [error, setError] = useState<string | null>(null);
   return (
     <Modal
@@ -35,26 +37,28 @@ export function DeleteConversation({
     >
       {(close) => (
         <div className="flex flex-col gap-3">
-          {error ? <Alert tone="danger">{error}</Alert> : null}
+          {error ? (
+            <Alert tone="danger" role="alert">
+              {error}
+            </Alert>
+          ) : null}
           <ModalButtons onCancel={close} busy={busy}>
             <Button
               variant="danger"
               pending={busy}
-              onClick={() =>
-                start(async () => {
-                  const form = new FormData();
-                  form.set("slug", slug);
-                  form.set("brandId", brandId);
-                  form.set("conversationId", conversationId);
-                  const result = await action(form);
-                  if (result.error) {
-                    setError(result.error);
-                    return;
-                  }
-                  close();
-                  onDeleted();
-                })
-              }
+              onClick={() => {
+                const form = new FormData();
+                form.set("slug", slug);
+                form.set("brandId", brandId);
+                form.set("conversationId", conversationId);
+                act(() => action(form), {
+                  onError: setError,
+                  onDone: () => {
+                    close();
+                    onDeleted();
+                  },
+                });
+              }}
             >
               Delete
             </Button>

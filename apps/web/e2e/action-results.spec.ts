@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import {
+  DEMO_BRAND_ID,
+  deleteFixtureApps,
+  fixtureAppPrefix,
+  inDemo,
+  makeDemoAdmin,
+} from "./fixtures.ts";
 import { CREATED_PREFIX, fixtureGoals, resetEngagementFixtures } from "./goal-fixtures.ts";
 import {
   addPlatformApp,
@@ -161,6 +167,37 @@ for (const theme of ["light", "dark"] as const) {
     await expectFocusKept(page);
   });
 }
+
+test("a refusal with no form to show it is a toast, with nothing to try again", async ({
+  page,
+}, info) => {
+  const words = `E2E results note (${info.project.name})`;
+  const remove = () =>
+    inDemo(async (db) => {
+      await db.query("delete from brand_notes where brand_id = $1 and body = $2", [
+        DEMO_BRAND_ID,
+        words,
+      ]);
+    });
+  await remove();
+  await page.goto(`/w/demo/b/${DEMO_BRAND_ID}/notes`);
+  await clickUntilShown(
+    page.getByRole("button", { name: "Add a note" }),
+    page.getByLabel("Note", { exact: true }),
+  );
+  await page.getByLabel("Note", { exact: true }).fill(words);
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(toast(page)).toHaveText("Note added.");
+  const note = page.getByRole("listitem").filter({ hasText: words });
+  await note.getByRole("button", { name: "Delete", exact: true }).click();
+  // Gone since the page was drawn.
+  await remove();
+  await note.getByRole("button", { name: "Delete it" }).click();
+  await expect(toast(page)).toHaveText("That note is gone: someone deleted it. Reload the page.");
+  await expect(toast(page)).toHaveAttribute("data-toast", "error");
+  await expect(toast(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expectAccessible(page);
+});
 
 test("a form in a disclosure closes it once it's done, and keeps it open when refused", async ({
   page,

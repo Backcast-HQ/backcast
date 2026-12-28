@@ -7,6 +7,7 @@ import { asPerson, discardAiDraft, getBrand } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../../lib/action-result.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,7 +18,7 @@ export const discardDraftAction = workspaceAction(
     slug: string,
     brandId: string,
     draftId: string,
-  ): Promise<{ error?: string }> {
+  ): Promise<ActionResult> {
     if (typeof brandId !== "string" || !UUID.test(brandId)) {
       return { error: "This brand is gone or archived." };
     }
@@ -32,6 +33,6 @@ export const discardDraftAction = workspaceAction(
     });
     if (error) return { error };
     revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-    return {};
+    return { done: "Draft discarded." };
   },
 );

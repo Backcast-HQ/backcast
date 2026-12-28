@@ -50,6 +50,7 @@ import { flagRuns, flagWords } from "../../lib/assistant/chat.ts";
 import { FallbackPicker } from "./lookup-fallback.tsx";
 import { LookupNew } from "./lookup-new.tsx";
 import { LookupUnnamed } from "./lookup-unnamed.tsx";
+import type { ActionResult } from "../../lib/action-result.ts";
 
 /** Rows shown at a time; "Show more" adds as many again. */
 const PAGE = 100;
@@ -96,7 +97,7 @@ export function LookupCard({
     accept: (
       state: LookupEdit & { key?: string; entries: LookupEntry[] },
     ) => Promise<LookupActionResult>;
-    discard: () => Promise<{ error?: string }>;
+    discard: () => Promise<ActionResult>;
   };
 }) {
   const id = useId();

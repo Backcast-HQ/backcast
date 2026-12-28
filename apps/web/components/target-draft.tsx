@@ -1,12 +1,13 @@
 "use client";
 
-import { Alert, Button, useToast } from "@backcast/ui";
+import { Alert, Button } from "@backcast/ui";
 import type { AiDraftFlag } from "@backcast/core/ai-drafts";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { discardDraftAction } from "../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import { flagRuns, flagWords } from "../lib/assistant/chat.ts";
 import { TargetForm, type Option } from "./target-form.tsx";
+import { useAct } from "../lib/use-action.ts";
 
 /** What the panel shows of the person's open draft. */
 export interface TargetDraftProps {
@@ -45,12 +46,10 @@ export function TargetDraftPanel({
   choices: { metrics: Option[]; rules: Option[]; periods: Option[]; effortMetrics?: Option[] };
   draft: TargetDraftProps;
 }) {
-  const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
-  const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   if (gone) return null;
   const close = () => {
     setGone(true);
@@ -109,27 +108,14 @@ export function TargetDraftPanel({
         draft={{ id: draft.id, values: draft.values }}
         onDone={close}
       />
-      {error ? (
-        <Alert tone="danger" role="alert">
-          {error}
-        </Alert>
-      ) : null}
       <div>
         <Button
           variant="secondary"
           pending={pending}
           onClick={() =>
-            startTransition(async () => {
-              setError(null);
-              const result = await discardDraftAction(slug, brandId, draft.id).catch(() => ({
-                error: "It wasn't discarded.",
-              }));
-              if (result.error) {
-                setError(result.error);
-                return;
-              }
-              toast("Draft discarded.");
-              close();
+            act(() => discardDraftAction(slug, brandId, draft.id), {
+              onDone: close,
+              repeatable: true,
             })
           }
         >

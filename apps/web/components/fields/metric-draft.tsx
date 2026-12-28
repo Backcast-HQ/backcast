@@ -9,6 +9,7 @@ import type {
   MetricActionResult,
   MetricPreview,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
+import type { ActionResult } from "../../lib/action-result.ts";
 
 /** What the panel shows of the person's open draft. */
 export interface MetricDraftProps {
@@ -41,7 +42,7 @@ export function MetricDraftPanel({
     definition: BuiltMetric["definition"];
   }) => Promise<MetricActionResult>;
   preview: (key: string, definition: BuiltMetric["definition"]) => Promise<MetricPreview>;
-  discard: () => Promise<{ error?: string }>;
+  discard: () => Promise<ActionResult>;
 }) {
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);

@@ -8,7 +8,7 @@ import {
   makeDemoAdmin,
   withDemoBrandType,
 } from "./fixtures.ts";
-import { expectAccessible, screenshot } from "./support.ts";
+import { expectAccessible, screenshot, toast } from "./support.ts";
 
 const CONVERSIONS = `/w/demo/b/${DEMO_BRAND_ID}/conversions`;
 
@@ -32,7 +32,7 @@ test("an admin chooses Google Ads lead actions, only on Google's rows", async ({
       const google = page.getByRole("region", { name: /^Google Ads:/ });
       await google.getByRole("checkbox", { name: "Count as a lead: Add to cart" }).check();
       await page.getByRole("button", { name: "Save lead actions" }).click();
-      await expect(leads.getByRole("status")).toContainText("Saved.");
+      await expect(toast(page)).toContainText("Lead actions saved.");
       await expect(leads).toContainText("1 Google Ads action counts as ad leads");
       await expect(
         google.getByRole("rowheader", { name: /Count as a lead: Add to cart/ }),

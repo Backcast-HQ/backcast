@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ChatMessage } from "../lib/assistant/chat.ts";
 import { AssistantChat } from "./assistant-chat.tsx";
 import { DeleteConversation } from "./assistant-delete.tsx";
+import type { ActionResult } from "../lib/action-result.ts";
 
 type Summary = { id: string; title: string };
 type Opened = { id: string; title: string; messages: ChatMessage[] };
@@ -40,7 +41,7 @@ export function AssistantLauncher({
   setUpHref: string | null;
   /** The brand's Fields page, where a draft's card opens it (ADR 0037). */
   fieldsHref: string;
-  deleteAction: (form: FormData) => Promise<{ error?: string }>;
+  deleteAction: (form: FormData) => Promise<ActionResult>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);

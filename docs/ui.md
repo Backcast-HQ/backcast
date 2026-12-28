@@ -1445,7 +1445,8 @@ The SMTP sender and its settings live in `@backcast/core/email`, shared with the
   Top posts is an `ol` of the period's posts, ranked, the first 10 shown (`ShowFirst`) and the rest
   behind a **Show all N posts** button that moves focus to the 11th; a stacked row on a phone and a three-column grid from `sm`; each post's
   numbers are a `dl` in mono, "No value yet" for a post younger than the age. A post's category is
-  a combobox (`input` with a `datalist`) and **Set**, with **Use the rules** once set by hand. By
+  a combobox (`input` with a `datalist`) and **Set**, with **Use the rules** once set by hand, each
+  said in a toast. By
   category is a table in a focusable scrolling region. `e2e/social-posts.spec.ts` reads the demo's
   YouTube channel with a field of its own per project, and sets one post's category:
   `docs/screenshots/posts-{light,dark}-*`.

@@ -2,10 +2,11 @@
 
 import type { CallRailLeads } from "@backcast/db";
 import { Alert, Button } from "@backcast/ui";
-import { CALL_CHOICES, FORM_CHOICES, type CallRailLeadsState } from "../../lib/callrail-leads.ts";
+import { CALL_CHOICES, FORM_CHOICES } from "../../lib/callrail-leads.ts";
 import { useFormAction } from "../../lib/use-action.ts";
+import type { ActionResult } from "../../lib/action-result.ts";
 
-type Action = (prev: CallRailLeadsState, form: FormData) => Promise<CallRailLeadsState>;
+type Action = (prev: ActionResult, form: FormData) => Promise<ActionResult>;
 
 function Choices<V extends string>({
   name,

@@ -20,19 +20,11 @@ import {
 } from "../../../../../../../lib/business-types.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { nextPurchaseActions } from "../../../../../../../lib/conversions.ts";
-import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
-import {
-  parseCallRailLeads,
-  type CallRailLeadsState,
-} from "../../../../../../../lib/callrail-leads.ts";
+import { parseLeadEvents } from "../../../../../../../lib/lead-events.ts";
+import { parseCallRailLeads } from "../../../../../../../lib/callrail-leads.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { type ActionResult } from "../../../../../../../lib/action-result.ts";
-
-export interface PurchaseActionsState {
-  error?: string;
-  saved?: "chosen" | "cleared";
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,9 +44,9 @@ export const savePurchaseActions = workspaceAction(
   async function savePurchaseActions(
     slug: string,
     brandId: string,
-    _prev: PurchaseActionsState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<PurchaseActionsState> {
+  ): Promise<ActionResult> {
     if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const ctx = await requireWorkspace(slug);
     const clear = form.get("intent") === "clear";
@@ -78,7 +70,11 @@ export const savePurchaseActions = workspaceAction(
         return { error: "Choose up to 200 actions." };
       case "saved":
         revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-        return { saved: clear ? "cleared" : "chosen" };
+        return {
+          done: clear
+            ? "Purchase actions cleared. Attributed orders and revenue have no source until you choose again."
+            : "Purchase actions saved. Attributed orders and revenue now count the ones ticked.",
+        };
     }
   },
   { operateAs: "write" },
@@ -94,9 +90,9 @@ export const saveLeadActions = workspaceAction(
   async function saveLeadActions(
     slug: string,
     brandId: string,
-    _prev: PurchaseActionsState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<PurchaseActionsState> {
+  ): Promise<ActionResult> {
     if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const ctx = await requireWorkspace(slug);
     const clear = form.get("intent") === "clear";
@@ -120,7 +116,11 @@ export const saveLeadActions = workspaceAction(
         return { error: "Choose up to 200 actions." };
       case "saved":
         revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-        return { saved: clear ? "cleared" : "chosen" };
+        return {
+          done: clear
+            ? "Lead actions cleared. Ad leads count no Google Ads actions until you choose again."
+            : "Lead actions saved. Ad leads now count the Google Ads actions ticked.",
+        };
     }
   },
 );
@@ -134,9 +134,9 @@ export const saveLeadEvents = workspaceAction(
   async function saveLeadEvents(
     slug: string,
     brandId: string,
-    _prev: LeadEventsState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<LeadEventsState> {
+  ): Promise<ActionResult> {
     const ctx = await requireWorkspace(slug);
     if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const names = form.getAll("event").filter((v): v is string => typeof v === "string");
@@ -168,9 +168,9 @@ export const saveCallRailLeads = workspaceAction(
   async function saveCallRailLeads(
     slug: string,
     brandId: string,
-    _prev: CallRailLeadsState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<CallRailLeadsState> {
+  ): Promise<ActionResult> {
     const ctx = await requireWorkspace(slug);
     if (!UUID.test(brandId)) return { error: BRAND_GONE };
     const parsed = parseCallRailLeads(form.get("calls"), form.get("forms"));
