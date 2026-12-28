@@ -123,7 +123,9 @@ refresh has replaced it or the person has gone to another page.
   `components/action-forms.tsx`.
 - `moved` is what to say when the action goes on to another page, which can't say it itself.
 
-`e2e/action-results.spec.ts` checks it: `docs/screenshots/toast-error-*` and `result-error-in-form-*`.
+`test/action-results.test.ts` lists every server action with how its result is told, and why for those
+that don't use a toast: a new action, or a component that runs one by itself, fails there until someone
+decides. `e2e/action-results.spec.ts` checks the hooks in a browser: `docs/screenshots/toast-error-*` and `result-error-in-form-*`.
 
 Every copy button copies through `useCopy` (`lib/use-copy.ts`): "Copied to the clipboard." in a toast,
 or that it couldn't, with the text on the page to select.

@@ -121,8 +121,5 @@ export function readableArg(arg: unknown): boolean {
   return proto === Object.prototype || proto === null;
 }
 
-/** The refusal for an action whose form shows `error`. */
+/** The refusal for an action that answers an `ActionResult`: its error. */
 export const asError = (message: string) => ({ error: message });
-
-/** The refusal for an action whose form shows `message`. */
-export const asMessage = (message: string) => ({ message });
