@@ -1307,6 +1307,56 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await c.query("delete from setup_code");
   });
 
+  it("0130 keeps held sign-ins by hash, for the system role only, and its down drops them", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0130_held_sign_ins");
+    if (!migration) throw new Error("0130_held_sign_ins is missing");
+    const add = (over: Record<string, unknown> = {}) => {
+      const row = {
+        token_hash: "a".repeat(64),
+        provider_id: "google",
+        account_id: "g-1",
+        email: "ada@example.com",
+        provider_vouched: true,
+        proven: true,
+        return_path: "/",
+        ...over,
+      };
+      const keys = Object.keys(row);
+      return c.query(
+        `insert into held_sign_ins (${keys.join(", ")}) values (${keys.map((_, i) => `$${i + 1}`).join(", ")})`,
+        Object.values(row),
+      );
+    };
+    await add();
+    await c.query("delete from held_sign_ins");
+    for (const wrong of [
+      { token_hash: "the-token-itself" },
+      { link_hash: "the-token-itself" },
+      { provider_id: "credential" },
+      { email: "Ada@example.com" },
+      { wrong_passwords: 6 },
+      { proven: false },
+      { expires_at: new Date(Date.now() + 60 * 60_000) },
+    ]) {
+      await expect(add(wrong), JSON.stringify(wrong)).rejects.toThrow(/check/);
+    }
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'held_sign_ins'::regclass",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    const { rows: grants } = await c.query<{ app: boolean; whose: boolean; tries: boolean }>(
+      `select has_table_privilege('backcast_app', 'held_sign_ins', 'select') as app,
+              has_column_privilege('backcast_system', 'held_sign_ins', 'account_id', 'update') as whose,
+              has_column_privilege('backcast_system', 'held_sign_ins', 'wrong_passwords', 'update') as tries`,
+    );
+    expect(grants).toEqual([{ app: false, whose: false, tries: true }]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.held_sign_ins");
+    await c.query(migration.up);
+    expect(await publicTables(c)).toContain("public.held_sign_ins");
+  });
+
   it("0122 holds members to brands, and its down removes them rather than widening them", async () => {
     const migration = loadMigrations().find((m) => m.id === "0122_brand_scopes");
     if (!migration) throw new Error("0122_brand_scopes is missing");

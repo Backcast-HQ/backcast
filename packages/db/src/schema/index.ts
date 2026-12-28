@@ -38,6 +38,7 @@ import { auditEvents } from "./audit-events.ts";
 import { outsideRecipients, pluginEmails } from "./plugin-emails.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
+import { heldSignIns } from "./held-sign-ins.ts";
 import { setupCode } from "./setup-code.ts";
 import { membershipDepartures, ssoDomains, ssoProviders, ssoRequests } from "./sso.ts";
 import { sessionHandoffs, workspaceSessions } from "./workspace-sessions.ts";
@@ -121,6 +122,7 @@ import { brandLogos, brands, membershipBrands, memberships, users, workspaces } 
 
 export * from "./ai.ts";
 export * from "./auth.ts";
+export * from "./held-sign-ins.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
@@ -275,6 +277,7 @@ export const allTables = {
   pluginEmails,
   rateLimits,
   releaseCheck,
+  heldSignIns,
   setupCode,
   invitations,
   platformApps,
