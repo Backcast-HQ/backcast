@@ -1,4 +1,5 @@
 import type { BrandLogo } from "@backcast/db";
+import type { CheckedLogo } from "./logo-file.ts";
 
 /**
  * Headers every logo answer carries (ADR 0029): the type the bytes showed, never sniffed again, no
@@ -15,14 +16,24 @@ const SAFE = {
  * URL; otherwise never stored, so a revoked share link stops showing it at once.
  */
 export function logoResponse(logo: BrandLogo, cache: "immutable" | "none"): Response {
-  return new Response(new Uint8Array(logo.bytes), {
+  return imageResponse(
+    logo,
+    cache === "immutable" ? "private, max-age=31536000, immutable" : "private, no-store",
+  );
+}
+
+/** An image whose bytes were checked (lib/logo-file.ts), kept as `cacheControl` says. */
+export function imageResponse(
+  image: Pick<CheckedLogo, "bytes" | "contentType">,
+  cacheControl: string,
+): Response {
+  return new Response(new Uint8Array(image.bytes), {
     headers: {
       ...SAFE,
-      "content-type": logo.contentType,
-      "content-length": String(logo.bytes.length),
+      "content-type": image.contentType,
+      "content-length": String(image.bytes.length),
       "content-disposition": "inline",
-      "cache-control":
-        cache === "immutable" ? "private, max-age=31536000, immutable" : "private, no-store",
+      "cache-control": cacheControl,
     },
   });
 }

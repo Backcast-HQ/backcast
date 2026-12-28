@@ -184,6 +184,7 @@ const TRANSACTIONS: Record<string, string> = {
     "given an audit: sending an invitation again. Giving back an email slot isn't a change to log",
   "web lib/workspace.ts": "inWorkspace itself",
   "web app/r/[token]/logo/route.ts": "reads",
+  "web app/r/[token]/frame-logo/route.ts": "reads",
   "web app/api/shopify/webhooks/[workspaceId]/[appId]/route.ts":
     "erases a customer's pseudonym or records Shopify's request; the worker logs the erasure",
   "web lib/assistant/panel.ts": "reads",

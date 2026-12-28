@@ -16,6 +16,8 @@ export interface AppShellProps {
   account?: ReactNode;
   /** The very foot of the menu, under the theme toggle: the running version. */
   footer?: ReactNode;
+  /** Whose app it is, in place of Backcast's logo: a host's frame (ADR 0063), with its name. */
+  mark?: { node: ReactNode; name: string } | null;
   /** Where the logo goes: "/", or the shared host's workspace list with workspace subdomains. */
   home?: string;
   children: ReactNode;
@@ -31,9 +33,11 @@ export function AppShell({
   sections,
   account,
   footer,
+  mark = null,
   home = "/",
   children,
 }: AppShellProps) {
+  const homeLabel = `${mark?.name ?? "Backcast"} home`;
   const menu = (
     <>
       {context}
@@ -55,8 +59,8 @@ export function AppShell({
         Skip to content
       </a>
       <header className="sticky top-0 z-30 flex h-14 print:hidden items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden">
-        <Link href={home} aria-label="Backcast home">
-          <Logo markSize={26} className="text-[22px]" />
+        <Link href={home} aria-label={homeLabel} className="min-w-0">
+          {mark ? mark.node : <Logo markSize={26} className="text-[22px]" />}
         </Link>
         <MobileNav>{menu}</MobileNav>
       </header>
@@ -64,8 +68,8 @@ export function AppShell({
           partway down; the menu inside sticks to the viewport and scrolls on its own if taller. */}
       <aside className="hidden w-[232px] shrink-0 self-stretch border-r border-border bg-sidebar print:hidden lg:block">
         <div className="sticky top-0 flex h-dvh flex-col gap-[22px] overflow-y-auto px-3.5 py-5">
-          <Link href={home} aria-label="Backcast home" className="px-1.5">
-            <Logo />
+          <Link href={home} aria-label={homeLabel} className="min-w-0 px-1.5">
+            {mark ? mark.node : <Logo />}
           </Link>
           {menu}
         </div>

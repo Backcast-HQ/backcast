@@ -111,6 +111,7 @@ and name both plugins.
 | `allowOperateAsWrite` | Nothing: may refuse a session that can make changes    | web, worker     |
 | `auditLog`            | Nothing: turns on a workspace's audit log              | web, worker     |
 | `memberScopes`        | Nothing: offers brand scopes and the client role       | web (members)   |
+| `frame`               | Backcast's name and logo on share links and to clients | web             |
 
 ### masterKeyring
 
@@ -500,6 +501,47 @@ or remove the person.
 If your plugin serves pages of its own, remember that a client is signed in like anyone else. Check
 their role (`client`) in the workspace before showing them anything of the team's, and a member's
 brands before showing one.
+
+### frame
+
+A function given the workspace (`{ id, slug }`) and, for a share link, the brand (`{ id, name }`),
+returning the frame to draw around the page, or `null` for Backcast's own, or a promise of either.
+It frames what people outside the team see: share links, on screen and
+[laid out to print](#printing-a-report), and the whole app as a
+[client](../how-to/members.mdx#give-someone-some-brands) sees it. Members see Backcast's.
+
+| Field       | What it is                                                               |
+| ----------- | ------------------------------------------------------------------------ |
+| `name`      | Whose page it is, up to 80 characters. Also ends a client's page titles  |
+| `logoUrl`   | A logo, shown in place of the name                                       |
+| `footer`    | A line at the foot of the page, up to 300 characters, or `null` for none |
+| `poweredBy` | `false` takes "Powered by Backcast" off; anything else keeps it          |
+
+`name` and `footer` are plain text on one line. Markup in them shows as typed.
+
+`logoUrl` is an `https` address, or the image itself as a base64 `data:` URL. Either way it's a PNG,
+JPEG or WebP, not animated, up to 512 KB and 32 to 4096 pixels a side. Backcast fetches it, keeps it
+for five minutes, and serves it from its own address, so your readers' browsers never contact yours.
+It doesn't follow redirects or connect to a private address. A logo it can't use leaves the name. Give one drawn for a light
+background: it sits on white in dark mode.
+
+```ts
+definePlugin({
+  name: "@example/white-label",
+  services: {
+    frame: async (workspace) => {
+      const agency = await agencies.find(workspace.id);
+      return agency
+        ? { name: agency.name, logoUrl: agency.logo, footer: agency.footer, poweredBy: false }
+        : null;
+    },
+  },
+});
+```
+
+It's asked each time a page is drawn, so answer quickly. A throw, a rejection, an answer that isn't an
+object, or none within two seconds (`FRAME_TIMEOUT_MS`) gives Backcast's own frame. It decides how a
+page looks and nothing about who may see it.
 
 ## Operate as
 

@@ -151,7 +151,8 @@ address.
 
 ### The frame
 
-It's asked for by the shared frame (share links, and their not-found page on a custom host) and by
+It's asked for by the shared frame (share links, laid out to print too (ADR 0059), and their not-found
+page on a custom host) and by
 the workspace's layout for a client (ADR 0060). Members see the app as it is.
 
 - `name` and `footer` are **text**: cut to 80 and 300 characters, control characters removed,

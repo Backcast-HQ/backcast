@@ -28,6 +28,8 @@ import { readerControls, readShareView, type SharedView } from "./share-views.ts
 /** What a link may read. Built only from the link's own row. */
 export interface SharedScope {
   readonly workspaceId: string;
+  /** The workspace's address, for asking a host about it. */
+  readonly workspaceSlug: string;
   readonly linkId: string;
   readonly brandId: string;
   readonly view: SharedView;
@@ -77,7 +79,13 @@ export async function resolveShareLink(
   if (!found) return null;
   const view = readShareView(found.view, found.brandId);
   if (!view || view.brandId !== found.brandId) return null;
-  return { workspaceId: found.workspaceId, linkId: found.linkId, brandId: found.brandId, view };
+  return {
+    workspaceId: found.workspaceId,
+    workspaceSlug: found.workspaceSlug,
+    linkId: found.linkId,
+    brandId: found.brandId,
+    view,
+  };
 }
 
 /**
