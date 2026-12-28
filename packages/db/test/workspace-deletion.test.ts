@@ -3,7 +3,7 @@
 // shreds the data keys at once when asked to; and a scheduled workspace is locked against API keys,
 // share links, invitations and scheduled syncs (the worker's tests cover syncs).
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -230,7 +230,10 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
       .set({ deleteAfter: new Date(Date.now() + DAY) })
       .where(eq(workspaces.id, A));
     expect(await cancelWorkspaceDeletion(host, A)).toBe(false);
-    await host.update(workspaces).set({ deleteAfter: new Date() }).where(eq(workspaces.id, A));
+    await host
+      .update(workspaces)
+      .set({ deleteAfter: sql`now()` })
+      .where(eq(workspaces.id, A));
     expect(await keysOf(B)).toBe(1);
     const [tomb] = await host
       .select()
