@@ -6,6 +6,7 @@ import {
   expectFocusKept,
   screenshot,
   useTheme,
+  toast,
 } from "./support.ts";
 
 // The report builder. Each test makes its own report, named for the spec, the project and the run,
@@ -998,8 +999,10 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await save.getByLabel("Name", { exact: true }).fill(template);
   await save.getByLabel("What it's for").fill("Spend and clicks for the monthly call");
   await save.getByRole("button", { name: "Save template" }).click();
-  await expect(page.getByRole("dialog", { name: "Template saved" })).toBeVisible();
-  await page.getByRole("button", { name: "Done" }).click();
+  await expect(toast(page)).toHaveText(
+    `Template “${template}” saved. It's under Add tab and New report, in Your templates.`,
+  );
+  await expect(save).toBeHidden();
 
   // Add tab offers it under Your templates.
   await page.getByRole("button", { name: "Add tab", exact: true }).click();
@@ -1032,6 +1035,7 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   const edit = page.getByRole("dialog", { name: "Edit template" });
   await edit.getByLabel("Name", { exact: true }).fill(`${template} renamed`);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(toast(page)).toHaveText(`Template “${template} renamed” saved.`);
   await expect(edit).toBeHidden();
   await expect(list).toContainText(`${template} renamed`);
   await page.getByRole("button", { name: `Delete ${template} renamed` }).click();
@@ -1039,7 +1043,8 @@ test("a page saved as a template starts a report and a tab, and can be edited an
     .getByRole("dialog", { name: "Delete this template?" })
     .getByRole("button", { name: "Delete template" })
     .click();
-  await expect(page.getByText(`${template} renamed`)).toHaveCount(0);
+  await expect(toast(page)).toHaveText(`Template “${template} renamed” deleted.`);
+  await expect(page.getByRole("main").getByText(`${template} renamed`)).toHaveCount(0);
   // Focus moved to what's left beside it. After a click the page isn't scrolled there, so it can be
   // off the screen.
   await expect(page.locator("body")).not.toBeFocused();
@@ -1259,7 +1264,7 @@ for (const theme of ["light", "dark"] as const) {
     await save.getByLabel("Name", { exact: true }).fill(`${name} template`);
     await save.getByLabel("What it's for").fill("The headline numbers, for a monthly call.");
     await save.getByRole("button", { name: "Save template" }).click();
-    await page.getByRole("button", { name: "Done" }).click();
+    await expect(save).toBeHidden();
     await page.goto(REPORTS);
     await expect(page.getByRole("list", { name: "Your templates" })).toContainText(
       `${name} template`,

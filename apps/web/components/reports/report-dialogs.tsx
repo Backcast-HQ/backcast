@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createReportAction,
   deleteReportAction,
@@ -9,6 +9,8 @@ import {
   type NewReportState,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { submitted, TemplateGallery, type GalleryChoice } from "./template-gallery.tsx";
+import { quoted, type ActionResult } from "../../lib/action-result.ts";
+import { useFormAction } from "../../lib/use-action.ts";
 
 /**
  * "Duplicate…" on a report: names the copy, then makes it from the report as it is in the builder
@@ -25,14 +27,13 @@ export function DuplicateReportButton({
   reportId: string;
   name: string;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState(false);
   return (
     <Modal
       title="Duplicate this report"
       description="The copy starts from this report's draft, changes not yet published included, with the same pages, controls and template. It isn't published until you publish it."
-      locked={pending}
-      onClosed={() => setError(null)}
+      locked={sending}
+      onClosed={() => setSending(false)}
       trigger={(open) => (
         <Button variant="secondary" size="sm" onClick={open} className="print:hidden">
           Duplicate…
@@ -40,45 +41,62 @@ export function DuplicateReportButton({
       )}
     >
       {(close) => (
-        <form
-          className="flex flex-col gap-4"
-          action={async (form) => {
-            setPending(true);
-            const answer = await duplicateReportAction(form);
-            // Only a refusal comes back; a copy moves on to the builder.
-            setPending(false);
-            setError(answer.error);
-          }}
-        >
-          {error ? (
-            <Alert tone="danger" role="alert" id="duplicate-report-error">
-              {error}
-            </Alert>
-          ) : null}
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="brandId" value={brandId} />
-          <input type="hidden" name="reportId" value={reportId} />
-          <Field id="duplicate-report-name" label="Name">
-            <Input
-              id="duplicate-report-name"
-              name="name"
-              required
-              maxLength={120}
-              defaultValue={`${name} copy`.slice(0, 120)}
-              autoComplete="off"
-              {...(error
-                ? { "aria-invalid": true as const, "aria-describedby": "duplicate-report-error" }
-                : {})}
-            />
-          </Field>
-          <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" pending={pending}>
-              {pending ? "Duplicating…" : "Duplicate"}
-            </Button>
-          </ModalButtons>
-        </form>
+        <DuplicateForm
+          fields={{ slug, brandId, reportId }}
+          name={name}
+          close={close}
+          onSending={setSending}
+        />
       )}
     </Modal>
+  );
+}
+
+function DuplicateForm({
+  fields,
+  name,
+  close,
+  onSending,
+}: {
+  fields: Record<string, string>;
+  name: string;
+  close: () => void;
+  onSending: (sending: boolean) => void;
+}) {
+  // Only a refusal comes back; a copy moves on to the builder.
+  const { state, pending, form } = useFormAction<ActionResult>((_prev, sent) =>
+    duplicateReportAction(sent),
+  );
+  useEffect(() => onSending(pending), [pending]);
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      {state.error ? (
+        <Alert tone="danger" role="alert" id="duplicate-report-error">
+          {state.error}
+        </Alert>
+      ) : null}
+      {Object.entries(fields).map(([field, value]) => (
+        <input key={field} type="hidden" name={field} value={value} />
+      ))}
+      <Field id="duplicate-report-name" label="Name">
+        <Input
+          id="duplicate-report-name"
+          name="name"
+          required
+          maxLength={120}
+          defaultValue={`${name} copy`.slice(0, 120)}
+          autoComplete="off"
+          {...(state.field === "name"
+            ? { "aria-invalid": true as const, "aria-describedby": "duplicate-report-error" }
+            : {})}
+        />
+      </Field>
+      <ModalButtons onCancel={close} busy={pending}>
+        <Button type="submit" pending={pending}>
+          {pending ? "Duplicating…" : "Duplicate"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }
 
@@ -139,7 +157,7 @@ function NewReportForm({
   onCancel: () => void;
   onSending: (sending: boolean) => void;
 }) {
-  const [state, action, pending] = useActionState<NewReportState, FormData>(createReportAction, {});
+  const { state, pending, form } = useFormAction<NewReportState>(createReportAction);
   const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
     onSending(pending);
@@ -152,8 +170,11 @@ function NewReportForm({
   }, [state]);
   return (
     <form
-      action={action}
-      onSubmit={(e) => setChosen(submitted(e.nativeEvent))}
+      {...form}
+      onSubmit={(e) => {
+        setChosen(submitted(e.nativeEvent));
+        form.onSubmit(e);
+      }}
       className="flex flex-col gap-4"
       aria-label="New report"
     >
@@ -211,14 +232,13 @@ export function DeleteReportButton({
   reportId: string;
   name: string;
 }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   return (
     <Modal
       title="Delete this report?"
       description={`“${name}” goes for everyone in the workspace, and links to it stop working. This can't be undone.`}
-      locked={pending}
-      onClosed={() => setError(null)}
+      locked={sending}
+      onClosed={() => setSending(false)}
       trigger={(open) => (
         <Button size="sm" variant="secondary" onClick={open}>
           Delete…
@@ -226,31 +246,49 @@ export function DeleteReportButton({
       )}
     >
       {(close) => (
-        <form
-          className="flex flex-col gap-4"
-          action={async (form) => {
-            setPending(true);
-            const answer = await deleteReportAction(form);
-            // Only a refusal comes back; a delete moves on to the list.
-            setPending(false);
-            setError(answer.error);
-          }}
-        >
-          {error ? (
-            <Alert tone="danger" role="alert">
-              {error}
-            </Alert>
-          ) : null}
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="brandId" value={brandId} />
-          <input type="hidden" name="reportId" value={reportId} />
-          <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" variant="danger" pending={pending}>
-              {pending ? "Deleting…" : "Delete report"}
-            </Button>
-          </ModalButtons>
-        </form>
+        <DeleteForm
+          fields={{ slug, brandId, reportId }}
+          name={name}
+          close={close}
+          onSending={setSending}
+        />
       )}
     </Modal>
+  );
+}
+
+function DeleteForm({
+  fields,
+  name,
+  close,
+  onSending,
+}: {
+  fields: Record<string, string>;
+  name: string;
+  close: () => void;
+  onSending: (sending: boolean) => void;
+}) {
+  // Only a refusal comes back; a delete moves on to the list.
+  const { state, pending, form } = useFormAction<ActionResult>(
+    (_prev, sent) => deleteReportAction(sent),
+    { moved: `Report ${quoted(name)} deleted.` },
+  );
+  useEffect(() => onSending(pending), [pending]);
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      {state.error ? (
+        <Alert tone="danger" role="alert">
+          {state.error}
+        </Alert>
+      ) : null}
+      {Object.entries(fields).map(([field, value]) => (
+        <input key={field} type="hidden" name={field} value={value} />
+      ))}
+      <ModalButtons onCancel={close} busy={pending}>
+        <Button type="submit" variant="danger" pending={pending}>
+          {pending ? "Deleting…" : "Delete report"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }

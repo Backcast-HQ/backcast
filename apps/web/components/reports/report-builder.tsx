@@ -15,7 +15,18 @@ import {
   type BrandType,
   type StarterTab,
 } from "@backcast/reporting";
-import { Alert, Badge, Button, cn, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  cn,
+  Field,
+  Input,
+  Modal,
+  ModalButtons,
+  Select,
+  useToast,
+} from "@backcast/ui";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
@@ -30,6 +41,7 @@ import {
   saveReportAction,
   type DraftReportState,
   type HistoryEntryView,
+  type ReportChange,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
 import { inSentence } from "../../lib/labels.ts";
@@ -175,6 +187,14 @@ export function ReportBuilder({
     problems?: string[];
   } | null>(null);
   const [saving, startSaving] = useTransition();
+  const toast = useToast();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // Counts edits, so a save only marks the page saved if nothing changed while it was on its way.
   const revision = useRef(0);
   const changed = () => {
@@ -300,19 +320,22 @@ export function ReportBuilder({
     return form;
   };
 
+  // Why a change didn't happen stays on the page, over the edits it's about, and is a toast when
+  // someone has left the builder before the answer came.
+  const failed = (text: string, problems?: string[]) => {
+    if (!mounted.current) toast.error(text);
+    else setStatus({ tone: "error", text, ...(problems ? { problems } : {}) });
+  };
+  // What a press of a button did is a toast. Saves the builder makes itself only say so here.
+  const succeeded = (text: string) => {
+    setStatus(null);
+    toast(text);
+  };
+
   // A refused change: someone else saved first, or the report was deleted, stops saving here.
-  const refused = (answer: {
-    error: string;
-    problems?: string[];
-    conflict?: true;
-    gone?: true;
-  }) => {
+  const refused = (answer: ReportChange) => {
     if (answer.conflict || answer.gone) setStopped(true);
-    setStatus({
-      tone: "error",
-      text: answer.error,
-      ...(answer.problems ? { problems: answer.problems } : {}),
-    });
+    failed(answer.error ?? "That didn't work. Try again.", answer.problems);
   };
 
   // Publishes what's saved: with unsaved edits the button waits for a save, so readers get exactly
@@ -323,19 +346,13 @@ export function ReportBuilder({
       try {
         answer = await publishReportAction(baseForm());
       } catch {
-        setStatus({ tone: "error", text: "The report couldn't be published. Try again." });
+        failed("The report couldn't be published. Try again.");
         return;
       }
-      if ("published" in answer && answer.published) {
-        loaded.current = answer.updatedAt;
-        setPublished(answer.version);
-        setStatus({
-          tone: "saved",
-          text: `Published as version ${answer.version}. Readers see it now.`,
-        });
-      } else if ("error" in answer) {
-        refused(answer);
-      }
+      if (!answer.done || !answer.updatedAt) return refused(answer);
+      loaded.current = answer.updatedAt;
+      setPublished(answer.version ?? null);
+      succeeded(answer.done);
     });
   };
 
@@ -346,18 +363,15 @@ export function ReportBuilder({
       try {
         answer = await detachReportAction(baseForm());
       } catch {
-        setStatus({ tone: "error", text: "The report couldn't be detached. Try again." });
+        failed("The report couldn't be detached. Try again.");
         return;
       }
-      if ("done" in answer && answer.done) {
-        loaded.current = answer.updatedAt;
-        setLocked(false);
-        setLinked(false);
-        setProposal(null);
-        setStatus({ tone: "saved", text: "Detached: this report no longer follows its template." });
-      } else if ("error" in answer) {
-        refused(answer);
-      }
+      if (!answer.done || !answer.updatedAt) return refused(answer);
+      loaded.current = answer.updatedAt;
+      setLocked(false);
+      setLinked(false);
+      setProposal(null);
+      succeeded(answer.done);
     });
   };
 
@@ -370,25 +384,19 @@ export function ReportBuilder({
       try {
         answer = await keepMineAction(form);
       } catch {
-        setStatus({ tone: "error", text: "That didn't work. Try again." });
+        failed("That didn't work. Try again.");
         return;
       }
-      if ("done" in answer && answer.done) {
-        setProposal(null);
-        setStatus({
-          tone: "saved",
-          text: `Kept your version. Template version ${version} won't ask again.`,
-        });
-      } else if ("error" in answer) {
-        setStatus({ tone: "error", text: answer.error });
-      }
+      if (!answer.done) return refused(answer);
+      setProposal(null);
+      succeeded(answer.done);
     });
   };
 
   const saveable = checkDefinition(definition).ok && name.trim().length > 0;
 
-  // Sends the report as it is now. True when it saved. A save by itself says "Draft saved." rather
-  // than "Saved."; it never starts with problems to list.
+  // Sends the report as it is now. True when it saved. A save by itself says "Draft saved." on the
+  // page, where a press of Save is a toast; it never starts with problems to list.
   const sendSave = async (
     sent: { name: string; definition: ReportDefinition; revision: number },
     auto: boolean,
@@ -401,24 +409,26 @@ export function ReportBuilder({
       answer = await saveReportAction(form);
     } catch {
       failedAt.current = sent.revision;
-      setStatus({
-        tone: "error",
-        text: "The report couldn't be saved. Your changes are still here: try again.",
-      });
+      failed(
+        mounted.current
+          ? "The report couldn't be saved. Your changes are still here: try again."
+          : "The report couldn't be saved, so your last changes to it were lost.",
+      );
       return false;
     }
-    if ("saved" in answer && answer.saved) {
+    if (answer.done && answer.updatedAt) {
       loaded.current = answer.updatedAt;
       failedAt.current = null;
       // Edits made while the save was on its way aren't in it: they're still unsaved.
       if (revision.current === sent.revision) {
         setDirty(false);
-        setStatus({ tone: "saved", text: auto ? "Draft saved." : "Saved." });
+        if (auto) setStatus({ tone: "saved", text: "Draft saved." });
+        else succeeded(answer.done);
       }
       return true;
     }
     failedAt.current = sent.revision;
-    if ("error" in answer) refused(answer);
+    refused(answer);
     return false;
   };
 
@@ -466,11 +476,8 @@ export function ReportBuilder({
   // Shows the draft a discard or a restore left, in place of what's on the page. If the page was
   // edited after the person asked (`askedAt`), those edits stay: they save over the new draft, which
   // stays in History.
-  const showDraft = (answer: DraftReportState, done: string, askedAt: number) => {
-    if (!("done" in answer && answer.done)) {
-      if ("error" in answer) refused(answer);
-      return;
-    }
+  const showDraft = (answer: DraftReportState, askedAt: number) => {
+    if (!answer.done || !answer.updatedAt) return refused(answer);
     loaded.current = answer.updatedAt;
     failedAt.current = null;
     if (revision.current !== askedAt) {
@@ -482,11 +489,11 @@ export function ReportBuilder({
     }
     const checked = checkDefinition(answer.definition);
     if (!checked.ok) {
-      setStatus({ tone: "error", text: "That draft couldn't be shown. Reload the page." });
+      failed("That draft couldn't be shown. Reload the page.");
       return;
     }
     revision.current += 1;
-    setName(answer.name);
+    setName(answer.name ?? name);
     setDefinition(checked.definition);
     // The panel's settings were for the replaced draft: close it, so they can't write over it.
     setSelected(null);
@@ -494,14 +501,13 @@ export function ReportBuilder({
       setTabId(checked.definition.tabs[0]?.id ?? "");
     }
     setDirty(false);
-    setStatus({ tone: "saved", text: done });
+    succeeded(answer.done);
   };
 
   // Discard and Restore replace the draft. Unsaved edits that can be saved are saved first, so they
   // reach History too; if that save fails, nothing is replaced.
   const change = (
     run: (form: FormData) => Promise<DraftReportState>,
-    done: string,
     extra: Record<string, string> = {},
   ) => {
     const pending = dirty && saveable ? { name, definition, revision: revision.current } : null;
@@ -511,12 +517,9 @@ export function ReportBuilder({
       const form = baseForm();
       for (const [k, v] of Object.entries(extra)) form.set(k, v);
       try {
-        showDraft(await run(form), done, askedAt);
+        showDraft(await run(form), askedAt);
       } catch {
-        setStatus({
-          tone: "error",
-          text: "That didn't work. Your changes are still here: try again.",
-        });
+        failed("That didn't work. Your changes are still here: try again.");
       }
     });
   };
@@ -564,11 +567,7 @@ export function ReportBuilder({
             unsaveable={unsaveable}
             disabled={stopped}
             saving={saving}
-            onRestore={(entryId) =>
-              change(restoreReportAction, "Restored to the draft. Publish to show readers.", {
-                entryId,
-              })
-            }
+            onRestore={(entryId) => change(restoreReportAction, { entryId })}
           />
           {tab && canSaveTemplates ? (
             <SaveTemplateButton
@@ -605,10 +604,7 @@ export function ReportBuilder({
                       disabled={stopped}
                       pending={saving}
                       onClick={() => {
-                        change(
-                          resetDashboardAction,
-                          "The starter is in the draft. Publish to show readers.",
-                        );
+                        change(resetDashboardAction);
                         close();
                       }}
                     >
@@ -644,10 +640,7 @@ export function ReportBuilder({
                       disabled={stopped}
                       pending={saving}
                       onClick={() => {
-                        change(
-                          discardDraftAction,
-                          `Draft discarded: back to version ${published}.`,
-                        );
+                        change(discardDraftAction);
                         close();
                       }}
                     >
@@ -752,10 +745,9 @@ export function ReportBuilder({
             change(
               async (form) => {
                 const answer = await useTemplateProposalAction(form);
-                if ("done" in answer && answer.done) setProposal(null);
+                if (answer.done) setProposal(null);
                 return answer;
               },
-              `Template version ${proposal.version} is in the draft. Publish to show readers.`,
               { entryId: proposal.entryId, startingValues },
             )
           }
