@@ -5,11 +5,10 @@ import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { canManageGoals, sentence } from "./goals.ts";
 import { inWorkspace, requireWorkspace, type WorkspaceContext } from "./workspace.ts";
+import type { ActionResult } from "./action-result.ts";
 
 /** What a goals form shows after it's sent: an error, or a line saying what changed. */
-export interface GoalFormState {
-  error?: string;
-  done?: string;
+export interface GoalFormState extends ActionResult {
   /** With an error: the fields as sent, so the form shows them again. */
   values?: Record<string, string>;
 }

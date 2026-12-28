@@ -1,10 +1,9 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useRef } from "react";
 import { changeTargetValue } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
-import { useDone } from "../lib/use-done.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** A target's new value from a day on. A refused send keeps what was typed. */
 export function TargetValueForm({
@@ -18,12 +17,10 @@ export function TargetValueForm({
   targetId: string;
   today: string;
 }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(changeTargetValue, {});
-  const form = useRef<HTMLFormElement>(null);
-  useDone(state, form);
+  const { state, pending, form } = useFormAction<GoalFormState>(changeTargetValue);
   const id = (name: string) => `target-${targetId}-${name}`;
   return (
-    <form ref={form} action={action} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="targetId" value={targetId} />

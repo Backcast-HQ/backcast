@@ -1,9 +1,9 @@
 "use client";
 
 import { Alert, Button, Field, Icon, Input } from "@backcast/ui";
-import { useActionState, useRef, useState } from "react";
+import { useState } from "react";
 import { EVENT_NAME, MAX_LEAD_EVENTS, type LeadEventsState } from "../../lib/lead-events.ts";
-import { useDone } from "../../lib/use-done.ts";
+import { useFormAction } from "../../lib/use-action.ts";
 
 type Action = (prev: LeadEventsState, form: FormData) => Promise<LeadEventsState>;
 
@@ -32,10 +32,7 @@ export function LeadEventsForm({
   chosen: readonly string[];
   locale: string | undefined;
 }) {
-  const [state, formAction, pending] = useActionState<LeadEventsState, FormData>(action, {});
-  const form = useRef<HTMLFormElement>(null);
-  // A save is confirmed in a toast, never by a message left in the form.
-  useDone(state, form);
+  const { state, pending, form } = useFormAction(action);
   const seenNames = new Set(seen.map((e) => e.name));
   const [ticked, setTicked] = useState<string[]>(() => chosen.filter((n) => seenNames.has(n)));
   const [added, setAdded] = useState<string[]>(() => chosen.filter((n) => !seenNames.has(n)));
@@ -57,9 +54,9 @@ export function LeadEventsForm({
 
   return (
     <form
-      ref={form}
-      action={formAction}
-      onSubmit={() => {
+      {...form}
+      onSubmit={(e) => {
+        form.onSubmit(e);
         // The typed name is in this submission already; a good one becomes a chip as it saves.
         const name = typing.trim();
         if (name !== "" && !nameProblem(name, [...ticked, ...added])) add();

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { clickUntilShown, expectFocusKept, useTheme } from "./support.ts";
+import { clickUntilShown, expectFocusKept, holdActions, useTheme } from "./support.ts";
 
 // Keyboard focus is never left on <body> (WCAG 2.4.3): a button waiting on its answer keeps it, a
 // refused form gives it to what was refused, and a control replaced in place passes it on and gets
@@ -25,23 +25,6 @@ test.beforeAll(async ({ request }, info) => {
 test.afterAll(async ({ request: _ }, info) => {
   await removeNotes(info.project.name);
 });
-
-/** Holds every server action until `release`, counting them. */
-async function holdActions(page: Page): Promise<{ sent: () => number; release: () => void }> {
-  let sent = 0;
-  let release = () => {};
-  const held = new Promise<void>((done) => {
-    release = done;
-  });
-  await page.route("**/*", async (route) => {
-    const request = route.request();
-    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
-    sent += 1;
-    await held;
-    await route.fallback();
-  });
-  return { sent: () => sent, release };
-}
 
 for (const form of [
   { path: "/w/demo/brands/new", button: "Add brand", field: "Brand name" },

@@ -1,8 +1,8 @@
 "use client";
 
 import type { PlatformAppKind } from "@backcast/db";
-import { Alert, Button, Field, Input, Modal, ModalButtons, useToast } from "@backcast/ui";
-import { useActionState, useEffect, useId } from "react";
+import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
+import { useId } from "react";
 import {
   addApp,
   editApp,
@@ -11,6 +11,8 @@ import {
   type NewAppState,
 } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import { APP_KINDS, type AppField } from "../lib/platform-app-forms.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 function useFieldIds(prefix: string, errorField: AppField | undefined) {
   const id = (field: string) => `${prefix}-${field}`;
@@ -57,7 +59,6 @@ function article(noun: string): "a" | "an" {
 /** Adds one kind of app, in a dialog that closes once it's added. */
 export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKind }) {
   const copy = APP_KINDS[kind];
-  const toast = useToast();
   return (
     <>
       <Modal
@@ -68,17 +69,7 @@ export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKi
           </Button>
         )}
       >
-        {(close) => (
-          <AddForm
-            slug={slug}
-            kind={kind}
-            onAdded={(label) => {
-              toast(`Added “${label}”.`);
-              close();
-            }}
-            onCancel={close}
-          />
-        )}
+        {(close) => <AddForm slug={slug} kind={kind} close={close} />}
       </Modal>
     </>
   );
@@ -87,23 +78,18 @@ export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKi
 function AddForm({
   slug,
   kind,
-  onAdded,
-  onCancel,
+  close,
 }: {
   slug: string;
   kind: PlatformAppKind;
-  onAdded: (label: string) => void;
-  onCancel: () => void;
+  close: () => void;
 }) {
-  const [state, action, pending] = useActionState<NewAppState, FormData>(addApp, {});
+  const { state, pending, form } = useFormAction<NewAppState>(addApp, { onDone: close });
   const copy = APP_KINDS[kind];
   const { id, errorId, invalid, described } = useFieldIds(`add-${kind}`, state.field);
-  useEffect(() => {
-    if (state.added) onAdded(state.added);
-  }, [state]);
   return (
     <form
-      action={action}
+      {...form}
       className="flex flex-col gap-4"
       aria-label={`Add ${article(copy.noun)} ${copy.noun}`}
     >
@@ -168,7 +154,7 @@ function AddForm({
           />
         </Field>
       ) : null}
-      <ModalButtons onCancel={onCancel}>
+      <ModalButtons onCancel={close}>
         <Button type="submit" pending={pending}>
           {pending ? "Adding…" : `Add ${copy.noun}`}
         </Button>
@@ -185,7 +171,6 @@ export function EditAppButton({
   slug: string;
   app: { id: string; kind: PlatformAppKind; label: string; clientId: string };
 }) {
-  const toast = useToast();
   return (
     <>
       <Modal
@@ -196,17 +181,7 @@ export function EditAppButton({
           </Button>
         )}
       >
-        {(close) => (
-          <EditForm
-            slug={slug}
-            app={app}
-            onSaved={(label) => {
-              toast(`Saved “${label}”.`);
-              close();
-            }}
-            onCancel={close}
-          />
-        )}
+        {(close) => <EditForm slug={slug} app={app} close={close} />}
       </Modal>
     </>
   );
@@ -215,22 +190,17 @@ export function EditAppButton({
 function EditForm({
   slug,
   app,
-  onSaved,
-  onCancel,
+  close,
 }: {
   slug: string;
   app: { id: string; kind: PlatformAppKind; label: string; clientId: string };
-  onSaved: (label: string) => void;
-  onCancel: () => void;
+  close: () => void;
 }) {
-  const [state, action, pending] = useActionState<EditAppState, FormData>(editApp, {});
+  const { state, pending, form } = useFormAction<EditAppState>(editApp, { onDone: close });
   const copy = APP_KINDS[app.kind];
   const { id, errorId, invalid, described } = useFieldIds(`edit-${app.id}`, state.field);
-  useEffect(() => {
-    if (state.saved) onSaved(state.saved);
-  }, [state]);
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label={`Edit ${app.label}`}>
+    <form {...form} className="flex flex-col gap-4" aria-label={`Edit ${app.label}`}>
       {state.error ? (
         <Alert tone="danger" role="alert" id={errorId}>
           {state.error}
@@ -291,7 +261,7 @@ function EditForm({
           />
         </Field>
       ) : null}
-      <ModalButtons onCancel={onCancel}>
+      <ModalButtons onCancel={close}>
         <Button type="submit" pending={pending}>
           {pending ? "Saving…" : "Save"}
         </Button>
@@ -308,16 +278,6 @@ export function RemoveAppButton({
   slug: string;
   app: { id: string; kind: PlatformAppKind; label: string };
 }) {
-  const descId = useId();
-  const toast = useToast();
-  // The row goes once it's removed, dialog and button with it: close the dialog, say so, and put
-  // focus on the card once the row has gone.
-  const remove = (close: () => void) => async (form: FormData) => {
-    await removeApp(form);
-    close();
-    toast(`Removed “${app.label}”.`);
-    setTimeout(() => document.getElementById(`${app.kind}-heading`)?.focus(), 50);
-  };
   return (
     <Modal
       title={`Remove “${app.label}”?`}
@@ -333,22 +293,48 @@ export function RemoveAppButton({
         </Button>
       )}
     >
-      {(close) => (
-        <form action={remove(close)} className="flex flex-col gap-4">
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="appId" value={app.id} />
-          <p id={descId} className="text-sm text-text-2">
-            {app.kind === "shopify"
-              ? "Stores signed in through it stop syncing within the hour, as their tokens refresh with its secret, and its privacy webhooks address stops working. Remove it only once no store in this workspace uses it."
-              : "Accounts already connected through it keep syncing, but nobody can sign in through it again."}
-          </p>
-          <ModalButtons onCancel={close}>
-            <Button type="submit" variant="danger" aria-describedby={descId}>
-              Remove app
-            </Button>
-          </ModalButtons>
-        </form>
-      )}
+      {(close) => <RemoveForm slug={slug} app={app} close={close} />}
     </Modal>
+  );
+}
+
+function RemoveForm({
+  slug,
+  app,
+  close,
+}: {
+  slug: string;
+  app: { id: string; kind: PlatformAppKind; label: string };
+  close: () => void;
+}) {
+  const descId = useId();
+  const { state, pending, form } = useFormAction<ActionResult>(removeApp, {
+    // The row goes once it's removed, dialog and button with it, so focus goes to its platform's.
+    onDone: () => {
+      close();
+      setTimeout(() => document.getElementById(`${app.kind}-heading`)?.focus(), 50);
+    },
+    repeatable: true,
+  });
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="appId" value={app.id} />
+      <p id={descId} className="text-sm text-text-2">
+        {app.kind === "shopify"
+          ? "Stores signed in through it stop syncing within the hour, as their tokens refresh with its secret, and its privacy webhooks address stops working. Remove it only once no store in this workspace uses it."
+          : "Accounts already connected through it keep syncing, but nobody can sign in through it again."}
+      </p>
+      {state.error ? (
+        <Alert tone="danger" role="alert">
+          {state.error}
+        </Alert>
+      ) : null}
+      <ModalButtons onCancel={close}>
+        <Button type="submit" variant="danger" pending={pending} aria-describedby={descId}>
+          {pending ? "Removing…" : "Remove app"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }

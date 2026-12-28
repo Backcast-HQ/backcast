@@ -2,9 +2,8 @@
 
 import type { CallRailLeads } from "@backcast/db";
 import { Alert, Button } from "@backcast/ui";
-import { useActionState, useRef } from "react";
 import { CALL_CHOICES, FORM_CHOICES, type CallRailLeadsState } from "../../lib/callrail-leads.ts";
-import { useDone } from "../../lib/use-done.ts";
+import { useFormAction } from "../../lib/use-action.ts";
 
 type Action = (prev: CallRailLeadsState, form: FormData) => Promise<CallRailLeadsState>;
 
@@ -43,12 +42,9 @@ function Choices<V extends string>({
  * each, saved together. They're CallRail's leads, never added to GA4's.
  */
 export function CallRailLeadsForm({ action, chosen }: { action: Action; chosen: CallRailLeads }) {
-  const [state, formAction, pending] = useActionState<CallRailLeadsState, FormData>(action, {});
-  const form = useRef<HTMLFormElement>(null);
-  // A save is confirmed in a toast, never by a message left in the form.
-  useDone(state, form);
+  const { state, pending, form } = useFormAction(action);
   return (
-    <form ref={form} action={formAction} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Choices
           name="calls"
