@@ -1,7 +1,7 @@
 import { Button } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "../../components/app-shell.tsx";
 import { EmptyState } from "../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../components/list.tsx";
@@ -11,7 +11,7 @@ import type { NavItem } from "../../lib/nav.ts";
 import { requireUser } from "../../lib/session.ts";
 import { myWorkspaces } from "../../lib/workspace.ts";
 import { openDemo } from "./actions.ts";
-import { workspaceUrl } from "../../lib/workspace-hosts.ts";
+import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Workspaces" };
 
@@ -28,6 +28,11 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/">) {
   const workspaces = await myWorkspaces(user.id);
   const { all } = await searchParams;
   const [only] = workspaces;
+  // A sign-in held to one workspace (ADR 0063) has no list to show, or others to make.
+  if (user.onlyWorkspace) {
+    if (only) redirect(workspacePath(only.slug));
+    notFound();
+  }
   if (only && workspaces.length === 1 && all === undefined) redirect(workspaceUrl(only.slug));
   const demo = offersDemo(workspaces, await demoAvailable());
   const openDemoButton = (

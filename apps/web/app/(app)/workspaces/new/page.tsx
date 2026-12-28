@@ -1,5 +1,6 @@
 import { Card } from "@backcast/ui";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../components/app-shell.tsx";
 import { WorkspaceForm } from "../../../../components/create-forms.tsx";
 import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
@@ -14,7 +15,8 @@ const NAV: readonly NavItem[] = [{ href: "/?all", label: "Workspaces", icon: "ov
 
 /** "Create a workspace". Anyone signed in may; they become its owner. */
 export default async function NewWorkspacePage() {
-  await requireUser("/workspaces/new");
+  // A sign-in held to one workspace (ADR 0063) makes no others.
+  if ((await requireUser("/workspaces/new")).onlyWorkspace) notFound();
   return (
     <SignedInShell nav={NAV}>
       <PageHeader eyebrow="Workspaces" title="Create a workspace" />

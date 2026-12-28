@@ -18,7 +18,8 @@ import { workspaceUrl } from "../../lib/workspace-hosts.ts";
 export async function openDemo(): Promise<void> {
   const user = await requireUser();
   // A session as a member (ADR 0030) never joins them to anything.
-  if (await isOperateAs()) redirect("/");
+  // Nor does a sign-in held to one workspace (ADR 0063).
+  if (user.onlyWorkspace || (await isOperateAs())) redirect("/");
   if (!(await demoAvailable())) redirect("/");
   const person = { kind: "user" as const, userId: user.id, name: user.name, email: user.email };
   const audit = await auditLog().context(DEMO_WORKSPACE, person);

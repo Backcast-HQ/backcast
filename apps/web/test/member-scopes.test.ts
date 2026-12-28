@@ -42,9 +42,16 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 vi.mock("../lib/db.ts", () => ({ getDb: () => now.conn, getSystemDb: vi.fn() }));
-vi.mock("../lib/session.ts", () => ({
-  requireUser: async () => ({ id: now.me, email: "me@example.com", name: "Me", own: false }),
-}));
+vi.mock("../lib/session.ts", () => {
+  const me = async () => ({
+    id: now.me,
+    email: "me@example.com",
+    name: "Me",
+    own: false,
+    onlyWorkspace: null,
+  });
+  return { requireUser: me, currentUser: me };
+});
 
 const host = (memberScopes: (w: HostWorkspace) => boolean | Promise<boolean>) => {
   const asked = vi.fn(memberScopes);
