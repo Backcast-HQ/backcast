@@ -1,5 +1,233 @@
 # @backcast/web
 
+## 0.23.0
+
+### Minor Changes
+
+- 0c65fc2: A host's plugin can serve a workspace on a domain of its own (CR-27, ADR 0063). `customHost` says
+  whose domain a host is: it then opens that workspace's share links and no other's, and its pages.
+  `customOrigin` puts the workspace's share links, invitations, connection alerts and the links in a
+  plugin's email on the domain, and an unsubscribe link in it opens there. With no plugin, or for a host
+  no plugin knows, nothing changes.
+- ae6da7b: A host's plugin can put its own name, logo and footer around share links and the app as a client
+  sees it, and take "Powered by Backcast" off, with the `frame` host service (CR-27, ADR 0063). The
+  logo is fetched, checked and served by Backcast. With no plugin, both look as before.
+- 1e9b91a: People can sign in on a workspace's custom domain (CR-27, ADR 0063): they sign in on the shared host
+  and come back with a one-use token that works for two minutes, in that browser, on that domain. The
+  sign-in opens that workspace alone, and signing out on either host ends both. Migration 0126 adds
+  `session_handoffs`.
+- 358afe5: A host's plugin can require a workspace's members to sign in through its identity provider, with the
+  `requireSso` host service (CR-30, ADR 0064). It holds for people already signed in. Owners keep their
+  password, and API and MCP keys go on working.
+- 796f1cf: People can sign in through a workspace's SAML identity provider, where a host's plugin offers it with
+  the `sso` host service (CR-30, ADR 0064). Sign-in then asks for an email address first. A provider
+  only ever opens its own workspace. With no plugin, signing in looks and works as before. Migration
+  0128 adds `sso_requests`, `membership_departures` and `users.made_by_provider`, and lets a sign-in held
+  to one workspace come from a provider.
+
+  Someone who leaves a workspace, or is removed, can only come back by invitation, and someone invited
+  gets their latest invitation's role and brands, or none if it ran out or was withdrawn. An account with
+  a way in of its own is signed in to once before a provider's sign-in joins it, and a browser signed in as someone else is
+  asked before it switches accounts.
+
+- bee1252: Give a person some of a workspace's brands, or invite someone you report to as a client, where a host plugin's new `memberScopes` service offers it. Owners change both under **Change access…** on the Members page, which revokes the keys and links the person made that then open more than they can. With no plugin the page looks as it did.
+- e1843ed: A share link opened with `?print=1` is laid out for a renderer to print: every page in order, in light colors, with the brand's logo and no controls, and `data-ready="true"` on the page's body once every chart has drawn. It also loads at the web app's address inside your own network when the public address is https. A chart whose code can't load now says so instead of staying blank.
+- cad34a6: Unsubscribe links for email a plugin sends to people outside a workspace: a page with one button that needs no account, and one-click unsubscribing from mail programs. Run `backcast migrate` (0121).
+
+### Patch Changes
+
+- 01e8b42: The assistant's open panel no longer covers the page: from 1280px the page makes room beside it, and
+  on a narrower screen a control reached from the keyboard scrolls to above it.
+- 0d0b369: The Social posts chart, and the chart on brand report links, have **Show as a table** under them. A
+  report chart's table also has the compared period's numbers, and a chart's name for screen readers
+  says what it shows once, with its days.
+- 1783de2: The outlines of fields and buttons are easier to see, in light and dark, and a few chart colors are
+  slightly deeper.
+- 0d0b369: Flag markers under a chart never overlap: days too close to tap apart always share one.
+- 2337d25: A button waiting on its answer keeps keyboard focus and refuses a second press, and a form that's
+  refused moves focus to the field to fix.
+- 406782e: Backcast has its own not-found and error pages, in your theme and with a way back. Inside a
+  workspace they keep its menu.
+- 406782e: A browser tab names the brand or workspace it's on, such as "Overview · Acme · Backcast", so tabs for
+  two brands no longer look the same.
+- f9b9e49: A form or question that opens in place takes keyboard focus and gives it back when it closes, and
+  removing something moves focus to what's beside it.
+- f336a9b: Adding a target, an engagement, a platform app and the like always says whether it worked, even when
+  the form had closed or the page had refreshed before the answer came. When there's no answer at all,
+  the form says so and keeps what you typed, instead of the page being replaced by an error.
+- 77236c8: The assistant works with workspace subdomains (`BACKCAST_WORKSPACE_DOMAIN`). Its calls were sent on to the shared host, which refused them as coming from another site.
+- ee707be: A membership or an invitation can give some of a workspace's brands instead of all of them (migration 0122). Row level security holds every table a brand owns, the warehouse included, to the member's brands, and shows none if their scope is ever missing. Nothing in the app sets one yet: everyone keeps every brand.
+
+  An API key, share link or invitation made at the moment its maker was removed from the workspace could survive the removal and keep working. Removing someone now waits for what they're making and revokes it too, and changes to a workspace's people take their locks in one order, so accepting an invitation can't make one fail.
+
+- 4a5b411: A `client` role for people a team reports to (migration 0123): read-only, always held to some brands, and refused by every page and action that doesn't let clients in. A client sees their brands' Overview, published reports and social posts, with shared targets and notes only. A plugin's email to `members` goes to the team and never to clients, its `replyTo` can't be a client's address, and `core.query` and `core.goals` give a client their own brands with shared targets, whatever is asked for. Nothing in the app gives the role yet.
+- 6088d6f: Syncing, backfilling and removing a connection, accepting a held check's deletions, and saving a
+  connection's conversion metric or SEO settings say so in one place, naming the connection. When a
+  sync can't be queued you can try again from there. Forms for adding a connection keep what you
+  typed when the answer never comes.
+- 2d78388: A plugin can read many brands at once. `core.query.run` gives one answer per brand the member named
+  can see, in one currency if asked, with each ratio's parts and whether a metric may be totaled.
+  `core.goals.progress` gives each brand's targets with the pace its own page shows.
+- 1e9b91a: The web app refuses a request whose request line names a different host than its `Host` header
+  (ADR 0063).
+- b3e8880: A sign-in that opens one workspace on one host and nothing else of the person's (ADR 0063), for
+  custom domains. Nothing starts one yet. Migration 0125 adds `workspace_sessions`.
+- 5b3e8b9: Where a host turns the audit log on (CR-29, ADR 0061), changes to a workspace are recorded with who
+  made them, in the same transaction: members, invitations and roles, connections and logins, published
+  and deleted reports, share links, API keys, brands, and workspace, MCP and AI settings.
+- d12d462: A host can turn on an audit log per workspace (CR-29, ADR 0061). The new `auditLog` host service says
+  which workspaces keep one, `core.audit.list` reads it a page at a time and `core.audit.prune` deletes
+  what's older than the host keeps. `@backcast/db` exports the same read as `listAuditEvents(tx,
+filter)`, and `AUDIT_ACTIONS`, the list of actions. Migration 0119 adds `audit_events`, which the app
+  can add to and read, never change or delete. With no plugin, nothing is recorded.
+- 57cb494: Where a host turns the audit log on (CR-29, ADR 0061), it also records sign-ins, sign-outs and failed
+  sign-ins in every workspace the account is a member of, with the IP address (behind a trusted proxy)
+  and browser, and the start, opening and end of sessions as a member. `createAuth` takes `onSession`,
+  told when someone signs in or out.
+- 5e1ab64: A host's plugin can register SAML identity providers for a workspace with `core.sso.register` and
+  `core.sso.remove`, in the web app and the worker (CR-30, ADR 0064). Nothing signs in through one yet.
+  Migration 0127 adds `sso_providers` and `sso_domains`.
+- 21555b9: The Social posts page no longer shows an error when someone deletes the field it sorts posts by while
+  it loads.
+- ec9ca31: Every change to a field, lookup, custom metric or picked field says what it did, including the ones
+  that said nothing, such as turning a field off or removing it. A change that's refused says why
+  without closing the question you'd answered.
+- a83ae71: Changes to engagements, efforts and targets say which one changed. Scheduling and canceling a
+  workspace's deletion say so on the page that follows. Creating a workspace or a brand, and changing
+  a brand's name, theme or logo, keep what you typed when they're refused or the answer never comes.
+- eeb4712: A very long value can no longer slow down the patterns that clean up numbers, web addresses and order attribution. The one that mattered most checks an order's landing page for email addresses, since anyone who visits a store can choose that address.
+- 27aa587: The assistant's tools read as the person asking, held to the brands their membership gives, instead of as the workspace. `portfolioRows` refuses a transaction that wasn't opened with `withMember` for the user it names. A lookup shared by the whole workspace lists only the entries for values the brand has, to someone who can't see every brand, and the Posts tab offers only lookups on the brand's own sources.
+- 928e5d4: The custom metric builder lists each of your own custom metrics once. Each one was in the menus twice.
+- 1d015b9: Adding, changing and deleting a note, setting a post's category, discarding an AI draft, deleting a
+  conversation with the assistant, and choosing which conversion actions count all say what happened in
+  the same place as everything else, instead of small gray text that was easy to miss, or nothing.
+- fd7cd51: Changing someone's role or access, removing them, leaving a workspace and revoking a share link say
+  what happened in one place, naming who or what. Copying a key, a link or a setup says so there too.
+- e2dad9c: Plugins can email people outside a workspace: up to 20 addresses at a time, in a brand's logo and accent, with a sender's name, a reply address and one PDF. Every copy has its own unsubscribe link, sends are limited per address, workspace and install, and the core keeps no address.
+- 98c3da3: Plugins can read a published report's values as plain data with `core.reports.run`: every page's modules with their titles, metrics, rows, comparisons and changes, as a share link's reader sees them.
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+- 085fdbf: Plugins can list a workspace's published reports (`core.reports.published`) and make and revoke share links to them (`core.shareLinks`). A plugin's link shows on the report's page with the plugin's name, where owners and admins copy or revoke it like any other. Run `backcast migrate` (0120).
+- 8bb504e: Internal: the code that runs a saved report and puts its answers into rows and words moves out of the web app into `@backcast/report-run`, so the worker can use it. Nothing changes on any page.
+- 2310d40: Saving, publishing, restoring and discarding a report, and saving, changing or deleting a template,
+  say what happened in the same place as everything else. Deleting a report says so on the list it
+  takes you back to. If you leave the builder before a save is refused, you're told your last changes
+  weren't kept.
+- 903a88f: Removing a login, and saving or removing the AI settings, say what happened, and an error on the way
+  says so in the dialog instead of replacing the page. Turning MCP on and making a new key keep what
+  you picked when they're refused.
+- 6319b32: A saved report's share link now shows the brand's logo and wears its accent color, as links to a brand's Overview already did.
+- 0105835: Only owners and admins share a note, or change or delete a shared one, as with shared targets and share links: a shared note shows to anyone the brand reports to. Members still write, change and delete internal notes. Notes members shared before this stay shared.
+- 349da19: How a target is doing, how a metric is named, and which sources a brand's Overview reads now live in
+  the semantic layer, where every reader can use them. Nothing on a page changes.
+- 8551c3d: **Show all posts** on Social posts works as soon as it shows, before the page's scripts have loaded.
+- 2aeed3b: On "Switch accounts?", the button waits until the page has loaded. Pressed sooner, it failed the sign-in.
+- f154ab2: Turning a connection, a connector or your connection emails on or off, revoking an API key or an
+  invitation, turning MCP off, and adding or removing a brand's sales or leads now say what happened.
+  When you can't, or it didn't work, they say why instead of showing an error page or nothing.
+- 26ae5ec: A host can say how many syncs a workspace may run at once. The new optional `syncConcurrency` host
+  service answers a whole number from 1 to 10, for scheduled syncs and for the syncs and backfills
+  people start. The number is cut to three for each running worker, so one workspace leaves a slot for
+  others. With no plugin, or when the service fails, it's two, as before.
+- 6b575a9: Google Sheets connections have a size limit, as CSV files do: 50 MB a tab. Sheets and CSV files can also hold up to 100,000 different rows (day and text values) in any 90 days. Connecting a table past a limit says which one and what to do. If a connected table grows past it, its sync stops and the data already loaded stays.
+- 25144e3: The message that says something was done has a close button, stays while the pointer or keyboard
+  focus is on it, and shows beside others instead of replacing them. An open dialog no longer hides it,
+  and it never covers the assistant's button or the control you're on. It can say something didn't work,
+  too: that one stays until it's closed.
+- Updated dependencies [1783de2]
+- Updated dependencies [2337d25]
+- Updated dependencies [f9b9e49]
+- Updated dependencies [ee707be]
+- Updated dependencies [4a5b411]
+- Updated dependencies [2d78388]
+- Updated dependencies [0c65fc2]
+- Updated dependencies [ae6da7b]
+- Updated dependencies [1e9b91a]
+- Updated dependencies [b3e8880]
+- Updated dependencies [5b3e8b9]
+- Updated dependencies [d12d462]
+- Updated dependencies [57cb494]
+- Updated dependencies [5e1ab64]
+- Updated dependencies [358afe5]
+- Updated dependencies [7cc0e80]
+- Updated dependencies [796f1cf]
+- Updated dependencies [0dcaaf1]
+- Updated dependencies [eeb4712]
+- Updated dependencies [27aa587]
+- Updated dependencies [bee1252]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [98c3da3]
+- Updated dependencies [e375ad7]
+- Updated dependencies [085fdbf]
+- Updated dependencies [e3bccf7]
+- Updated dependencies [4d4300f]
+- Updated dependencies [8bb504e]
+- Updated dependencies [e1843ed]
+- Updated dependencies [0105835]
+- Updated dependencies [349da19]
+- Updated dependencies [af6e5b1]
+- Updated dependencies [cd3c8cb]
+- Updated dependencies [42d014f]
+- Updated dependencies [f9ccffb]
+- Updated dependencies [26ae5ec]
+- Updated dependencies [6b575a9]
+- Updated dependencies [25144e3]
+- Updated dependencies [25c5278]
+- Updated dependencies [cad34a6]
+  - @backcast/ui@0.23.0
+  - @backcast/branding@0.23.0
+  - @backcast/db@0.23.0
+  - @backcast/plugin-api@0.23.0
+  - @backcast/semantic@0.23.0
+  - @backcast/auth@0.23.0
+  - @backcast/connector-csv@0.23.0
+  - @backcast/connector-ga4@0.23.0
+  - @backcast/connector-gsc@0.23.0
+  - @backcast/connector-klaviyo@0.23.0
+  - @backcast/connector-merchant-center@0.23.0
+  - @backcast/connector-shopify@0.23.0
+  - @backcast/core@0.23.0
+  - @backcast/report-run@0.23.0
+  - @backcast/ai@0.23.0
+  - @backcast/reporting@0.23.0
+  - @backcast/connector-sheets@0.23.0
+  - @backcast/connectors-sdk@0.23.0
+  - @backcast/demo@0.23.0
+  - @backcast/goals@0.23.0
+  - @backcast/warehouse@0.23.0
+  - @backcast/plugins@0.23.0
+  - @backcast/connector-http@0.23.0
+  - @backcast/connector-adroll@0.23.0
+  - @backcast/connector-amazon-ads@0.23.0
+  - @backcast/connector-attentive@0.23.0
+  - @backcast/connector-callrail@0.23.0
+  - @backcast/connector-choozle@0.23.0
+  - @backcast/connector-criteo@0.23.0
+  - @backcast/connector-facebook-pages@0.23.0
+  - @backcast/connector-google-ads@0.23.0
+  - @backcast/connector-hubspot@0.23.0
+  - @backcast/connector-impact@0.23.0
+  - @backcast/connector-instagram@0.23.0
+  - @backcast/connector-judge-me@0.23.0
+  - @backcast/connector-linkedin-ads@0.23.0
+  - @backcast/connector-linkedin-pages@0.23.0
+  - @backcast/connector-mailchimp@0.23.0
+  - @backcast/connector-meta-ads@0.23.0
+  - @backcast/connector-microsoft-ads@0.23.0
+  - @backcast/connector-mntn@0.23.0
+  - @backcast/connector-okendo@0.23.0
+  - @backcast/connector-omnisend@0.23.0
+  - @backcast/connector-pinterest@0.23.0
+  - @backcast/connector-pinterest-ads@0.23.0
+  - @backcast/connector-recharge@0.23.0
+  - @backcast/connector-reddit-ads@0.23.0
+  - @backcast/connector-semrush@0.23.0
+  - @backcast/connector-skio@0.23.0
+  - @backcast/connector-snapchat-ads@0.23.0
+  - @backcast/connector-tiktok@0.23.0
+  - @backcast/connector-tiktok-ads@0.23.0
+  - @backcast/connector-yotpo@0.23.0
+  - @backcast/connector-youtube@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes

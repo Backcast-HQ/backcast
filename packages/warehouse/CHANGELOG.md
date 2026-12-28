@@ -1,5 +1,39 @@
 # @backcast/warehouse
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [ee707be]
+- Updated dependencies [4a5b411]
+- Updated dependencies [0c65fc2]
+- Updated dependencies [ae6da7b]
+- Updated dependencies [1e9b91a]
+- Updated dependencies [b3e8880]
+- Updated dependencies [5b3e8b9]
+- Updated dependencies [d12d462]
+- Updated dependencies [57cb494]
+- Updated dependencies [5e1ab64]
+- Updated dependencies [796f1cf]
+- Updated dependencies [0dcaaf1]
+- Updated dependencies [eeb4712]
+- Updated dependencies [bee1252]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [98c3da3]
+- Updated dependencies [e375ad7]
+- Updated dependencies [085fdbf]
+- Updated dependencies [8bb504e]
+- Updated dependencies [0105835]
+- Updated dependencies [af6e5b1]
+- Updated dependencies [42d014f]
+- Updated dependencies [f9ccffb]
+- Updated dependencies [26ae5ec]
+- Updated dependencies [25c5278]
+- Updated dependencies [cad34a6]
+  - @backcast/db@0.23.0
+  - @backcast/core@0.23.0
+  - @backcast/connectors-sdk@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes

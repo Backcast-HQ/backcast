@@ -1,5 +1,17 @@
 # @backcast/core
 
+## 0.23.0
+
+### Minor Changes
+
+- e2dad9c: Plugins can email people outside a workspace: up to 20 addresses at a time, in a brand's logo and accent, with a sender's name, a reply address and one PDF. Every copy has its own unsubscribe link, sends are limited per address, workspace and install, and the core keeps no address.
+
+### Patch Changes
+
+- eeb4712: A very long value can no longer slow down the patterns that clean up numbers, web addresses and order attribution. The one that mattered most checks an order's landing page for email addresses, since anyone who visits a store can choose that address.
+- 8bb504e: Internal: the code that runs a saved report and puts its answers into rows and words moves out of the web app into `@backcast/report-run`, so the worker can use it. Nothing changes on any page.
+- cad34a6: Unsubscribe links for email a plugin sends to people outside a workspace: a page with one button that needs no account, and one-click unsubscribing from mail programs. Run `backcast migrate` (0121).
+
 ## 0.22.0
 
 ### Patch Changes

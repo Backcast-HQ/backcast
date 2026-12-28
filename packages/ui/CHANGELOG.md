@@ -1,5 +1,27 @@
 # @backcast/ui
 
+## 0.23.0
+
+### Patch Changes
+
+- 1783de2: The outlines of fields and buttons are easier to see, in light and dark, and a few chart colors are
+  slightly deeper.
+- 2337d25: A button waiting on its answer keeps keyboard focus and refuses a second press, and a form that's
+  refused moves focus to the field to fix.
+- f9b9e49: A form or question that opens in place takes keyboard focus and gives it back when it closes, and
+  removing something moves focus to what's beside it.
+- 8bb504e: Internal: the code that runs a saved report and puts its answers into rows and words moves out of the web app into `@backcast/report-run`, so the worker can use it. Nothing changes on any page.
+- e1843ed: A share link opened with `?print=1` is laid out for a renderer to print: every page in order, in light colors, with the brand's logo and no controls, and `data-ready="true"` on the page's body once every chart has drawn. It also loads at the web app's address inside your own network when the public address is https. A chart whose code can't load now says so instead of staying blank.
+- 25144e3: The message that says something was done has a close button, stays while the pointer or keyboard
+  focus is on it, and shows beside others instead of replacing them. An open dialog no longer hides it,
+  and it never covers the assistant's button or the control you're on. It can say something didn't work,
+  too: that one stays until it's closed.
+- Updated dependencies [eeb4712]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [8bb504e]
+- Updated dependencies [cad34a6]
+  - @backcast/core@0.23.0
+
 ## 0.22.0
 
 No changes in this release.

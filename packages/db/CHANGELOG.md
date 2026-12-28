@@ -1,5 +1,91 @@
 # @backcast/db
 
+## 0.23.0
+
+### Minor Changes
+
+- 0c65fc2: A host's plugin can serve a workspace on a domain of its own (CR-27, ADR 0063). `customHost` says
+  whose domain a host is: it then opens that workspace's share links and no other's, and its pages.
+  `customOrigin` puts the workspace's share links, invitations, connection alerts and the links in a
+  plugin's email on the domain, and an unsubscribe link in it opens there. With no plugin, or for a host
+  no plugin knows, nothing changes.
+- 1e9b91a: People can sign in on a workspace's custom domain (CR-27, ADR 0063): they sign in on the shared host
+  and come back with a one-use token that works for two minutes, in that browser, on that domain. The
+  sign-in opens that workspace alone, and signing out on either host ends both. Migration 0126 adds
+  `session_handoffs`.
+- b3e8880: A sign-in that opens one workspace on one host and nothing else of the person's (ADR 0063), for
+  custom domains. Nothing starts one yet. Migration 0125 adds `workspace_sessions`.
+- 5b3e8b9: Where a host turns the audit log on (CR-29, ADR 0061), changes to a workspace are recorded with who
+  made them, in the same transaction: members, invitations and roles, connections and logins, published
+  and deleted reports, share links, API keys, brands, and workspace, MCP and AI settings.
+- d12d462: A host can turn on an audit log per workspace (CR-29, ADR 0061). The new `auditLog` host service says
+  which workspaces keep one, `core.audit.list` reads it a page at a time and `core.audit.prune` deletes
+  what's older than the host keeps. `@backcast/db` exports the same read as `listAuditEvents(tx,
+filter)`, and `AUDIT_ACTIONS`, the list of actions. Migration 0119 adds `audit_events`, which the app
+  can add to and read, never change or delete. With no plugin, nothing is recorded.
+- 57cb494: Where a host turns the audit log on (CR-29, ADR 0061), it also records sign-ins, sign-outs and failed
+  sign-ins in every workspace the account is a member of, with the IP address (behind a trusted proxy)
+  and browser, and the start, opening and end of sessions as a member. `createAuth` takes `onSession`,
+  told when someone signs in or out.
+- 5e1ab64: A host's plugin can register SAML identity providers for a workspace with `core.sso.register` and
+  `core.sso.remove`, in the web app and the worker (CR-30, ADR 0064). Nothing signs in through one yet.
+  Migration 0127 adds `sso_providers` and `sso_domains`.
+- 796f1cf: People can sign in through a workspace's SAML identity provider, where a host's plugin offers it with
+  the `sso` host service (CR-30, ADR 0064). Sign-in then asks for an email address first. A provider
+  only ever opens its own workspace. With no plugin, signing in looks and works as before. Migration
+  0128 adds `sso_requests`, `membership_departures` and `users.made_by_provider`, and lets a sign-in held
+  to one workspace come from a provider.
+
+  Someone who leaves a workspace, or is removed, can only come back by invitation, and someone invited
+  gets their latest invitation's role and brands, or none if it ran out or was withdrawn. An account with
+  a way in of its own is signed in to once before a provider's sign-in joins it, and a browser signed in as someone else is
+  asked before it switches accounts.
+
+- bee1252: Give a person some of a workspace's brands, or invite someone you report to as a client, where a host plugin's new `memberScopes` service offers it. Owners change both under **Change access…** on the Members page, which revokes the keys and links the person made that then open more than they can. With no plugin the page looks as it did.
+- e2dad9c: Plugins can email people outside a workspace: up to 20 addresses at a time, in a brand's logo and accent, with a sender's name, a reply address and one PDF. Every copy has its own unsubscribe link, sends are limited per address, workspace and install, and the core keeps no address.
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+- 085fdbf: Plugins can list a workspace's published reports (`core.reports.published`) and make and revoke share links to them (`core.shareLinks`). A plugin's link shows on the report's page with the plugin's name, where owners and admins copy or revoke it like any other. Run `backcast migrate` (0120).
+- af6e5b1: Migration 0130 adds `held_sign_ins`: a Google or Microsoft sign-in waiting for a password or for proof
+  of the address, kept by hash for fifteen minutes and used once (ADR 0065). Nothing uses it yet.
+- 42d014f: Links that set a new password (ADR 0065): good once, for half an hour. The new password ends every
+  sign-in, on workspaces' own domains and through an identity provider too. Nothing makes one until the
+  page it opens is there. Migration 0131 adds `password_resets`.
+- f9ccffb: The database side of an email address's owner taking over an account made with it (ADR 0065): every
+  earlier way in and every sign-in ends, and the API keys, share links and invitations the account made
+  are revoked in every workspace. Nothing uses it yet. Migration 0129 lets the system role revoke share
+  links, and marks a Microsoft sign-in whose address Microsoft did not vouch for.
+- 26ae5ec: A host can say how many syncs a workspace may run at once. The new optional `syncConcurrency` host
+  service answers a whole number from 1 to 10, for scheduled syncs and for the syncs and backfills
+  people start. The number is cut to three for each running worker, so one workspace leaves a slot for
+  others. With no plugin, or when the service fails, it's two, as before.
+- cad34a6: Unsubscribe links for email a plugin sends to people outside a workspace: a page with one button that needs no account, and one-click unsubscribing from mail programs. Run `backcast migrate` (0121).
+
+### Patch Changes
+
+- ee707be: A membership or an invitation can give some of a workspace's brands instead of all of them (migration 0122). Row level security holds every table a brand owns, the warehouse included, to the member's brands, and shows none if their scope is ever missing. Nothing in the app sets one yet: everyone keeps every brand.
+
+  An API key, share link or invitation made at the moment its maker was removed from the workspace could survive the removal and keep working. Removing someone now waits for what they're making and revokes it too, and changes to a workspace's people take their locks in one order, so accepting an invitation can't make one fail.
+
+- 4a5b411: A `client` role for people a team reports to (migration 0123): read-only, always held to some brands, and refused by every page and action that doesn't let clients in. A client sees their brands' Overview, published reports and social posts, with shared targets and notes only. A plugin's email to `members` goes to the team and never to clients, its `replyTo` can't be a client's address, and `core.query` and `core.goals` give a client their own brands with shared targets, whatever is asked for. Nothing in the app gives the role yet.
+- ae6da7b: A host's plugin can put its own name, logo and footer around share links and the app as a client
+  sees it, and take "Powered by Backcast" off, with the `frame` host service (CR-27, ADR 0063). The
+  logo is fetched, checked and served by Backcast. With no plugin, both look as before.
+- 0dcaaf1: Making an owner or admin a member now revokes the invitations they sent that haven't been accepted. Until now those stayed open, so an admin who had invited a second address of their own as an admin could use it to become one again.
+
+  Security: an admin made a member could return as an admin through an invitation they had sent earlier. If you've changed someone's role to member, check **Waiting to join** on **Members** and revoke any invitation you don't recognize.
+
+- 98c3da3: Plugins can read a published report's values as plain data with `core.reports.run`: every page's modules with their titles, metrics, rows, comparisons and changes, as a share link's reader sees them.
+- 0105835: Only owners and admins share a note, or change or delete a shared one, as with shared targets and share links: a shared note shows to anyone the brand reports to. Members still write, change and delete internal notes. Notes members shared before this stay shared.
+- Updated dependencies [1783de2]
+- Updated dependencies [eeb4712]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [e3bccf7]
+- Updated dependencies [8bb504e]
+- Updated dependencies [cad34a6]
+  - @backcast/branding@0.23.0
+  - @backcast/core@0.23.0
+  - @backcast/reporting@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes

@@ -1,5 +1,128 @@
 # @backcast/worker
 
+## 0.23.0
+
+### Minor Changes
+
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+
+### Patch Changes
+
+- 2d78388: A plugin can read many brands at once. `core.query.run` gives one answer per brand the member named
+  can see, in one currency if asked, with each ratio's parts and whether a metric may be totaled.
+  `core.goals.progress` gives each brand's targets with the pace its own page shows.
+- 0c65fc2: A host's plugin can serve a workspace on a domain of its own (CR-27, ADR 0063). `customHost` says
+  whose domain a host is: it then opens that workspace's share links and no other's, and its pages.
+  `customOrigin` puts the workspace's share links, invitations, connection alerts and the links in a
+  plugin's email on the domain, and an unsubscribe link in it opens there. With no plugin, or for a host
+  no plugin knows, nothing changes.
+- 5b3e8b9: Where a host turns the audit log on (CR-29, ADR 0061), changes to a workspace are recorded with who
+  made them, in the same transaction: members, invitations and roles, connections and logins, published
+  and deleted reports, share links, API keys, brands, and workspace, MCP and AI settings.
+- d12d462: A host can turn on an audit log per workspace (CR-29, ADR 0061). The new `auditLog` host service says
+  which workspaces keep one, `core.audit.list` reads it a page at a time and `core.audit.prune` deletes
+  what's older than the host keeps. `@backcast/db` exports the same read as `listAuditEvents(tx,
+filter)`, and `AUDIT_ACTIONS`, the list of actions. Migration 0119 adds `audit_events`, which the app
+  can add to and read, never change or delete. With no plugin, nothing is recorded.
+- 57cb494: Where a host turns the audit log on (CR-29, ADR 0061), it also records sign-ins, sign-outs and failed
+  sign-ins in every workspace the account is a member of, with the IP address (behind a trusted proxy)
+  and browser, and the start, opening and end of sessions as a member. `createAuth` takes `onSession`,
+  told when someone signs in or out.
+- 5e1ab64: A host's plugin can register SAML identity providers for a workspace with `core.sso.register` and
+  `core.sso.remove`, in the web app and the worker (CR-30, ADR 0064). Nothing signs in through one yet.
+  Migration 0127 adds `sso_providers` and `sso_domains`.
+- e2dad9c: Plugins can email people outside a workspace: up to 20 addresses at a time, in a brand's logo and accent, with a sender's name, a reply address and one PDF. Every copy has its own unsubscribe link, sends are limited per address, workspace and install, and the core keeps no address.
+- 98c3da3: Plugins can read a published report's values as plain data with `core.reports.run`: every page's modules with their titles, metrics, rows, comparisons and changes, as a share link's reader sees them.
+- 085fdbf: Plugins can list a workspace's published reports (`core.reports.published`) and make and revoke share links to them (`core.shareLinks`). A plugin's link shows on the report's page with the plugin's name, where owners and admins copy or revoke it like any other. Run `backcast migrate` (0120).
+- 26ae5ec: A host can say how many syncs a workspace may run at once. The new optional `syncConcurrency` host
+  service answers a whole number from 1 to 10, for scheduled syncs and for the syncs and backfills
+  people start. The number is cut to three for each running worker, so one workspace leaves a slot for
+  others. With no plugin, or when the service fails, it's two, as before.
+- Updated dependencies [ee707be]
+- Updated dependencies [4a5b411]
+- Updated dependencies [2d78388]
+- Updated dependencies [0c65fc2]
+- Updated dependencies [ae6da7b]
+- Updated dependencies [1e9b91a]
+- Updated dependencies [b3e8880]
+- Updated dependencies [5b3e8b9]
+- Updated dependencies [d12d462]
+- Updated dependencies [57cb494]
+- Updated dependencies [5e1ab64]
+- Updated dependencies [358afe5]
+- Updated dependencies [796f1cf]
+- Updated dependencies [0dcaaf1]
+- Updated dependencies [eeb4712]
+- Updated dependencies [27aa587]
+- Updated dependencies [bee1252]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [98c3da3]
+- Updated dependencies [e375ad7]
+- Updated dependencies [085fdbf]
+- Updated dependencies [e3bccf7]
+- Updated dependencies [4d4300f]
+- Updated dependencies [8bb504e]
+- Updated dependencies [0105835]
+- Updated dependencies [349da19]
+- Updated dependencies [af6e5b1]
+- Updated dependencies [cd3c8cb]
+- Updated dependencies [42d014f]
+- Updated dependencies [f9ccffb]
+- Updated dependencies [26ae5ec]
+- Updated dependencies [6b575a9]
+- Updated dependencies [25c5278]
+- Updated dependencies [cad34a6]
+  - @backcast/db@0.23.0
+  - @backcast/plugin-api@0.23.0
+  - @backcast/semantic@0.23.0
+  - @backcast/connector-csv@0.23.0
+  - @backcast/connector-ga4@0.23.0
+  - @backcast/connector-gsc@0.23.0
+  - @backcast/connector-klaviyo@0.23.0
+  - @backcast/connector-merchant-center@0.23.0
+  - @backcast/connector-shopify@0.23.0
+  - @backcast/core@0.23.0
+  - @backcast/report-run@0.23.0
+  - @backcast/ai@0.23.0
+  - @backcast/connector-sheets@0.23.0
+  - @backcast/connectors-sdk@0.23.0
+  - @backcast/demo@0.23.0
+  - @backcast/goals@0.23.0
+  - @backcast/warehouse@0.23.0
+  - @backcast/plugins@0.23.0
+  - @backcast/connector-http@0.23.0
+  - @backcast/connector-adroll@0.23.0
+  - @backcast/connector-amazon-ads@0.23.0
+  - @backcast/connector-attentive@0.23.0
+  - @backcast/connector-callrail@0.23.0
+  - @backcast/connector-choozle@0.23.0
+  - @backcast/connector-criteo@0.23.0
+  - @backcast/connector-facebook-pages@0.23.0
+  - @backcast/connector-google-ads@0.23.0
+  - @backcast/connector-hubspot@0.23.0
+  - @backcast/connector-impact@0.23.0
+  - @backcast/connector-instagram@0.23.0
+  - @backcast/connector-judge-me@0.23.0
+  - @backcast/connector-linkedin-ads@0.23.0
+  - @backcast/connector-linkedin-pages@0.23.0
+  - @backcast/connector-mailchimp@0.23.0
+  - @backcast/connector-meta-ads@0.23.0
+  - @backcast/connector-microsoft-ads@0.23.0
+  - @backcast/connector-mntn@0.23.0
+  - @backcast/connector-okendo@0.23.0
+  - @backcast/connector-omnisend@0.23.0
+  - @backcast/connector-pinterest@0.23.0
+  - @backcast/connector-pinterest-ads@0.23.0
+  - @backcast/connector-recharge@0.23.0
+  - @backcast/connector-reddit-ads@0.23.0
+  - @backcast/connector-semrush@0.23.0
+  - @backcast/connector-skio@0.23.0
+  - @backcast/connector-snapchat-ads@0.23.0
+  - @backcast/connector-tiktok@0.23.0
+  - @backcast/connector-tiktok-ads@0.23.0
+  - @backcast/connector-yotpo@0.23.0
+  - @backcast/connector-youtube@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes
