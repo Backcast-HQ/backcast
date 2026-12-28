@@ -1,11 +1,10 @@
 "use client";
 
 import { Button } from "@backcast/ui";
-import { useState, useTransition } from "react";
-import {
-  copyShareLinkAction,
-  type CopyShareLinkResult,
-} from "../app/(app)/w/[slug]/b/[brandId]/sharing/actions.ts";
+import { useState } from "react";
+import { copyShareLinkAction } from "../app/(app)/w/[slug]/b/[brandId]/sharing/actions.ts";
+import { useAct } from "../lib/use-action.ts";
+import { useCopy } from "../lib/use-copy.ts";
 
 /**
  * Copies a live link's address again. The address is fetched from its sealed copy only when asked,
@@ -23,46 +22,29 @@ export function CopyShareLink({
   /** The link's name, for the button's accessible name. */
   label: string;
 }) {
-  const [pending, start] = useTransition();
-  const [said, setSaid] = useState<string>("");
+  const [act, pending] = useAct();
+  const copy = useCopy("link");
   const [shown, setShown] = useState<string | null>(null);
-  const copy = () => {
+  const copyLink = () => {
     const form = new FormData();
     form.set("slug", slug);
     form.set("brandId", brandId);
     form.set("linkId", linkId);
-    // Asked for inside the click, so Safari still counts the copy as the person's own: the
-    // clipboard takes a promise of the text, which the server action fills in. The action is
-    // called outside the transition, which is fine while it revalidates nothing.
-    const fetched = copyShareLinkAction(form).then(
-      (result) => result,
-      (): CopyShareLinkResult => ({ error: "Couldn't fetch the link. Try again." }),
+    const address = new Promise<string>((found, none) => {
+      act(async () => {
+        const result = await copyShareLinkAction(form).catch((error: unknown) => {
+          none(error);
+          throw error;
+        });
+        const { url } = result;
+        if (!url) none(new Error("no link"));
+        else found(url.startsWith("/") ? `${window.location.origin}${url}` : url);
+        return result;
+      });
+    });
+    void copy(address).then(async (copied) =>
+      setShown(copied ? null : await address.catch(() => null)),
     );
-    const text = fetched.then((result) => {
-      if ("error" in result) throw new Error(result.error);
-      return result.url.startsWith("/") ? `${window.location.origin}${result.url}` : result.url;
-    });
-    start(async () => {
-      try {
-        if (typeof ClipboardItem === "undefined") {
-          await navigator.clipboard.writeText(await text);
-        } else {
-          const blob = text.then((t) => new Blob([t], { type: "text/plain" }));
-          await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
-        }
-        setShown(null);
-        setSaid("Copied to the clipboard.");
-      } catch {
-        const result = await fetched;
-        if ("error" in result) {
-          setShown(null);
-          setSaid(result.error);
-          return;
-        }
-        setShown(await text);
-        setSaid("Couldn't copy. Select the link and copy it yourself.");
-      }
-    });
   };
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -71,7 +53,7 @@ export function CopyShareLink({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={copy}
+          onClick={copyLink}
           pending={pending}
           aria-label={`Copy link: ${label}`}
         >
@@ -83,9 +65,6 @@ export function CopyShareLink({
           {shown}
         </code>
       ) : null}
-      <span role="status" className="text-xs text-muted">
-        {said}
-      </span>
     </div>
   );
 }

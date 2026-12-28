@@ -2,12 +2,14 @@
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createShareLinkAction,
   type NewShareLinkState,
 } from "../app/(app)/w/[slug]/b/[brandId]/sharing/actions.ts";
 import { SHARE_LABEL_MAX } from "../lib/share-link-forms.ts";
+import { useCopy } from "../lib/use-copy.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** The saved report a link will show, as hidden fields, and in words for the dialog. */
 export interface ShareTarget {
@@ -132,16 +134,13 @@ function LinkForm({
   onSending: (sending: boolean) => void;
   onMade: (made: Made) => void;
 }) {
-  const [state, action, pending] = useActionState<NewShareLinkState, FormData>(
-    createShareLinkAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<NewShareLinkState>(createShareLinkAction);
   useEffect(() => {
     onSending(pending);
   }, [pending]);
+  // Handed up with the refreshed page behind the dialog, which has the link in its list by then.
   useEffect(() => {
     if (state.url && state.linkId) onMade({ url: state.url, linkId: state.linkId });
-    // Only a new answer reports a link, never a new onMade.
   }, [state]);
   // An invalid field keeps its own help and adds the error to it.
   const invalid = (field: NewShareLinkState["field"], help: string) =>
@@ -149,7 +148,7 @@ function LinkForm({
       ? { "aria-invalid": true as const, "aria-describedby": `${help} share-form-error` }
       : { "aria-describedby": help };
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Share this report">
+    <form {...form} className="flex flex-col gap-4" aria-label="Share this report">
       {state.error ? (
         <Alert tone="danger" role="alert" id="share-form-error">
           {state.error}
@@ -213,17 +212,9 @@ function NewLink({
   sharingLabel: string;
   onDone: () => void;
 }) {
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
+  const copy = useCopy("link");
   // A path is on this host; with workspace subdomains it's already the shared host's full URL.
   const url = made.url.startsWith("/") ? `${window.location.origin}${made.url}` : made.url;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied("yes");
-    } catch {
-      setCopied("failed");
-    }
-  };
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-text-2">
@@ -259,19 +250,12 @@ function NewLink({
         >
           {url}
         </code>
-        <span role="status" className="min-h-4 text-xs text-muted">
-          {copied === "yes"
-            ? "Copied to the clipboard."
-            : copied === "failed"
-              ? "Couldn't copy. Select the link and copy it yourself."
-              : ""}
-        </span>
       </div>
       <ModalButtons>
         <Button variant="secondary" onClick={onDone}>
           Done
         </Button>
-        <Button onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</Button>
+        <Button onClick={() => void copy(url)}>Copy link</Button>
       </ModalButtons>
     </div>
   );

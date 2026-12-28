@@ -21,6 +21,8 @@ import {
   revokeInvitation,
   setMemberRole,
   listInvitations,
+  listMembers,
+  type ScopedTx,
 } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -44,7 +46,7 @@ import { memberScopesOffered } from "../../../../../../lib/plugins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { sharedUrl } from "../../../../../../lib/workspace-hosts.ts";
 import { invitationBase } from "../../../../../../lib/workspace-links.ts";
-import { quoted, type ActionResult } from "../../../../../../lib/action-result.ts";
+import { quoted, short, type ActionResult } from "../../../../../../lib/action-result.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
@@ -65,7 +67,7 @@ async function changePeople<T>(change: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export interface InviteState {
+export interface InviteState extends ActionResult {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
   link?: string;
   /** Who it's for, to say which invitation the link is. */
@@ -75,20 +77,24 @@ export interface InviteState {
    * workspace sent its hourly share of invitation emails. Unset: no email.
    */
   emailed?: "sent" | "failed" | "limited";
-  error?: string;
   field?: InviteField;
   /** What was typed and picked, kept after an error. */
   email?: string;
   role?: string;
 }
 
-export interface MemberActionState {
-  error?: string;
+export interface MemberActionState extends ActionResult {
   /** What the error is about, when it's one of the form's fields. */
   field?: "role" | "brands";
-  /** What a change of access did, in words. */
-  saved?: string;
 }
+
+/** What to call someone in the workspace: their name, or their email when they have none. */
+async function nameOf(tx: ScopedTx, userId: string): Promise<string> {
+  const person = (await listMembers(tx)).find((m) => m.userId === userId);
+  return short(person?.name || person?.email || "Someone");
+}
+
+const GONE = "They're no longer in this workspace.";
 
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
@@ -252,7 +258,9 @@ export const changeRole = workspaceAction(
       inWorkspace(ctx, async (tx, actor) => {
         if (!canChangeRoles(actor)) return "forbidden" as const;
         try {
-          return (await setMemberRole(tx, userId, role)) ? ("done" as const) : ("gone" as const);
+          return (await setMemberRole(tx, userId, role))
+            ? { name: await nameOf(tx, userId) }
+            : ("gone" as const);
         } catch (error) {
           if (error instanceof LastOwnerError) return "last_owner" as const;
           throw error;
@@ -265,7 +273,8 @@ export const changeRole = workspaceAction(
       return { error: "A workspace needs an owner. Make someone else an owner first." };
     }
     revalidatePath(`/w/${slug}`, "layout");
-    return {};
+    if (outcome === "gone") return { error: GONE };
+    return { done: `${outcome.name} is now ${role === "member" ? "a" : "an"} ${role}.` };
   },
 );
 
@@ -294,14 +303,15 @@ export const changeAccess = workspaceAction(
         if (!canChangeRoles(actor))
           return { error: "Only owners can change what people can open." };
         const current = await getMembership(tx, userId);
-        if (!current) return { error: "They're no longer in this workspace." };
+        if (!current) return { error: GONE };
         const brands = (await listBrands(tx)).map((b) => b.id);
         const refused = accessRefusal(parsed.data, { offered, current, brands });
         if (refused) return { error: refused, field: "brands" as const };
         try {
           const revoked = await setMemberAccess(tx, userId, parsed.data);
-          if (!revoked) return { error: "They're no longer in this workspace." };
-          return { saved: ["Saved.", accessEnded(revoked)].filter(Boolean).join(" ") };
+          if (!revoked) return { error: GONE };
+          const saved = `Access for ${await nameOf(tx, userId)} saved.`;
+          return { done: [saved, accessEnded(revoked)].filter(Boolean).join(" ") };
         } catch (error) {
           if (error instanceof LastOwnerError) {
             return { error: "A workspace needs an owner. Make someone else an owner first." };
@@ -311,7 +321,7 @@ export const changeAccess = workspaceAction(
       }),
     );
     if (outcome === null) return { error: NOT_SAVED };
-    if (outcome.error === undefined) revalidatePath(`/w/${slug}`, "layout");
+    if (!("error" in outcome)) revalidatePath(`/w/${slug}`, "layout");
     return outcome;
   },
 );
@@ -347,8 +357,10 @@ export const removeFromWorkspace = workspaceAction(
           );
           if (!allowed) return "forbidden" as const;
           try {
+            // Someone leaving goes on to their own workspaces, which needs no name.
+            const name = userId === ctx.user.id ? "" : await nameOf(tx, userId);
             await removeMember(tx, userId);
-            return "done" as const;
+            return { name };
           } catch (error) {
             if (error instanceof LastOwnerError) return "last_owner" as const;
             throw error;
@@ -366,7 +378,8 @@ export const removeFromWorkspace = workspaceAction(
     }
     if (userId === ctx.user.id) redirect(sharedUrl("/?all"));
     revalidatePath(`/w/${slug}`, "layout");
-    return {};
+    if (outcome === "gone") return { error: GONE };
+    return { done: `${outcome.name} removed from this workspace.` };
   },
   // Leaving (removing yourself) works in a read-only workspace: nobody is stuck in one.
   {

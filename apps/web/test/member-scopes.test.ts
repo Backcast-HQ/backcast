@@ -182,7 +182,9 @@ describe.runIf(adminUrl)("inviting and changing access", () => {
     // The forms as they are with no plugin: a role alone.
     expect((await invite({ email: "y@example.com", role: "member" })).link).toBeTruthy();
     const changeRole = (await actions()).changeRole;
-    expect(await changeRole(SLUG, sam, {}, form({ role: "admin" }))).toEqual({});
+    expect(await changeRole(SLUG, sam, {}, form({ role: "admin" }))).toEqual({
+      done: "sam is now an admin.",
+    });
     // Nor does the old form make a client, whoever crafts it.
     expect(await changeRole(SLUG, sam, {}, form({ role: "client" }))).toHaveProperty("error");
   });
@@ -210,11 +212,11 @@ describe.runIf(adminUrl)("inviting and changing access", () => {
       await createApiKey(tx, A, { name: "every", brandId: null, createdBy: sam });
     });
     expect(await change({ role: "member", scope: "some", brands: [acorn] })).toEqual({
-      saved: "Saved. 1 API key they made stopped working.",
+      done: "Access for sam saved. 1 API key they made stopped working.",
     });
     expect(await access()).toEqual({ role: "member", brandIds: [acorn] });
     expect(await change({ role: "client", scope: "some", brands: [birch] })).toEqual({
-      saved: "Saved.",
+      done: "Access for sam saved.",
     });
     expect(await access()).toEqual({ role: "client", brandIds: [birch] });
   });
@@ -255,12 +257,14 @@ describe.runIf(adminUrl)("inviting and changing access", () => {
     });
     expect(seen).toHaveLength(2);
     expect(await change({ role: "client", scope: "some", brands: [acorn] })).toMatchObject({
-      saved: "Saved.",
+      done: "Access for sam saved.",
     });
     expect(await change({ role: "client", scope: "some", brands: [birch] })).toHaveProperty(
       "error",
     );
-    expect(await change({ role: "member" })).toMatchObject({ saved: "Saved." });
+    expect(await change({ role: "member" })).toMatchObject({
+      done: "Access for sam saved.",
+    });
     expect(await access()).toEqual({ role: "member", brandIds: null });
   });
 

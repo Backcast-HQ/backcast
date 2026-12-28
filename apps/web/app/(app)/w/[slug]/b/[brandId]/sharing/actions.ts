@@ -21,13 +21,14 @@ import {
 import { shareLinkUrl } from "../../../../../../../lib/workspace-links.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
+import { listShareLinks } from "@backcast/db";
 
-export interface NewShareLinkState {
+export interface NewShareLinkState extends ActionResult {
   /** The link: a path on this host, or an absolute URL on the shared host. Never logged. */
   url?: string;
   /** The made link's id, to mark it as new in the list. Not secret: the list shows it too. */
   linkId?: string;
-  error?: string;
   field?: ShareLinkField;
   /** What was typed, kept after an error. */
   label?: string;
@@ -93,7 +94,10 @@ export const createShareLinkAction = workspaceAction(
   },
 );
 
-export type CopyShareLinkResult = { url: string } | { error: string };
+export interface CopyShareLinkResult extends ActionResult {
+  /** The link again, as when it was made. */
+  url?: string;
+}
 
 /**
  * A live link's address again, from its sealed copy, for whoever may see it. Changes nothing, so a
@@ -122,37 +126,34 @@ export const copyShareLinkAction = workspaceAction(
   { allowReadOnly: () => true },
 );
 
-export interface RevokeShareLinkState {
-  /** Whether this revoke stopped the link; false if it had already stopped. */
-  revoked?: boolean;
-  error?: string;
-}
-
 /**
  * Revokes a link at once, for an owner or admin, the role read in the same transaction. Stays open
  * in a read-only workspace, like leaving: a team must always be able to cut off access.
  */
 export const revokeShareLinkAction = workspaceAction(
   asError,
-  async function revokeShareLinkAction(
-    _prev: RevokeShareLinkState,
-    form: FormData,
-  ): Promise<RevokeShareLinkState> {
+  async function revokeShareLinkAction(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = ShareLinkRef.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, brandId, linkId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const revoked = await inWorkspace(ctx, (tx, role) =>
-      revokeLink(
-        tx,
-        { workspaceId: ctx.workspace.id, userId: ctx.user.id, role },
-        linkId,
-        appNow(),
-      ),
-    );
-    if (revoked === "forbidden") return { error: SHARE_REFUSED };
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
+      const revoked = await revokeLink(tx, who, linkId, appNow());
+      if (revoked !== true) return revoked;
+      const link = (await listShareLinks(tx, ctx.workspace.id, brandId)).find(
+        (l) => l.linkId === linkId,
+      );
+      return { label: link?.label ?? null };
+    });
+    if (outcome === "forbidden") return { error: SHARE_REFUSED };
     pagesFor(slug, brandId);
-    return { revoked };
+    if (outcome === false) return { done: "That link had already stopped working." };
+    return {
+      done: outcome.label
+        ? `Share link ${quoted(outcome.label)} revoked. It no longer works.`
+        : "Share link revoked. It no longer works.",
+    };
   },
   { allowReadOnly: () => true },
 );

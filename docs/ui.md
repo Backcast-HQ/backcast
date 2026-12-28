@@ -125,6 +125,9 @@ refresh has replaced it or the person has gone to another page.
 
 `e2e/action-results.spec.ts` checks it: `docs/screenshots/toast-error-*` and `result-error-in-form-*`.
 
+Every copy button copies through `useCopy` (`lib/use-copy.ts`): "Copied to the clipboard." in a toast,
+or that it couldn't, with the text on the page to select.
+
 **The toast** is `useToast()` from `@backcast/ui`, under the `ToastProvider` in
 `app/(app)/layout.tsx`: `toast("Saved.")` and `toast.error("Couldn't save it.", { retry })`. The
 provider is only round the signed-in app. Sign-in, sign-up, invitations and unsubscribe answer on
@@ -1295,8 +1298,8 @@ card read-only. The actions check the role on every call and go through `workspa
   `components/api-key-form.tsx`). **Make a new key** opens one that confirms. Either then shows the
   key once, as "Copy your MCP key now", locked as the API key dialog is: a warning that it won't be
   shown again, the key and the server URL, and a section per client (Claude Code, Cursor, Claude
-  Desktop) with its setup filled in (`mcpClientSetups`), each with its own **Copy** and a polite
-  status line, then the docs link and **Done**. Closing puts focus on the card's heading.
+  Desktop) with its setup filled in (`mcpClientSetups`), each with its own **Copy**, then the docs
+  link and **Done**. Closing puts focus on the card's heading.
 - **Turn off…** confirms inside the card (a `<details>`, so it works without JavaScript).
 
 `e2e/mcp-settings.create.spec.ts` covers it in a workspace of its own:

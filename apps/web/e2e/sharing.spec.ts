@@ -7,7 +7,7 @@ import {
   makeDemoAdmin,
   seedBrandLink,
 } from "./fixtures.ts";
-import { expectAccessible, expectFocusKept, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, expectFocusKept, screenshot, useTheme, toast } from "./support.ts";
 
 // Brand links, the team's side (ADR 0020): links are made from a saved report's page now
 // (report-share.spec.ts), so a brand's Overview has no Share and its Sharing tab is gone. Links
@@ -64,9 +64,7 @@ test("an older brand link is listed on Reports, and revoking it stops it", async
 
   await card.getByText("Revoke…").click();
   await card.getByRole("button", { name: "Revoke link" }).click();
-  await expect(card.getByRole("status").last()).toHaveText(
-    `Revoked “${name}”. It no longer works.`,
-  );
+  await expect(toast(page)).toHaveText(`Share link “${name}” revoked. It no longer works.`);
   await expectFocusKept(page);
   await expect(card.getByRole("heading", { name })).toBeFocused();
 

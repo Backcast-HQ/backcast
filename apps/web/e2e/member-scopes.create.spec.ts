@@ -6,6 +6,7 @@ import {
   screenshot,
   useTheme,
   type Theme,
+  toast,
 } from "./support.ts";
 
 // People held to some of a workspace's brands, and clients (ADR 0060). The app runs a stand-in host
@@ -210,8 +211,10 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
   await page.evaluate(() => window.scrollTo(0, 0));
   await screenshot(page, info, "members-access");
   await access.getByRole("button", { name: "Save access" }).click();
-  await expect(access.getByRole("status")).toHaveText("Saved.");
-  await expect(access.getByRole("button", { name: "Save access" })).toBeFocused();
+  await expect(toast(page)).toHaveText("Access for Cleo Client saved.");
+  // The form closes, with focus on what opened it.
+  await expect(access).toBeHidden();
+  await expect(card.locator("summary", { hasText: "Change access…" })).toBeFocused();
   await expect(card).toContainText("Brands: Acorn Tea, Birch Bikes");
   await them.goto(path(birch, "/notes"));
   await expect(them.getByRole("heading", { level: 1, name: "Notes" })).toBeVisible();

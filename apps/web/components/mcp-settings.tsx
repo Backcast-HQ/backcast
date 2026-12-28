@@ -9,6 +9,7 @@ import {
 } from "../app/(app)/w/[slug]/settings/mcp/actions.ts";
 import { MCP_DOCS, mcpClientSetups } from "../lib/mcp-setup.ts";
 import { ScopeFields } from "./api-key-form.tsx";
+import { useCopy } from "../lib/use-copy.ts";
 
 type Brands = readonly { id: string; name: string }[];
 
@@ -161,10 +162,7 @@ function TurnOnForm({
       </p>
       <input type="hidden" name="slug" value={slug} />
       <ScopeFields
-        // A fresh start after each answer, from what was picked.
-        key={JSON.stringify(state)}
         brands={brands}
-        state={state}
         invalid={invalid}
         scopeHelp="A key for one brand lets an assistant read only that brand."
       />
@@ -270,7 +268,7 @@ function McpKeyShown({
   );
 }
 
-/** Text to copy, with its own Copy button and a polite status for it. */
+/** Text to copy, with its own Copy button. */
 function Copyable({
   id,
   label,
@@ -284,15 +282,7 @@ function Copyable({
   block?: boolean;
   testId?: string;
 }) {
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied("yes");
-    } catch {
-      setCopied("failed");
-    }
-  };
+  const copy = useCopy("text");
   const box =
     "rounded-md border border-border-strong bg-sunken px-3 py-2.5 font-mono text-[13px] text-text select-all";
   return (
@@ -301,8 +291,8 @@ function Copyable({
         <span id={`${id}-label`} className="text-[13px] font-medium">
           {label}
         </span>
-        <Button variant="secondary" size="sm" onClick={copy}>
-          {copied === "yes" ? "Copied" : "Copy"}
+        <Button variant="secondary" size="sm" onClick={() => void copy(text)}>
+          Copy
           <span className="sr-only"> {label}</span>
         </Button>
       </div>
@@ -319,13 +309,6 @@ function Copyable({
           {text}
         </code>
       )}
-      <span role="status" className="min-h-4 text-xs text-muted">
-        {copied === "yes"
-          ? "Copied to the clipboard."
-          : copied === "failed"
-            ? "Couldn't copy. Select it and copy it yourself."
-            : ""}
-      </span>
     </div>
   );
 }

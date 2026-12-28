@@ -2,10 +2,10 @@
 
 import type { MembershipRole } from "@backcast/db";
 import { Alert, Button, Select } from "@backcast/ui";
-import { useActionState } from "react";
 import type { MemberActionState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
 import { ROLE_COPY, type BrandOption } from "../lib/members.ts";
 import { BrandAccessFields } from "./brand-access-fields.tsx";
+import { useFormAction } from "../lib/use-action.ts";
 
 type Action = (prev: MemberActionState, form: FormData) => Promise<MemberActionState>;
 
@@ -21,14 +21,15 @@ export function RoleForm({
   name: string;
   id: string;
 }) {
-  const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
+  const { state, pending, form } = useFormAction(action, { repeatable: true });
   return (
-    <form action={formAction} className="flex flex-col gap-2">
+    <form {...form} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`${id}-role`} className="sr-only">
           Role for {name}
         </label>
-        <Select id={`${id}-role`} name="role" defaultValue={role}>
+        {/* A new one with each role: a form reset would put back the role the page loaded with. */}
+        <Select key={role} id={`${id}-role`} name="role" defaultValue={role}>
           {(["owner", "admin", "member"] as const).map((r) => (
             <option key={r} value={r}>
               {ROLE_COPY[r].label}
@@ -73,7 +74,7 @@ export function AccessForm({
   id: string;
   warns: string | null;
 }) {
-  const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
+  const { state, pending, form } = useFormAction(action, { repeatable: true });
   return (
     <details className="group">
       <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-sm px-3 text-[13px] font-semibold text-action hover:bg-canvas [&::-webkit-details-marker]:hidden">
@@ -82,11 +83,7 @@ export function AccessForm({
         </span>
         <span className="hidden group-open:inline">Close</span>
       </summary>
-      <form
-        action={formAction}
-        aria-label={`Access for ${name}`}
-        className="mt-2 flex flex-col gap-4"
-      >
+      <form {...form} aria-label={`Access for ${name}`} className="mt-2 flex flex-col gap-4">
         <BrandAccessFields
           id={id}
           roles={roles}
@@ -102,14 +99,15 @@ export function AccessForm({
             {state.error}
           </Alert>
         ) : null}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="secondary" size="sm" pending={pending}>
-            Save access
-          </Button>
-          <span role="status" className="text-sm text-text-2">
-            {pending ? "" : (state.saved ?? "")}
-          </span>
-        </div>
+        <Button
+          type="submit"
+          variant="secondary"
+          size="sm"
+          pending={pending}
+          className="self-start"
+        >
+          Save access
+        </Button>
       </form>
     </details>
   );
@@ -132,14 +130,17 @@ export function RemoveForm({
   id: string;
   revokes?: string | null;
 }) {
-  const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
+  const { state, pending, form } = useFormAction(action, {
+    repeatable: true,
+    moved: self ? "You left the workspace." : undefined,
+  });
   return (
     <details className="group">
       <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-sm px-3 text-[13px] font-semibold text-danger hover:bg-danger-bg [&::-webkit-details-marker]:hidden">
         <span className="group-open:hidden">{self ? "Leave…" : "Remove…"}</span>
         <span className="hidden group-open:inline">Cancel</span>
       </summary>
-      <form action={formAction} className="mt-2 flex flex-col gap-2">
+      <form {...form} className="mt-2 flex flex-col gap-2">
         <p id={`${id}-remove`} className="text-sm text-text-2">
           {self
             ? "Leave this workspace? You'll need a new invitation to come back."

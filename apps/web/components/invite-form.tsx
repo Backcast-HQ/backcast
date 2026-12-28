@@ -1,11 +1,13 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { InviteState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
 import { INVITED_ROLES, ROLE_COPY, type BrandOption } from "../lib/members.ts";
 import { BrandAccessFields } from "./brand-access-fields.tsx";
 import { useMarkNew } from "./new-marks.tsx";
+import { useCopy } from "../lib/use-copy.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 type Action = (prev: InviteState, form: FormData) => Promise<InviteState>;
 
@@ -97,20 +99,15 @@ function InviteForm({
   onSending: (sending: boolean) => void;
   onInvited: (invited: Invited) => void;
 }) {
-  const [state, formAction, pending] = useActionState<InviteState, FormData>(action, {});
+  const { state, pending, form } = useFormAction(action);
   useEffect(() => onSending(pending), [pending]);
+  // Handed up with the refreshed page behind the dialog, which lists the invitation by then.
   useEffect(() => {
-    if (state.link && state.invited) {
-      onInvited({
-        link: state.link,
-        email: state.invited,
-        ...(state.emailed ? { emailed: state.emailed } : {}),
-      });
-    }
-    // Only a new answer reports an invitation, never a new onInvited.
+    const { link, invited, emailed } = state;
+    if (link && invited) onInvited({ link, email: invited, ...(emailed ? { emailed } : {}) });
   }, [state]);
   return (
-    <form action={formAction} className="flex flex-col gap-4" aria-label="Invite someone">
+    <form {...form} className="flex flex-col gap-4" aria-label="Invite someone">
       {state.error ? (
         <Alert tone="danger" role="alert" id="invite-error">
           {state.error}
@@ -124,7 +121,6 @@ function InviteForm({
           required
           autoComplete="off"
           defaultValue={state.email}
-          key={state.email ?? "form"}
           aria-invalid={state.field === "email" || undefined}
           aria-describedby={state.field === "email" ? "invite-error" : undefined}
         />
@@ -173,15 +169,7 @@ function InviteForm({
 /** The new invitation link, shown once, with whether it was emailed. */
 function NewLink({ invited, onDone }: { invited: Invited; onDone: () => void }) {
   const { link, email, emailed } = invited;
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied("yes");
-    } catch {
-      setCopied("failed");
-    }
-  };
+  const copy = useCopy("link");
   return (
     <div className="flex flex-col gap-4">
       {emailed === "failed" ? (
@@ -210,19 +198,12 @@ function NewLink({ invited, onDone }: { invited: Invited; onDone: () => void }) 
         >
           {link}
         </code>
-        <span role="status" className="min-h-4 text-xs text-muted">
-          {copied === "yes"
-            ? "Copied to the clipboard."
-            : copied === "failed"
-              ? "Couldn't copy. Select the link and copy it yourself."
-              : ""}
-        </span>
       </div>
       <ModalButtons>
         <Button variant="secondary" onClick={onDone}>
           Done
         </Button>
-        <Button onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</Button>
+        <Button onClick={() => void copy(link)}>Copy link</Button>
       </ModalButtons>
     </div>
   );
