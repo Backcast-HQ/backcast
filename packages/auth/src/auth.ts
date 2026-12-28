@@ -13,9 +13,21 @@ import {
   SIGN_UP_LOCK_KEY,
   type HeldLock,
 } from "@backcast/db";
+import { accounts, sessions } from "@backcast/db";
+import { and, eq } from "drizzle-orm";
 import type pg from "pg";
+import {
+  accountDeps,
+  PASSWORD_LENGTH,
+  register,
+  sessionStarter,
+  startSession,
+  type AccountHooks,
+} from "./account.ts";
+import { callbackHook } from "./callback.ts";
+import { heldSignIns } from "./held.ts";
 
-export interface AuthConfig {
+export interface AuthConfig extends AccountHooks {
   /** Postgres URL for backcast_system: sign-in happens before a workspace is chosen, outside RLS. */
   systemDatabaseUrl: string;
   /** Signs session cookies. At least 32 characters. */
@@ -32,7 +44,10 @@ export interface AuthConfig {
    */
   allowSignUp?: (email: string, db: pg.Pool, ctx: SignUpContext) => Promise<boolean>;
   /**
-   * Whether Google or Microsoft may create an account for this address. The default,
+   * Whether Google or Microsoft may create an account for this address. Asked only about an address
+   * that has been proven, so `emailVerified` is always true: a provider that doesn't vouch for it
+   * never makes an account by itself. The person opens a link mailed to the address first, and then
+   * this is asked (heldSignInPath). The default,
    * socialSignUpAllowed, lets in an invited address the provider vouches for, but only when
    * allowSignUp is the default too: with a custom allowSignUp, set this as well, or social
    * sign-up makes no accounts.
@@ -80,6 +95,13 @@ export interface AuthConfig {
    * must return at once and never throw.
    */
   onSession?: (event: SessionEvent) => void;
+  /**
+   * The page for a Google or Microsoft sign-in that has to wait (ADR 0065), a path on baseURL: the
+   * address has an account nobody has confirmed, or the provider doesn't vouch for the address. The
+   * browser gets there with a cookie (heldCookieName) that `held` takes. Unset, such a sign-in is
+   * refused, with `error` on the way back.
+   */
+  heldSignInPath?: string;
 }
 
 /** What happened to an account's session. */
@@ -142,6 +164,11 @@ export function microsoftEmailVerified(profile: Record<string, unknown>): boolea
   return profile.xms_edov === true || profile.xms_edov === "true" || profile.xms_edov === "1";
 }
 
+/** Whether Google vouches for the email on a sign-in: its `email_verified` claim. */
+export function googleEmailVerified(profile: Record<string, unknown>): boolean {
+  return profile.email_verified === true || profile.email_verified === "true";
+}
+
 /**
  * Whether an address has an open invitation to any workspace. Enough for Google or Microsoft, which
  * prove the person owns the address; a password sign-up must also bring the link (firstOrInvited).
@@ -197,7 +224,7 @@ export async function socialSignUpAllowed(
 const timestamps = { createdAt: "created_at", updatedAt: "updated_at" } as const;
 
 /**
- * Routes that check a password over HTTP. IP tracking is off, so Better Auth's own rate limiter
+ * Routes that check a password over HTTP, or change how someone signs in. IP tracking is off, so Better Auth's own rate limiter
  * can't tell callers apart, and these would take unlimited guesses: sign-in and sign-up from
  * anyone, and the two that test the current password from anyone holding a session cookie. The
  * app's forms call sign-in and sign-up in process (`auth.api`), behind their own throttle, and the
@@ -208,6 +235,13 @@ export const DISABLED_PATHS = [
   "/sign-up/email",
   "/verify-password",
   "/change-password",
+  // How someone signs in is changed only by this package's own functions, which ask for a recent
+  // sign-in, keep the last way in, end the other sign-ins and say what happened (ADR 0065).
+  "/link-social",
+  "/unlink-account",
+  "/change-email",
+  "/request-password-reset",
+  "/reset-password",
 ] as const;
 
 /**
@@ -234,6 +268,8 @@ export function createAuth(config: AuthConfig) {
   // just before the check until the sign-up is done. The user-create hook takes it (after the
   // password is hashed, so the slow part runs outside it); serializeSignUp releases it.
   const signUpLock = advisoryLock(config.systemDatabaseUrl, SIGN_UP_LOCK_KEY);
+  /** Set while an account is made for an address its owner has just proven with a mailed link. */
+  const provenSignUp = new AsyncLocalStorage<true>();
   const signUpScope = new AsyncLocalStorage<{ lock?: HeldLock; ctx: SignUpContext }>();
 
   /**
@@ -250,6 +286,14 @@ export function createAuth(config: AuthConfig) {
     }
   }
 
+  const deps = accountDeps(pool, config);
+  const base = config.baseURL.replace(/(?<!\/)\/+$/, "");
+  const callback = callbackHook({
+    ...deps,
+    heldURL: config.heldSignInPath ? `${base}${config.heldSignInPath}` : null,
+    secure: config.baseURL.startsWith("https://"),
+  });
+
   const auth = betterAuth({
     appName: "Backcast",
     baseURL: config.baseURL,
@@ -258,11 +302,22 @@ export function createAuth(config: AuthConfig) {
     telemetry: { enabled: false },
     disabledPaths: [...DISABLED_PATHS, ...(verification ? VERIFICATION_DISABLED_PATHS : [])],
     ...(config.trustedOrigins ? { trustedOrigins: config.trustedOrigins } : {}),
-    plugins: config.plugins ?? [],
+    plugins: [sessionStarter, ...(config.plugins ?? [])],
+    hooks: { after: callback.after },
     socialProviders: {
       // Redirect sign-in only: a posted ID token (`/sign-in/social` with idToken) is refused.
       ...(google
-        ? { google: { ...google, prompt: "select_account" as const, disableIdTokenSignIn: true } }
+        ? {
+            google: {
+              ...google,
+              prompt: "select_account" as const,
+              disableIdTokenSignIn: true,
+              mapProfileToUser: (profile) => {
+                const claims: Record<string, unknown> = { ...profile };
+                return callback.came("google", claims, googleEmailVerified(claims));
+              },
+            },
+          }
         : {}),
       ...(microsoft
         ? {
@@ -275,17 +330,17 @@ export function createAuth(config: AuthConfig) {
               scope: ["openid", "profile", "email"],
               disableProfilePhoto: true,
               disableIdTokenSignIn: true,
-              mapProfileToUser: (profile: Record<string, unknown>) => ({
-                emailVerified: microsoftEmailVerified(profile),
-              }),
+              mapProfileToUser: (profile: Record<string, unknown>) => {
+                return callback.came("microsoft", profile, microsoftEmailVerified(profile));
+              },
             },
           }
         : {}),
     },
     emailAndPassword: {
       enabled: true,
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_LENGTH.min,
+      maxPasswordLength: PASSWORD_LENGTH.max,
       // Also skips the session at sign-up, and answers a sign-up for an address that already has
       // an account as if it were new. That alone doesn't hide who has an account: a refusal from
       // the sign-up rule would still differ, so signUpWithPassword asks the rule first.
@@ -350,9 +405,9 @@ export function createAuth(config: AuthConfig) {
       // A provider joins an existing account only when both the provider and the account vouch
       // for the address. A password account vouches only once its owner has followed an emailed
       // link (emailVerification); until then, and always with verification off, whoever made it
-      // may not own the address, and joining it would hand them the provider's sign-in. People
-      // with a password keep using it. These are Better Auth's defaults, spelled out so they
-      // can't drift: no provider is trusted to skip the check.
+      // may not own the address, and joining it would hand them the provider's sign-in. That
+      // sign-in is held instead (held.ts, ADR 0065). These are Better Auth's defaults, spelled out
+      // so they can't drift: no provider is trusted to skip the check.
       accountLinking: { requireLocalEmailVerified: true, trustedProviders: [] },
       fields: {
         userId: "user_id",
@@ -398,13 +453,22 @@ export function createAuth(config: AuthConfig) {
         : {}),
       account: {
         // Sign-in reads the ID token once, at the callback; nothing needs it after.
-        create: { before: async (account) => ({ data: { ...account, idToken: null } }) },
+        create: {
+          before: async (account) => ({ data: { ...account, idToken: null } }),
+          after: async (account) => callback.added(account.userId, account.providerId),
+        },
         update: {
           before: async (account) =>
             "idToken" in account ? { data: { ...account, idToken: null } } : { data: account },
         },
       },
       user: {
+        update: {
+          // Better Auth confirms the address of an account a provider is already on as soon as the
+          // provider vouches for it, whatever password the account has. callback.ts decides instead.
+          before: async (user) =>
+            callback.returning() && user.emailVerified === true ? false : { data: user },
+        },
         create: {
           before: async (user, context) => {
             const scope = signUpScope.getStore();
@@ -413,10 +477,17 @@ export function createAuth(config: AuthConfig) {
               // invited address the provider vouches for. It's never the first account, so it
               // needs no lock.
               // Only Better Auth's OAuth callback: ID-token sign-in is off.
+              // Or one whose address was proven since, by a mailed link (held.ts).
               const social = context?.path?.startsWith("/callback/") ?? false;
-              if (!social) throw new Error("sign-up must run inside serializeSignUp");
+              if (!social && !provenSignUp.getStore()) {
+                throw new Error("sign-up must run inside serializeSignUp");
+              }
+              // Never on the word of a provider that doesn't vouch for the address, whatever the rule
+              // says: anyone could take one that's free, and the page for it would tell which are.
+              // The sign-in is held instead, and the rule asked once the address is proven.
+              if (!user.emailVerified) return false;
               const email = user.email.toLowerCase();
-              if (!(await allowSocialSignUp({ email, emailVerified: user.emailVerified }, pool))) {
+              if (!(await allowSocialSignUp({ email, emailVerified: true }, pool))) {
                 // false, not an error: Better Auth then sends them back to sign-in with
                 // ?error=unable_to_create_user, which the page explains.
                 return false;
@@ -447,6 +518,7 @@ export function createAuth(config: AuthConfig) {
           // request and on Google's or Microsoft's callback alike. Written once the account
           // exists; a failed write is logged and never fails the sign-up.
           after: async (user, context) => {
+            callback.signedUp();
             // The first account spends the setup code: it stops working once anyone has an
             // account anyway, so a failed delete only leaves a dead row for the next start.
             if (defaultPolicy) {
@@ -478,6 +550,36 @@ export function createAuth(config: AuthConfig) {
           },
         },
       },
+    },
+  });
+
+  // Every request runs with somewhere to note what a provider's callback learns (callback.ts).
+  const handle = auth.handler;
+  auth.handler = (request) => callback.run(() => handle(request));
+
+  const held = heldSignIns({
+    ...deps,
+    password: async () => (await auth.$context).password,
+    mustConfirm: verification !== undefined,
+    maySignUp: (email) => allowSocialSignUp({ email, emailVerified: true }, pool),
+    signUp: async (person, headers) =>
+      (await provenSignUp.run(true, () => register(auth.api, person, headers)))?.userId ?? null,
+    async startSession(userId, way, headers) {
+      const made = await startSession(auth.api, userId, headers);
+      if (!made) return false;
+      const [still] = await deps.db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(
+          and(
+            eq(accounts.userId, userId),
+            eq(accounts.providerId, way.provider),
+            eq(accounts.accountId, way.accountId),
+          ),
+        );
+      if (still) return true;
+      await deps.db.delete(sessions).where(eq(sessions.token, made.token));
+      return false;
     },
   });
 
@@ -556,6 +658,8 @@ export function createAuth(config: AuthConfig) {
 
   return {
     auth,
+    /** Google and Microsoft sign-ins waiting for a password or proof of the address (ADR 0065). */
+    held,
     /** Puts a rule about a provider's sign-ups the question, for an address its provider vouches for. */
     ask: (rule: NonNullable<AuthConfig["allowSocialSignUp"]>, email: string) =>
       rule({ email, emailVerified: true }, pool),

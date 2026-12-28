@@ -134,7 +134,15 @@ With it set, `BACKCAST_MASTER_KEY` isn't read.
 `@backcast/auth`. A custom `allowSignUp` replaces the core's rule whole, including the one-time
 setup code a new install's first account needs: with it set, no setup code is printed or asked for,
 so your rule decides who may be first. If you set `allowSignUp`, set `allowSocialSignUp` too: otherwise sign-up through
-Google or Microsoft makes no accounts. Password sign-ups still run one at a time, so the policy can
+Google or Microsoft makes no accounts.
+
+`allowSocialSignUp` is asked only about an address somebody has shown is theirs, so its `emailVerified`
+is always true. Microsoft often doesn't check who owns an address, and Backcast never makes an account
+on its word alone, whatever your rule says. That person is sent a link by email first, and your rule is
+asked once they open it. Without [email](../get-started/self-hosting.mdx) set up, they can't sign up
+that way.
+
+Password sign-ups still run one at a time, so the policy can
 count accounts without two sign-ups racing past it.
 
 ### slugPolicy

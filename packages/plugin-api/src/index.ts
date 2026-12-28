@@ -667,7 +667,8 @@ export interface HostServices {
   /**
    * Who may create an account, in place of "the first person, then only invited addresses". With
    * a custom allowSignUp, set allowSocialSignUp too, or Google and Microsoft sign-up make no
-   * accounts (see AuthConfig).
+   * accounts (see AuthConfig). It's asked only about an address that has been proven, so its
+   * `emailVerified` is always true.
    */
   auth?: {
     allowSignUp?: AuthConfig["allowSignUp"];

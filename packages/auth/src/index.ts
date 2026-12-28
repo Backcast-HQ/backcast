@@ -1,3 +1,12 @@
+export type { AccountChange, SignInWay } from "./account.ts";
+export {
+  heldCookieName,
+  type HeldAccount,
+  type HeldOutcome,
+  type HeldRefusal,
+  type HeldSignIns,
+  type HeldView,
+} from "./held.ts";
 export {
   newSamlRequestId,
   readSamlResponse,

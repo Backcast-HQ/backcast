@@ -13,6 +13,7 @@ import {
   type SamlConfig,
 } from "@node-saml/node-saml";
 import { randomBytes } from "node:crypto";
+import { plainAddress } from "./address.ts";
 
 /** The identity provider, as registered. */
 export interface SamlProvider {
@@ -203,7 +204,7 @@ function check(
   const requestId = data.$.InResponseTo ?? "";
   if (!REQUEST_ID.test(requestId)) refuse("it answers no request");
 
-  const email = (only(subject, "NameID")._ ?? "").trim().toLowerCase();
+  const email = plainAddress(only(subject, "NameID")._) ?? "";
   if (!EMAIL.test(email)) refuse("its subject isn't an email address");
   return { email, requestId };
 }
