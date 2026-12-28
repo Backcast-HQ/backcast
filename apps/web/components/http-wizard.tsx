@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, cn, Field, Icon, Input, Select } from "@backcast/ui";
-import { startTransition, useActionState, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   connectHttpAction,
   testHttpRequestAction,
@@ -16,6 +16,7 @@ import {
   type Mapping,
   type PreviewColumn,
 } from "../lib/table-mapping.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 interface Target {
   slug: string;
@@ -244,13 +245,14 @@ export function HttpWizard({
     pauseSeconds: "0",
   });
   const [zone, setZone] = useState(brandZone);
-  const [state, action, pending] = useActionState<HttpTestState, FormData>(
-    testHttpRequestAction,
-    {},
-  );
+  const {
+    state,
+    pending,
+    send: testRequest,
+  } = useFormAction<HttpTestState>(testHttpRequestAction, { errors: "page" });
   const set = (p: Partial<RequestState>) => setR((old) => ({ ...old, ...p }));
   const request = requestOf(r);
-  const run = () => startTransition(() => action(post(target, { request, timeZone: zone })));
+  const run = () => testRequest(post(target, { request, timeZone: zone }));
   const test = state.test;
   const usesPage = r.mode === "page" || r.mode === "cursor";
 
@@ -757,14 +759,16 @@ function HttpMapping({
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [fromRequest, setFromRequest] = useState(false);
   const [name, setName] = useState("");
-  const [rows, rowsAction, rowsPending] = useActionState<HttpTestState, FormData>(
-    testHttpRequestAction,
-    {},
-  );
-  const [saved, connect, connecting] = useActionState<HttpConnectState, FormData>(
-    connectHttpAction,
-    {},
-  );
+  const {
+    state: rows,
+    pending: rowsPending,
+    send: readRows,
+  } = useFormAction<HttpTestState>(testHttpRequestAction, { errors: "page" });
+  const {
+    state: saved,
+    pending: connecting,
+    send: connect,
+  } = useFormAction<HttpConnectState>(connectHttpAction, { errors: "page" });
   const byRequest = oneDay && fromRequest;
   const effective: Mapping = byRequest ? { ...mapping, dateColumn: "" } : mapping;
   const problems = checkMapping(preview, effective).filter(
@@ -974,7 +978,7 @@ function HttpMapping({
           disabled={blocked}
           pending={rowsPending}
           className="sm:self-start"
-          onClick={() => startTransition(() => rowsAction(post(target, payload())))}
+          onClick={() => readRows(post(target, payload()))}
         >
           {rowsPending ? "Reading…" : "Show the rows this makes"}
         </Button>
@@ -1010,7 +1014,7 @@ function HttpMapping({
         pending={connecting}
         aria-describedby={general.length > 0 ? "http-mapping-problems" : undefined}
         className="sm:self-start"
-        onClick={() => startTransition(() => connect(post(target, payload())))}
+        onClick={() => connect(post(target, payload()))}
       >
         {connecting ? "Connecting…" : "Connect request"}
       </Button>

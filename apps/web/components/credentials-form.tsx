@@ -1,13 +1,14 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
   addLoginAction,
   type ConnectFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
 import { addWorkspaceLoginAction } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import type { CredentialField } from "../lib/connect.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * Pasted credentials for one platform. Secrets are password fields that never get a value back
@@ -37,9 +38,12 @@ export function CredentialsForm({
   /** What to paste and where to find it, shown above the fields. */
   children?: ReactNode;
 }) {
-  const [state, action, pending] = useActionState<ConnectFormState, FormData>(
+  const {
+    state,
+    pending,
+    form: sends,
+  } = useFormAction<ConnectFormState>(
     brandId === undefined ? addWorkspaceLoginAction : addLoginAction,
-    {},
   );
   const field = (f: CredentialField) => {
     const id = `field-${f.name}`;
@@ -71,7 +75,7 @@ export function CredentialsForm({
   };
   const older = fields.filter((f) => f.choice === "older");
   const form = (
-    <form action={action} className="flex flex-col gap-4" autoComplete="off">
+    <form {...sends} className="flex flex-col gap-4" autoComplete="off">
       {state.error ? (
         <Alert tone="danger" role="alert" id="form-error">
           {state.error}

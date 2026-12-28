@@ -22,7 +22,7 @@ vi.mock("@backcast/db", async (original) => ({
   queueSync,
   queueBackfill,
   getBrand: async () => ({ reportingTimeZone: "UTC" }),
-  listBrandConnections: async () => [{ id: CONNECTION }],
+  listBrandConnections: async () => [{ id: CONNECTION, name: "Example Ads" }],
   releaseLiveIdHold: async () => ({ outcome: "released", stream: "ads" }),
 }));
 vi.mock("../lib/jobs.ts", () => ({ getJobQueue: async () => "boss" }));
@@ -49,12 +49,14 @@ async function start() {
     return f;
   };
   const day = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
-  expect(await actions.syncNow({}, form())).toMatchObject({ queued: true });
+  expect(await actions.syncNow({}, form())).toMatchObject({
+    done: expect.stringMatching(/^Sync queued/) as string,
+  });
   expect(await actions.acceptLiveIdDeletions({}, form({ listingId: BRAND }))).toMatchObject({
-    accepted: true,
+    done: expect.stringMatching(/^Deletions accepted/) as string,
   });
   expect(await actions.backfillAction({}, form({ from: day, to: day }))).toMatchObject({
-    queued: true,
+    done: expect.stringMatching(/^Backfill queued/) as string,
   });
   expect(queueSync).toHaveBeenCalledTimes(2);
   expect(queueBackfill).toHaveBeenCalledTimes(1);

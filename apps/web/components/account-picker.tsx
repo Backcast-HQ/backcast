@@ -2,12 +2,13 @@
 
 import { Alert, Badge, Button, Field, Input } from "@backcast/ui";
 import Link from "next/link";
-import { useActionState, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   connectAccountsAction,
   type PickFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
 import { matchesAccount, SEARCH_FROM } from "../lib/account-search.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 export interface PickableAccount {
   id: string;
@@ -58,10 +59,7 @@ export function AccountPicker({
   accounts,
   ...target
 }: Target & { accounts: readonly PickableAccount[] }) {
-  const [state, action, pending] = useActionState<PickFormState, FormData>(
-    connectAccountsAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<PickFormState>(connectAccountsAction);
   const [query, setQuery] = useState("");
   // The ones a tick can do something with.
   const open = accounts.filter((a) => a.connected !== "login");
@@ -107,7 +105,7 @@ export function AccountPicker({
         : "Tick at least one account to connect.";
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error ? (
         <Alert tone="danger" role="alert">
           {state.error}
@@ -259,24 +257,14 @@ export function TypedAccountForm({
   open,
   ...target
 }: Target & { label: string; help: string; open: boolean }) {
-  const [state, action, pending] = useActionState<PickFormState, FormData>(
-    connectAccountsAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<PickFormState>(connectAccountsAction);
   const failed = Boolean(state.error);
-  // React resets the form after an action: the field is drawn afresh to keep what was typed.
-  const [seen, setSeen] = useState(state);
-  const [round, setRound] = useState(0);
-  if (seen !== state) {
-    setSeen(state);
-    setRound(round + 1);
-  }
   return (
     <details open={open || failed} className="group rounded-lg border border-border">
       <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium hover:bg-canvas">
         {open ? "Type an account ID" : "Type an account ID instead"}
       </summary>
-      <form action={action} className="flex flex-col gap-3 border-t border-sunken px-4 py-4">
+      <form {...form} className="flex flex-col gap-3 border-t border-sunken px-4 py-4">
         <p className="text-sm text-text-2">
           For an account this login can read that isn&apos;t listed. Backcast checks it with the
           platform before connecting it.
@@ -290,7 +278,6 @@ export function TypedAccountForm({
             autoComplete="off"
             spellCheck={false}
             defaultValue={state.typed ?? ""}
-            key={round}
             aria-invalid={failed || undefined}
             aria-describedby={failed ? "typed-id-error" : "typed-id-help"}
           />

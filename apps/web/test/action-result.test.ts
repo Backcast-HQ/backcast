@@ -154,6 +154,13 @@ describe("an action that gives no answer", () => {
     expect(said).toEqual([]);
   });
 
+  it("keeps what the last answer left on the page, but not its error's field", async () => {
+    const kept = { done: "Read.", field: "name", again: true as const, read: "three columns" };
+    const result = await tell(fails(new Error("boom")), { onError: () => {}, kept });
+    expect(result).toMatchObject({ read: "three columns", error: NO_ANSWER.once });
+    expect([result.done, result.field, result.again]).toEqual([undefined, undefined, undefined]);
+  });
+
   it("asks for a reload when the page is older than the app", async () => {
     await tell(fails(outdated), { repeat: () => {} });
     expect(said).toEqual([{ tone: "error", message: NO_ANSWER.outdated, retry: false }]);

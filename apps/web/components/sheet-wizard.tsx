@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, cn, Field, Icon, Input, Select } from "@backcast/ui";
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { useState } from "react";
 import {
   connectSheetAction,
   readSheetAction,
@@ -17,6 +17,7 @@ import {
   type PreviewColumn,
   type SourceRead,
 } from "../lib/table-mapping.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 interface Target {
   slug: string;
@@ -62,13 +63,13 @@ function Hidden({ values }: { values: Record<string, string> }) {
  * JavaScript; with it, the mapping is checked as it changes.
  */
 export function SheetWizard(target: Target) {
-  const [state, action, pending] = useActionState<SheetFormState, FormData>(readSheetAction, {});
+  const { state, pending, form } = useFormAction<SheetFormState>(readSheetAction);
   const read = state.read;
   const words = target.provider === "csv" ? FILE : SHEET;
   return (
     <div className="flex flex-col gap-6">
       <form
-        action={action}
+        {...form}
         className="flex flex-col gap-4"
         aria-label={words.noun === "file" ? "File" : "Sheet"}
       >
@@ -176,7 +177,7 @@ function SheetMapping({
   read: SourceRead;
   words: Words;
 }) {
-  const [state, action, pending] = useActionState<SheetFormState, FormData>(connectSheetAction, {});
+  const { state, pending, form } = useFormAction<SheetFormState>(connectSheetAction);
   const { preview } = read;
   const [mapping, setMapping] = useState<Mapping>(() => suggestedMapping(preview));
   const problems = checkMapping(preview, mapping);
@@ -193,18 +194,7 @@ function SheetMapping({
     setMapping((m) => ({ ...m, roles: { ...m.roles, [header]: r } }));
 
   return (
-    <form
-      action={action}
-      // With JavaScript, submit without React's reset after the action: a failed connect must
-      // keep the mapping the person sees, and the controlled fields would reset to their first
-      // values. Without it, the form posts as usual.
-      onSubmit={(e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        startTransition(() => action(data));
-      }}
-      className="flex flex-col gap-5 border-t border-sunken pt-5"
-    >
+    <form {...form} className="flex flex-col gap-5 border-t border-sunken pt-5">
       <Hidden values={{ ...target, link, ...(read.tab === null ? {} : { tab: read.tab }) }} />
       {preview.columns.map((c) => (
         <input key={c.index} type="hidden" name={`header-${c.index}`} value={c.header} />

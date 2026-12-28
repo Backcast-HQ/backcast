@@ -1,42 +1,32 @@
 "use client";
 
-import { Button, Icon, useToast } from "@backcast/ui";
-import { useActionState, useEffect } from "react";
-import {
-  syncNow,
-  type SyncNowState,
-} from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
+import { Button, Icon } from "@backcast/ui";
+import { syncNow } from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
- * Queues the connection's sync. The answer is announced, since nothing else on the page changes:
- * beside the button, or, with `announce="toast"`, a queued sync in a toast, for a button in
- * something that can close before the answer comes (a Health row's actions). Errors always stay
- * beside the button.
+ * Queues the connection's sync. Nothing else on the page changes, so a toast says it's queued, or
+ * why it isn't. Queuing twice is safe: a connection has one sync waiting at most.
  */
 export function SyncNow({
   slug,
   brandId,
   connectionId,
   name,
-  announce = "inline",
 }: {
   slug: string;
   brandId: string;
   connectionId: string;
   /** The account's name, so each button says which connection it syncs. */
   name: string;
-  announce?: "inline" | "toast";
 }) {
-  const toast = useToast();
-  const [state, action, pending] = useActionState<SyncNowState, FormData>(syncNow, {});
-  const toasted = announce === "toast" && state.queued === true;
-  useEffect(() => {
-    if (toasted && state.message) toast(state.message);
-    // Each new answer from the action, once; never a new toast function.
-  }, [state]);
-  const id = `sync-${connectionId}`;
+  const { state, pending, form } = useFormAction<ActionResult>(syncNow, {
+    errors: "toast",
+    repeatable: true,
+  });
   return (
-    <form action={action} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <form {...form}>
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="connectionId" value={connectionId} />
@@ -46,14 +36,11 @@ export function SyncNow({
         size="sm"
         pending={pending}
         aria-label={`Sync now: ${name}`}
-        aria-describedby={id}
       >
         <Icon name="sync" size={14} />
         {pending ? "Queuing…" : "Sync now"}
       </Button>
-      <span id={id} role="status" className="text-xs text-text-2">
-        {toasted ? null : state.message}
-      </span>
+      {state.error ? <noscript>{state.error}</noscript> : null}
     </form>
   );
 }

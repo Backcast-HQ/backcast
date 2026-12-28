@@ -1,11 +1,12 @@
 "use client";
 
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
-import { useActionState, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   addHttpLoginAction,
   type HttpLoginState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 type Preset = "none" | "bearer" | "basic" | "api_key" | "oauth2" | "custom";
 
@@ -59,7 +60,7 @@ export function HttpLoginForm({
   provider: string;
   children?: ReactNode;
 }) {
-  const [state, action, pending] = useActionState<HttpLoginState, FormData>(addHttpLoginAction, {});
+  const { state, pending, form } = useFormAction<HttpLoginState>(addHttpLoginAction);
   const [preset, setPreset] = useState<Preset>(
     (state.values?.auth as Preset | undefined) ?? "bearer",
   );
@@ -68,12 +69,7 @@ export function HttpLoginForm({
   return (
     <>
       {children}
-      <form
-        action={action}
-        className="flex flex-col gap-4"
-        autoComplete="off"
-        aria-label="HTTP login"
-      >
+      <form {...form} className="flex flex-col gap-4" autoComplete="off" aria-label="HTTP login">
         {state.error ? (
           <Alert tone="danger" role="alert" id="form-error">
             {state.error}

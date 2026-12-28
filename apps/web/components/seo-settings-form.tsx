@@ -1,11 +1,11 @@
 "use client";
 
 import { Alert, Button, Field, Select } from "@backcast/ui";
-import { useActionState } from "react";
 import {
   saveSeoSettingsAction,
   type SeoSettingsState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/[connectionId]/seo/actions.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * A Semrush connection's market and the brand's competitor domains, with what reading them costs.
@@ -30,13 +30,12 @@ export function SeoSettingsForm({
   /** What the connection costs to read, in words. */
   estimate: string;
 }) {
-  const [state, action, pending] = useActionState<SeoSettingsState, FormData>(
-    saveSeoSettingsAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<SeoSettingsState>(saveSeoSettingsAction, {
+    moved: "SEO settings saved.",
+  });
   const id = `seo-${connectionId}`;
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="connectionId" value={connectionId} />

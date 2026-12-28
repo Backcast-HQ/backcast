@@ -1,11 +1,9 @@
 "use client";
 
 import { Alert, Button, Field, Select } from "@backcast/ui";
-import { useActionState } from "react";
-import {
-  setConversionMetricAction,
-  type ConversionMetricState,
-} from "../app/(app)/w/[slug]/b/[brandId]/connections/[connectionId]/conversion-metric/actions.ts";
+import { setConversionMetricAction } from "../app/(app)/w/[slug]/b/[brandId]/connections/[connectionId]/conversion-metric/actions.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 export interface MetricOption {
   id: string;
@@ -36,15 +34,14 @@ export function ConversionMetricForm({
   /** The metric chosen now, if any. */
   chosen: string | null;
 }) {
-  const [state, action, pending] = useActionState<ConversionMetricState, FormData>(
-    setConversionMetricAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<ActionResult>(setConversionMetricAction, {
+    moved: "Conversion metric saved.",
+  });
   const id = `metric-${connectionId}`;
   // The metric chosen before, deleted in Klaviyo since: shown as gone rather than as another.
   const gone = chosen !== null && !metrics.some((m) => m.id === chosen);
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {gone ? (
         <Alert tone="warning">
           The metric chosen before is no longer in this Klaviyo account. Choose another.
