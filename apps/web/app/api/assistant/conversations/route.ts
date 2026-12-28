@@ -7,7 +7,7 @@ import { z } from "zod";
 import { loadConversations } from "../../../../lib/assistant/panel.ts";
 import { getDb } from "../../../../lib/db.ts";
 import { currentUser } from "../../../../lib/session.ts";
-import { myWorkspaces } from "../../../../lib/workspace.ts";
+import { myWorkspaces, ssoMissing } from "../../../../lib/workspace.ts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,6 +33,8 @@ export async function GET(request: NextRequest) {
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
   // A workspace scheduled for deletion is locked (ADR 0039).
   if (!workspace || workspace.deleteAfter) return none(404);
+  // Nor to someone who hasn't been to the identity provider it asks for (ADR 0064).
+  if (await ssoMissing(user, workspace)) return none(403);
   try {
     const found = await loadConversations(getDb(), workspace.id, user.id, brandId, c ?? null);
     if (!found) return none(404);

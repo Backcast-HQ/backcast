@@ -4,6 +4,9 @@
 const KEY = Symbol.for("backcast.sso");
 const shared = globalThis as { [KEY]?: boolean };
 
+/** Says that a workspace asks for a provider it hasn't got. */
+export const SSO_NEEDED_PATH = "/auth/sso-needed";
+
 export const ssoOn = (): boolean => shared[KEY] === true;
 
 export function setSsoOn(on: boolean): void {

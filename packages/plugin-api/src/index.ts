@@ -831,6 +831,17 @@ export interface HostServices {
   sso?: {
     providerFor: (email: string) => HostSsoProvider | null | Promise<HostSsoProvider | null>;
   };
+  /**
+   * Whether a workspace's members must come through its identity provider (ADR 0064). Asked on every
+   * request that opens the workspace, so it holds for people already signed in, and kept for a minute
+   * per workspace in each process. Anyone who hasn't is sent to the provider. Owners may always use a
+   * password, so a broken provider can't lock everyone out. API and MCP keys go on working.
+   *
+   * When it throws, takes longer than SSO_TIMEOUT_MS or answers anything but true or false, its last
+   * answer stands in for five minutes; after that it counts as true for a workspace with a provider
+   * and false for one without. True for a workspace with no provider lets in its owners alone.
+   */
+  requireSso?: (workspace: HostWorkspace) => boolean | Promise<boolean>;
 }
 
 export type HostServiceName = keyof HostServices;

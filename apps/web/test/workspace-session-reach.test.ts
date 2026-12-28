@@ -26,6 +26,7 @@ const ASKS: Record<string, string> = {
   "app/(auth)/auth/refused/page.tsx": "their address, on the shared host",
   "app/(auth)/auth/sso/refused/page.tsx": "their address, on the shared host",
   "app/auth/handoff/page.tsx": "their address on the shared host, before they're switched from it",
+  "app/(auth)/auth/sso-needed/page.tsx": "their address, on the shared host",
   "app/(auth)/invite/[token]/page.tsx": "whose invitation it is; accepting refuses",
   "app/(auth)/sign-in/page.tsx": "whether to skip the form",
   "app/(auth)/sign-up/page.tsx": "whether to skip the form",

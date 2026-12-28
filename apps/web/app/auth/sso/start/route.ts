@@ -3,7 +3,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSystemDb } from "../../../../lib/db.ts";
 import { SLUG_PATTERN } from "../../../../lib/tenancy-names.ts";
-import { ssoOn } from "../../../../lib/sso-on.ts";
+import { SSO_NEEDED_PATH, ssoOn } from "../../../../lib/sso-on.ts";
+import { publicUrl } from "../../../../lib/workspace-hosts.ts";
 import { holdState } from "../../../../lib/sso-state.ts";
 import { askProvider } from "../../../../lib/sso.ts";
 import { currentUser } from "../../../../lib/session.ts";
@@ -21,7 +22,9 @@ export async function GET(request: NextRequest) {
   const user = await currentUser();
   // The same for a workspace that isn't there and one with no provider.
   const provider = workspaceId && (await system.sso.forMember(workspaceId, user?.email ?? ""));
-  if (!provider) return notFound();
+  // Required, and not there: only an owner can put that right.
+  if (!provider)
+    return user ? NextResponse.redirect(publicUrl(SSO_NEEDED_PATH, request.url)) : notFound();
   const back = { host: query.get("host"), next: query.get("next") };
   const res = NextResponse.redirect(await askProvider(provider, await holdState(), back, system));
   res.headers.set("cache-control", "no-store");
