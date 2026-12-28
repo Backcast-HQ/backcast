@@ -43,9 +43,10 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
   // `next dev` compiles each page on its first visit, which can take a while. Assertions wait
-  // for that too: a link to a page nobody has opened yet can take longer than 5 seconds to land.
+  // for that too: a link to a page nobody has opened yet has taken 20 seconds to land on a busy
+  // CI machine.
   timeout: 90_000,
-  expect: { timeout: 20_000 },
+  expect: { timeout: 45_000 },
   reporter: "list",
   forbidOnly: Boolean(process.env.CI),
   use: {

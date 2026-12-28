@@ -29,7 +29,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   timeout: 120_000,
-  expect: { timeout: 20_000 },
+  expect: { timeout: 45_000 },
   reporter: "list",
   forbidOnly: Boolean(process.env.CI),
   use: {
