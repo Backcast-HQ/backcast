@@ -1,4 +1,10 @@
-export type { AccountChange, SignInWay } from "./account.ts";
+export {
+  PASSWORD_LENGTH,
+  type AccountChange,
+  type PasswordProblem,
+  type SignInWay,
+} from "./account.ts";
+export type { PasswordResets, ResetOutcome, ResetView } from "./reset.ts";
 export {
   heldCookieName,
   type HeldAccount,

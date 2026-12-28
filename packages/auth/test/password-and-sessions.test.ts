@@ -1,8 +1,8 @@
 // What becomes of someone's sign-ins, on a workspace's custom domain too (ADR 0063), when their
 // password changes or they revoke a sign-in. A domain's session hangs off one full sign-in, so it
-// ends exactly when that does. This says what's true today: nothing in Backcast changes a password,
-// and if one did change in the database, every sign-in would go on. Whoever adds a way to change
-// one must end the others, and this fails until they've looked here.
+// ends exactly when that does. A password is changed only by this package's own functions, which end
+// the others (ADR 0065: password-reset.test.ts, ways-to-sign-in.test.ts). Better Auth's routes don't,
+// so they must stay closed, and a password changed straight in the database ends nothing.
 import { randomUUID } from "node:crypto";
 import { startWorkspaceSession, systemDatabase, type SystemDatabase } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";

@@ -20,6 +20,7 @@ import { apiKeys } from "./schema/api-keys.ts";
 import { accounts, sessions } from "./schema/auth.ts";
 import { heldSignIns } from "./schema/held-sign-ins.ts";
 import { invitations } from "./schema/invitations.ts";
+import { passwordResets } from "./schema/password-resets.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
 import { sessionHandoffs, workspaceSessions } from "./schema/workspace-sessions.ts";
@@ -32,6 +33,8 @@ export interface LockedAccount {
   name: string | null;
   /** Its owner has shown the address is theirs. */
   confirmed: boolean;
+  /** An identity provider's sign-in made it (ADR 0064), not somebody. */
+  madeByProvider: boolean;
 }
 
 /** Finds an account and holds its row. Null if there's none. Always first in the transaction. */
@@ -45,6 +48,7 @@ export async function lockAccount(
       email: users.email,
       name: users.name,
       confirmed: users.emailVerified,
+      madeByProvider: users.madeByProvider,
     })
     .from(users)
     .where("userId" in by ? eq(users.id, by.userId) : eq(users.email, by.email.toLowerCase()))
@@ -179,12 +183,24 @@ export async function recordAccountChange(
 /**
  * Ends every sign-in a person has, of every kind: Better Auth's, and with each the ones made from it
  * on workspaces' hosts and custom domains (a foreign key); an identity provider's; and any on its way
- * to another host. A host's session as them (ADR 0030) isn't theirs, and stays.
+ * to another host, or held for proof with Google or Microsoft: with that proof given already, it would
+ * otherwise still join. Links that would set a new password go too, unless `keepResets`: the caller has
+ * ended those (endPasswordResets). A host's session as them (ADR 0030) isn't theirs, and stays.
  */
-export async function endSignIns(tx: ScopedTx, userId: string): Promise<void> {
+export async function endSignIns(
+  tx: ScopedTx,
+  userId: string,
+  { keepResets = false }: { keepResets?: boolean } = {},
+): Promise<void> {
   await tx.delete(sessions).where(eq(sessions.userId, userId));
+  if (!keepResets) await tx.delete(passwordResets).where(eq(passwordResets.userId, userId));
   await tx.delete(workspaceSessions).where(eq(workspaceSessions.userId, userId));
-  await tx.delete(sessionHandoffs).where(eq(sessionHandoffs.userId, userId));
+  // These name an address, and no user.
+  const address = tx.select({ email: users.email }).from(users).where(eq(users.id, userId));
+  await tx
+    .delete(sessionHandoffs)
+    .where(or(eq(sessionHandoffs.userId, userId), eq(sessionHandoffs.ssoEmail, address)));
+  await tx.delete(heldSignIns).where(eq(heldSignIns.email, address));
 }
 
 /** How many of each a takeover revoked. */
@@ -250,7 +266,6 @@ export async function takeOver(
       label: invitations.email,
     });
   await tx.delete(accounts).where(eq(accounts.userId, userId));
-  await tx.delete(heldSignIns).where(eq(heldSignIns.email, account.email));
   await endSignIns(tx, userId);
   await confirmAddress(tx, userId);
   const claimed = "auth.account_claimed";

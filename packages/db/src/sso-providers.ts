@@ -20,6 +20,7 @@ import { ssoDomains, ssoProviders, ssoRequests } from "./schema/sso.ts";
 import { workspaces } from "./schema/tenancy.ts";
 import { sessionHandoffs, workspaceSessions } from "./schema/workspace-sessions.ts";
 import { postgresError } from "./tenant.ts";
+import { retryDeadlock } from "./team.ts";
 import { HANDOFF_SECONDS } from "./workspace-sessions.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -253,8 +254,9 @@ export function ssoProviderStore(db: NodePgDatabase): SsoProviderStore {
     async register(plugin, request, audit) {
       const { fields, domains } = check(request, new Date());
       const { workspaceId, providerId } = request;
-      try {
-        return await db.transaction(async (tx) => {
+      // Changing one ends its sessions, which a new password may be ending too.
+      const save = () =>
+        db.transaction(async (tx) => {
           if (audit) auditTx(tx, audit);
           // The workspace first, as everything that changes one does (team.ts).
           const [workspace] = await tx
@@ -309,6 +311,8 @@ export function ssoProviderStore(db: NodePgDatabase): SsoProviderStore {
           );
           return { providerId: id };
         });
+      try {
+        return await retryDeadlock(save);
       } catch (error) {
         // Two at once took one domain: the database lets one have it.
         if (postgresError(error)?.code === "23505") {
@@ -319,18 +323,20 @@ export function ssoProviderStore(db: NodePgDatabase): SsoProviderStore {
     },
     async remove(plugin, { workspaceId, providerId }, audit) {
       if (!UUID.test(workspaceId) || !UUID.test(providerId)) return false;
-      return db.transaction(async (tx) => {
-        if (audit) auditTx(tx, audit);
-        const [gone] = await tx
-          .delete(p)
-          .where(
-            and(eq(p.id, providerId), eq(p.workspaceId, workspaceId), eq(p.registeredBy, plugin)),
-          )
-          .returning({ entityId: p.entityId });
-        if (!gone) return false;
-        await recordAudit(tx, "auth.sso_provider_removed", target(providerId, gone.entityId));
-        return true;
-      });
+      return retryDeadlock(() =>
+        db.transaction(async (tx) => {
+          if (audit) auditTx(tx, audit);
+          const [gone] = await tx
+            .delete(p)
+            .where(
+              and(eq(p.id, providerId), eq(p.workspaceId, workspaceId), eq(p.registeredBy, plugin)),
+            )
+            .returning({ entityId: p.entityId });
+          if (!gone) return false;
+          await recordAudit(tx, "auth.sso_provider_removed", target(providerId, gone.entityId));
+          return true;
+        }),
+      );
     },
     async byId(providerId) {
       if (!UUID.test(providerId)) return null;
@@ -374,7 +380,8 @@ export function ssoProviderStore(db: NodePgDatabase): SsoProviderStore {
         );
       if (!allowed) return null;
       // Ones never presented, so no address is kept for longer than it takes.
-      await db.delete(h).where(and(isNotNull(h.ssoEmail), lt(h.expiresAt, sql`now()`)));
+      const out = and(isNotNull(h.ssoEmail), lt(h.expiresAt, sql`now()`));
+      await retryDeadlock(async () => db.delete(h).where(out));
       const token = newToken();
       const made = db.insert(h).values({
         tokenHash: hashToken(token),

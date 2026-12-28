@@ -1,6 +1,6 @@
 // Google and Microsoft sign-ins waiting for something more (ADR 0065, migration 0130): kept fifteen
 // minutes, used once, and only by the browser whose cookie holds the token. Runs as backcast_system.
-import { and, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { hashToken, isToken, newToken } from "./one-time-tokens.ts";
 import { heldSignIns } from "./schema/held-sign-ins.ts";
@@ -52,8 +52,14 @@ const live = (token: string) =>
 
 /** Keeps a sign-in, and returns the token for the browser's cookie: the only time it exists here. */
 export async function holdSignIn(db: Runner, held: Omit<HeldSignIn, "proven">): Promise<string> {
-  // Ones that ran out, which nothing else sweeps.
-  await db.delete(h).where(lt(h.expiresAt, sql`now()`));
+  // Ones that ran out, which nothing else sweeps. It waits for none that's held, so it can't be what a
+  // new password for the address, ending its own, waits for in turn.
+  const out = db
+    .select({ tokenHash: h.tokenHash })
+    .from(h)
+    .where(lt(h.expiresAt, sql`now()`))
+    .for("update", { skipLocked: true });
+  await db.delete(h).where(inArray(h.tokenHash, out));
   const token = newToken();
   await db.insert(h).values({
     tokenHash: hashToken(token),

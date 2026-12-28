@@ -1357,6 +1357,45 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await publicTables(c)).toContain("public.held_sign_ins");
   });
 
+  it("0131 keeps password links by hash, for the system role only, and its down drops them", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0131_password_resets");
+    if (!migration) throw new Error("0131_password_resets is missing");
+    const user = randomUUID();
+    await c.query("insert into users (id, email) values ($1, 'm0131@example.com')", [user]);
+    const add = (hash: string, minutes = 30) =>
+      c.query(
+        `insert into password_resets (token_hash, user_id, mailed, expires_at)
+         values ($1, $2, true, now() + make_interval(mins => $3))`,
+        [hash, user, minutes],
+      );
+    await add("a".repeat(64));
+    await expect(add("the-token-itself")).rejects.toThrow(/check/);
+    await expect(add("b".repeat(64), 31)).rejects.toThrow(/check/);
+    // Nothing can make one last longer or belong to someone else.
+    const { rows: grants } = await c.query<{ app: boolean; add: boolean; change: boolean }>(
+      `select has_table_privilege('backcast_app', 'password_resets', 'select') as app,
+              has_table_privilege('backcast_system', 'password_resets', 'insert') as add,
+              has_table_privilege('backcast_system', 'password_resets', 'update') as change`,
+    );
+    expect(grants).toEqual([{ app: false, add: true, change: false }]);
+    const { rows: columns } = await c.query<{ name: string }>(
+      `select attname as name from pg_attribute where attrelid = 'password_resets'::regclass
+         and attnum > 0 and has_column_privilege('backcast_system', attrelid, attnum, 'update')`,
+    );
+    expect(columns).toEqual([{ name: "ended_at" }]);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'password_resets'::regclass",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    await c.query("delete from users where id = $1", [user]);
+    expect((await c.query("select 1 from password_resets")).rowCount).toBe(0);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.password_resets");
+    await c.query(migration.up);
+    expect(await publicTables(c)).toContain("public.password_resets");
+  });
+
   it("0122 holds members to brands, and its down removes them rather than widening them", async () => {
     const migration = loadMigrations().find((m) => m.id === "0122_brand_scopes");
     if (!migration) throw new Error("0122_brand_scopes is missing");
