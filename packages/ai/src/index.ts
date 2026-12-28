@@ -61,4 +61,11 @@ export {
   type TurnResult,
   type TurnSoFar,
 } from "./turn.ts";
+export {
+  SUMMARY_PROMPT_VERSION,
+  summaryPrompt,
+  writeSummary,
+  type SummaryRequest,
+  type SummaryResult,
+} from "./summary.ts";
 export type { LanguageModel } from "ai";

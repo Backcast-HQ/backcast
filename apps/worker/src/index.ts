@@ -32,6 +32,7 @@ import {
   type MasterKeyring,
   type SystemDatabase,
 } from "@backcast/db";
+import { aiEgressPolicy } from "@backcast/ai/egress";
 import { egressWarnings } from "@backcast/connectors-sdk/egress";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
@@ -57,7 +58,7 @@ import { DEMO_QUEUE_OPTIONS, demoEnabled, startDemo } from "./demo.ts";
 import { runBackfill } from "./backfill-job.ts";
 import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
-import { workerReports } from "./plugin-reports.ts";
+import { workerAi, workerReports } from "./plugin-reports.ts";
 import { startOperateAsSweep, workerOperateAs } from "./operate-as.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
 import { startUpdateCheck, stopUpdateCheck } from "./update-check.ts";
@@ -111,6 +112,9 @@ try {
   // So does a BACKCAST_EGRESS_ALLOW entry that isn't an address or range, or an e2e flag that
   // bypasses the connectors' address guard on in production (ADR 0040).
   for (const warning of egressWarnings(process.env)) log.warn(warning);
+  // And a BACKCAST_AI_EGRESS_ALLOW entry that isn't a host:port, address or range (ADR 0024), as in
+  // the web app: a summary asked for here calls the workspace's model.
+  aiEgressPolicy(process.env);
   // Loads clip to the settings whenever they're set, so the job that drops must run too: it needs
   // backcast_system, the only role that may drop a month.
   if (retentionOn(retention) && !systemUrl) {
@@ -194,6 +198,8 @@ startPlugins(
   (plugin) => ({
     // Reports from its templates, and published ones (ADR 0059).
     reports: workerReports(db.tenant, plugin.name, audit.system),
+    // A checked draft of a report's summary (ADR 0059).
+    ai: workerAi({ tenant: db.tenant, vault }, plugin.name),
     // Links to published reports, recorded as this plugin's (ADR 0059).
     shareLinks: pluginShareLinkServices(
       {

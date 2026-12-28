@@ -54,6 +54,9 @@ vi.mock("@backcast/report-run", () => ({
     ran: request.reportId,
   }),
 }));
+vi.mock("@backcast/report-run/summary", () => ({
+  summarizeReport: async (_deps: unknown, plugin: string) => ({ outcome: `asked by ${plugin}` }),
+}));
 vi.mock("@backcast/auth", () => ({
   createAuth: (config: Record<string, unknown>) => {
     authConfigs.push(config);
@@ -163,6 +166,7 @@ describe("with a plugin", () => {
               await core.goals?.progress({} as never),
               (await core.shareLinks?.create({} as never))?.linkId,
               await core.reports.published?.("w", "b"),
+              (await core.ai?.summarize({} as never))?.outcome,
               await core.reports.run?.({ workspaceId: "w", reportId: "r" }),
             ]),
         }),
@@ -177,6 +181,7 @@ describe("with a plugin", () => {
       ["its targets"],
       "made by @example/library",
       [{ workspaceId: "w", brandId: "b" }],
+      "asked by @example/library",
       { ran: "r" },
     ]);
   });

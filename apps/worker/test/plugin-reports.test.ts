@@ -1,19 +1,24 @@
 // A plugin in the worker lists and runs published reports (CR-24, ADR 0059), as one in the web app
-// does. What a run holds is tested in packages/report-run; here, that it works in this process.
-import { randomUUID } from "node:crypto";
+// does, and gets a summary of one (CR-26). What each holds is tested in packages/report-run; here,
+// that they work in this process.
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
   connect,
   createReport,
+  envMasterKeyring,
   memberships,
   publishReport,
+  saveAiSettings,
   users,
+  Vault,
   workspaces,
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { workerReports } from "../src/plugin-reports.ts";
+import { workerAi, workerReports } from "../src/plugin-reports.ts";
 
 describe.runIf(adminUrl)("a plugin's reports in the worker", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -85,5 +90,51 @@ describe.runIf(adminUrl)("a plugin's reports in the worker", () => {
       // Nothing synced: no value, and never zero.
       { type: "kpis", rows: [{ values: { "spend@meta-ads": null } }] },
     ]);
+  });
+
+  it("gets a checked draft of a summary, once the workspace has AI", async () => {
+    const vault = new Vault(
+      envMasterKeyring({
+        NODE_ENV: "test",
+        BACKCAST_MASTER_KEY: randomBytes(32).toString("base64"),
+      }),
+    );
+    const run = await workerReports(c.tenant, "@example/host", async () => null).run?.({
+      workspaceId: W,
+      reportId,
+    });
+    if (!run) throw new Error("no run");
+    const model = () =>
+      new MockLanguageModelV4({
+        doGenerate: async () =>
+          ({
+            content: [{ type: "text", text: "Spend was $42." }],
+            finishReason: { unified: "stop", raw: undefined },
+            usage: {
+              inputTokens: { total: 9, noCache: 9, cacheRead: undefined, cacheWrite: undefined },
+              outputTokens: { total: 3, text: 3, reasoning: undefined },
+            },
+            warnings: [],
+          }) as never,
+      });
+    const ai = workerAi({ tenant: c.tenant, vault, model }, "@example/host");
+    const request = { workspaceId: W, brandId: brand, data: run };
+    expect(await ai.summarize(request)).toEqual({ outcome: "off" });
+    await c.tenant.withWorkspace(W, (tx) =>
+      saveAiSettings(tx, vault, W, {
+        provider: "openai_compatible",
+        model: "m",
+        baseUrl: "https://models.example.com/v1",
+        key: "none",
+        monthlyTokenLimit: null,
+        updatedBy: user,
+      }),
+    );
+    expect(await ai.summarize(request)).toMatchObject({
+      outcome: "written",
+      draft: true,
+      untraced: [{ text: "$42" }],
+      tokens: { input: 9, output: 3 },
+    });
   });
 });

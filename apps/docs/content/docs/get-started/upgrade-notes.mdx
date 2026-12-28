@@ -24,7 +24,7 @@ checkout to the release, so `docker/compose.yml` passes it on, and add it to `do
 
 - keys and links made by people who left before this release are not revoked by it; review **Settings > API keys** and each report's **Share links** for ones you no longer want.
 - none with the bundled Caddy. Behind another reverse proxy, send `Strict-Transport-Security` from it.
-- if a workspace uses a model on your own network (Ollama, LM Studio, a server on your LAN), set `BACKCAST_AI_EGRESS_ALLOW` on the web app to its host and port, such as `host.docker.internal:11434` or `ollama:11434`, before you start the new version, or its assistant stops answering. Remove `BACKCAST_AI_PRIVATE_URLS` from your `.env`; it's ignored.
+- if a workspace uses a model on your own network (Ollama, LM Studio, a server on your LAN), set `BACKCAST_AI_EGRESS_ALLOW` on the web app and the worker to its host and port, such as `host.docker.internal:11434` or `ollama:11434`, before you start the new version, or its assistant stops answering. Remove `BACKCAST_AI_PRIVATE_URLS` from your `.env`; it's ignored.
 
 ## 0.21.0
 

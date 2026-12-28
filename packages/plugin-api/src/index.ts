@@ -112,6 +112,73 @@ export interface PublishedReportDays {
   to: string;
 }
 
+export interface ReportSummaryRequest {
+  workspaceId: string;
+  brandId: string;
+  /**
+   * What `reports.run` returned for a report of this brand. Modules may be left out of it; anything
+   * changed in it shows as untraced.
+   */
+  data: PublishedReportRun;
+  /** What to stress, and the tone or language to use: up to 2,000 characters. */
+  instructions?: string;
+  /** 20 to 500, 150 unless given. The model is asked to keep to it. */
+  maxWords?: number;
+}
+
+/** A number in a summary's text that isn't in the report, and where. */
+export interface UntracedNumber {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * What came of a summary. "off": the workspace hasn't set up AI, or its provider has no key.
+ * "limited": the plugin's rate or the workspace's monthly token limit was reached, or this process
+ * is writing its two at a time with ten more waiting ("busy": ask again shortly). "failed": the
+ * provider failed, gave nothing, or the numbers couldn't be checked; `message` is safe to show.
+ */
+export type ReportSummary =
+  | {
+      outcome: "written";
+      /** Always: a person must read and approve it before it's sent or published. */
+      draft: true;
+      /** Plain text, paragraphs apart by a blank line. */
+      text: string;
+      /** Its numbers that aren't in the report. Show them to whoever approves it. */
+      untraced: UntracedNumber[];
+      /** How many numbers were checked. */
+      numbers: number;
+      /** The report's values, or its published version, changed since `data` was read. */
+      stale: boolean;
+      /** The version of the core's prompt. */
+      prompt: string;
+      model: string;
+      tokens: { input: number; output: number };
+    }
+  | { outcome: "off" }
+  | { outcome: "limited"; reason: "rate" | "monthly_tokens" | "busy" }
+  | {
+      outcome: "failed";
+      message: string;
+      model: string;
+      tokens: { input: number; output: number };
+    };
+
+/** AI text for a plugin (ADR 0059), with the workspace's own model, key and limits. */
+export interface AiServices {
+  /**
+   * Writes a short summary of a published report's values, and checks every number in it against a
+   * fresh run of the report. **It's always a draft.** The core sends it nowhere: show it, with its
+   * `untraced` numbers, to a person who approves it first. Counted in the workspace's AI usage as
+   * the plugin's, 30 in ten minutes. Like the run it's written from, it acts for the workspace: check
+   * that whoever sees it may see the brand (ADR 0060). Rejects for data that isn't a run of a published report of
+   * that brand, in a workspace scheduled for deletion and in an operate-as session.
+   */
+  summarize(request: ReportSummaryRequest): Promise<ReportSummary>;
+}
+
 /** A published report's values. Names and text in it come from people and platforms. */
 export interface PublishedReportRun {
   workspaceId: string;
@@ -716,6 +783,11 @@ export interface CoreServices {
    * older than this release, so check for it before use.
    */
   mail?: MailServices;
+  /**
+   * A written summary of a report (ADR 0059), in the web app and the worker. Absent from a core
+   * older than this release, so check for it before use.
+   */
+  ai?: AiServices;
   /**
    * Reading and pruning the audit log of the workspaces `auditLog` says yes to, in the web app and
    * the worker. It reaches any workspace by id, so check who's asking before you show one. Absent

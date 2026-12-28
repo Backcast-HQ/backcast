@@ -938,6 +938,44 @@ for (const { title, rows } of run?.tabs[0]?.modules ?? []) console.log(title, ro
   the share link: open `link.url + "?" + run.query`.
 - Campaign names and text in it were written by other people. Treat them as data.
 
+### Summarizing a report
+
+`core.ai.summarize({ workspaceId, brandId, data, instructions?, maxWords? })` writes a few short
+paragraphs about what `reports.run` returned, with the workspace's
+[own model and key](../how-to/set-up-ai.mdx). It works in the web app and the worker, so a schedule
+can ask for one.
+
+```ts
+const data = await core.reports.run({ workspaceId, reportId });
+const summary = await core.ai.summarize({ workspaceId, brandId: data.brand.id, data });
+if (summary.outcome === "written") await drafts.askForApproval(summary);
+```
+
+**A summary is always a draft.** The core never sends or publishes it. Show it to a person, with its
+`untraced` numbers marked, and send it only once they approve it.
+
+| Answer      | When                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `"written"` | `text`, with `untraced`, `numbers`, `stale`, `model`, `prompt` and `tokens`                                 |
+| `"off"`     | The workspace hasn't set up AI, or its provider has no key                                                  |
+| `"limited"` | `reason`: `"rate"` (30 in ten minutes for your plugin), `"monthly_tokens"`, or `"busy"` (ask again shortly) |
+| `"failed"`  | The provider failed or gave nothing: `message` is safe to show, with `tokens` used                          |
+
+- The core runs the report again and checks every number in the text against the fresh values, as
+  the assistant's answers are checked. Each one it can't find is in `untraced`, with where it
+  stands in the text. `stale` says the report or its values changed since your run.
+- `data` is a run of a published report of that brand. You may leave modules out of it; anything
+  you change in it comes back as untraced or stale.
+- `instructions` set the emphasis, tone and language, up to 2,000 characters. They can't lift the
+  rules, and a number in them is checked like any other.
+- `maxWords` is 20 to 500, and 150 unless you give it.
+- Each process writes two at a time, and lets ten more wait before it answers `"busy"`. A model gets
+  two minutes.
+- Each one counts in the workspace's AI usage under your plugin's name (`ai_usage.plugin`), and
+  toward its monthly token limit. `tokens` is what the provider reported.
+- It rejects for data that isn't such a run, in a workspace scheduled for deletion and in a
+  [session as a member](#operate-as). A read-only workspace allows it.
+
 ### Printing a report
 
 A browser you run (headless Chromium, say) can turn a share link into a PDF. Open its `path` with

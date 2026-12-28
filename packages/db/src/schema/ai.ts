@@ -116,6 +116,8 @@ export const aiUsage = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" }),
     id: uuid("id").notNull(),
     userId: uuid("user_id"),
+    /** The plugin that asked (ADR 0059, migration 0124), by name; then there's no person. */
+    plugin: text("plugin"),
     brandId: uuid("brand_id"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),

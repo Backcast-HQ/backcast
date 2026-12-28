@@ -198,7 +198,7 @@ export interface AiUsageRow {
 }
 
 export interface AiLimits {
-  /** At most this many answers per person in `windowMs`. */
+  /** At most this many answers per person, or per plugin (ADR 0059), in `windowMs`. */
   perPerson: number;
   windowMs: number;
   /** The workspace's tokens this month (UTC), or null for no limit. */
@@ -206,7 +206,7 @@ export interface AiLimits {
 }
 
 /**
- * Checks a person's rate and the workspace's monthly tokens, and if both allow it, writes the
+ * Checks a person's rate, or a plugin's, and the workspace's monthly tokens, and if both allow it, writes the
  * answer's usage row before the model runs, as `stopped` with no tokens. Concurrent asks by the
  * same person wait on each other here, so each counts the ones before it. Returns the row's id to
  * fill in with finishAiUsage, or why not. The windows run on the database's clock, as the rows do.
@@ -214,7 +214,8 @@ export interface AiLimits {
 export async function reserveAiUsage(
   tx: ScopedTx,
   workspaceId: string,
-  row: Pick<AiUsageRow, "userId" | "brandId" | "provider" | "model">,
+  row: Pick<AiUsageRow, "brandId" | "provider" | "model"> &
+    ({ userId: string } | { plugin: string }),
   limits: AiLimits,
 ): Promise<{ ok: true; id: string } | { ok: false; reason: "rate_limited" | "over_limit" }> {
   // One lock for the workspace: it serializes the monthly count across people, and the rate.
@@ -227,7 +228,7 @@ export async function reserveAiUsage(
     .where(
       and(
         eq(aiUsage.workspaceId, workspaceId),
-        eq(aiUsage.userId, row.userId),
+        "plugin" in row ? eq(aiUsage.plugin, row.plugin) : eq(aiUsage.userId, row.userId),
         gte(aiUsage.createdAt, sql`now() - make_interval(secs => ${limits.windowMs / 1000})`),
       ),
     );
