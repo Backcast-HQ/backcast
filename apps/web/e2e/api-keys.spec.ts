@@ -12,6 +12,7 @@ import {
   screenshot,
   type Theme,
   useTheme,
+  toast,
 } from "./support.ts";
 
 // The demo workspace's API keys, as an admin. Every key a spec makes is named with its project's
@@ -214,6 +215,7 @@ test("revoking a key asks first, then stops it", async ({ page }, info) => {
   await listed.getByText("Revoke…").click();
   await expect(listed).toContainText("Anything using it stops working at once.");
   await listed.getByRole("button", { name: "Revoke key" }).click();
+  await expect(toast(page)).toHaveText(`API key “${name}” revoked.`);
   await expect(listed.getByRole("button", { name: "Revoke key" })).toHaveCount(0);
   await expectFocusKept(page);
   await expect(listed).toContainText("Revoked");

@@ -1,5 +1,6 @@
 import { setConnectorVisibility } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import { visibilityNote } from "../lib/app-rows.ts";
+import { SwitchForm } from "./action-forms.tsx";
 
 export interface ConnectorVisibilityItem {
   provider: string;
@@ -29,7 +30,6 @@ export function ConnectorVisibility({
       <ul className="flex flex-col gap-3">
         {items.map((item) => {
           const id = `show-${item.provider}`;
-          const word = item.shown ? "On" : "Off";
           return (
             <li key={item.provider} className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -44,36 +44,18 @@ export function ConnectorVisibility({
                 </span>
               </div>
               {editable ? (
-                <form action={setConnectorVisibility} className="shrink-0">
-                  <input type="hidden" name="slug" value={slug} />
-                  <input type="hidden" name="provider" value={item.provider} />
-                  <button
-                    type="submit"
-                    role="switch"
-                    aria-checked={item.shown}
-                    aria-labelledby={`${id}-label`}
-                    aria-describedby={`${id}-help`}
-                    name="shown"
-                    value={item.shown ? "off" : "on"}
-                    className="group flex min-h-10 items-center gap-2 rounded-md px-1 text-sm text-text-2"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={
-                        item.shown
-                          ? "flex h-6 w-10 items-center justify-end rounded-full bg-action p-0.5"
-                          : "flex h-6 w-10 items-center justify-start rounded-full border border-border-strong bg-sunken p-0.5"
-                      }
-                    >
-                      <span className="size-5 rounded-full bg-surface shadow-sm" />
-                    </span>
-                    <span aria-hidden="true" className="w-6 text-left">
-                      {word}
-                    </span>
-                  </button>
-                </form>
+                <SwitchForm
+                  action={setConnectorVisibility}
+                  fields={{ slug, provider: item.provider }}
+                  name="shown"
+                  on={item.shown}
+                  labelledBy={`${id}-label`}
+                  describedBy={`${id}-help`}
+                />
               ) : (
-                <span className="shrink-0 text-sm font-medium text-text-2">{word}</span>
+                <span className="shrink-0 text-sm font-medium text-text-2">
+                  {item.shown ? "On" : "Off"}
+                </span>
               )}
             </li>
           );

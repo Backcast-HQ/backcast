@@ -1,14 +1,10 @@
-import type { BusinessType } from "@backcast/db";
 import { Alert, Button } from "@backcast/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { ActionResult } from "../../lib/action-result.ts";
+import { ButtonForm } from "../action-forms.tsx";
 
-/** What each type's Dashboard starter is for, in a sentence. */
-export const STARTER_FOR: Record<BusinessType, string> = {
-  online_store: "an online store",
-  lead_generation: "lead generation",
-  both: "online sales and leads",
-};
+type Action = (prev: ActionResult, form: FormData) => Promise<ActionResult>;
 
 /**
  * One half of what a brand counts, online sales or leads: its heading, what it counts, the cards
@@ -24,7 +20,7 @@ export function BrandPart({
   id: string;
   title: string;
   /** Removes this half, for owners and admins of a brand with both. */
-  remove: { label: string; action: () => Promise<void> } | null;
+  remove: { label: string; action: Action; removed: string } | null;
   intro: ReactNode;
   children?: ReactNode;
 }) {
@@ -40,11 +36,13 @@ export function BrandPart({
             {title}
           </h2>
           {remove ? (
-            <form action={remove.action}>
-              <Button type="submit" variant="ghost" className="h-10">
-                {remove.label}
-              </Button>
-            </form>
+            <ButtonForm
+              action={remove.action}
+              repeatable
+              moved={remove.removed}
+              label={remove.label}
+              button={{ variant: "ghost", className: "h-10" }}
+            />
           ) : null}
         </div>
         <p className="max-w-2xl text-sm text-text-2">{intro}</p>
@@ -58,25 +56,29 @@ export function BrandPart({
 export function AddPart({
   editable,
   action,
+  added,
   label,
   help,
 }: {
   editable: boolean;
-  action: () => Promise<void>;
+  action: Action;
+  /** What the toast says when it goes on to ask about the Dashboard. */
+  added: string;
   label: string;
   help: string;
 }) {
   if (!editable) return null;
   return (
-    <form
+    <ButtonForm
       action={action}
+      repeatable
+      moved={added}
       className="flex flex-col gap-2 rounded-lg border border-dashed border-border-strong p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+      label={label}
+      button={{ variant: "secondary", className: "h-10 shrink-0" }}
     >
       <p className="text-sm text-text-2">{help}</p>
-      <Button type="submit" variant="secondary" className="h-10 shrink-0">
-        {label}
-      </Button>
-    </form>
+    </ButtonForm>
   );
 }
 
@@ -92,7 +94,7 @@ export function DashboardChoice({
 }: {
   kind: string;
   changed: boolean;
-  reset: () => Promise<void>;
+  reset: Action;
   keepHref: string;
 }) {
   return (
@@ -116,9 +118,7 @@ export function DashboardChoice({
         Dashboard you have now stays in its History, where you can restore it.
       </p>
       <div className="flex flex-wrap gap-2">
-        <form action={reset}>
-          <Button type="submit">Reset to the starter</Button>
-        </form>
+        <ButtonForm action={reset} label="Reset to the starter" waiting="Resetting…" />
         <Button variant="secondary" asChild>
           <Link href={keepHref}>Keep my Dashboard</Link>
         </Button>

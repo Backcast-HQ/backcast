@@ -6,6 +6,7 @@ import { getsConnectionAlerts } from "../../../../../../lib/connections.ts";
 import { canSendEmail } from "../../../../../../lib/email.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { setAlerts } from "./actions.ts";
+import { SwitchForm } from "../../../../../../components/action-forms.tsx";
 
 export const metadata: Metadata = { title: "Notifications" };
 
@@ -48,33 +49,13 @@ export default async function NotificationsPage({
                 setting.
               </span>
             </div>
-            <form action={setAlerts} className="shrink-0">
-              <input type="hidden" name="slug" value={ctx.workspace.slug} />
-              <button
-                type="submit"
-                role="switch"
-                aria-checked={on}
-                aria-labelledby="alerts-label"
-                aria-describedby="alerts-help"
-                name="value"
-                value={on ? "off" : "on"}
-                className="group flex min-h-10 items-center gap-2 rounded-md px-1 text-sm text-text-2"
-              >
-                <span
-                  aria-hidden="true"
-                  className={
-                    on
-                      ? "flex h-6 w-10 items-center justify-end rounded-full bg-action p-0.5"
-                      : "flex h-6 w-10 items-center justify-start rounded-full border border-border-strong bg-sunken p-0.5"
-                  }
-                >
-                  <span className="size-5 rounded-full bg-surface shadow-sm" />
-                </span>
-                <span aria-hidden="true" className="w-6 text-left">
-                  {on ? "On" : "Off"}
-                </span>
-              </button>
-            </form>
+            <SwitchForm
+              action={setAlerts}
+              fields={{ slug: ctx.workspace.slug }}
+              on={on}
+              labelledBy="alerts-label"
+              describedBy="alerts-help"
+            />
           </div>
         ) : (
           <p className="border-t border-sunken pt-3 text-sm text-text-2">

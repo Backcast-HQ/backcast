@@ -1,11 +1,6 @@
 "use server";
 
-import {
-  asError,
-  asMessage,
-  nothing,
-  workspaceAction,
-} from "../../../../../../../lib/workspace-action.ts";
+import { asError, asMessage, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import {
   getBrand,
   listBrandConnections,
@@ -29,6 +24,7 @@ import { getConnectionPurgeQueue, getJobQueue } from "../../../../../../../lib/j
 import { todayIn } from "../../../../../../../lib/overview.ts";
 import { syncConcurrency } from "../../../../../../../lib/sync-concurrency.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
 
 const switchForm = z.object({
   slug: z.string().min(1),
@@ -44,8 +40,8 @@ const switchForm = z.object({
  * locked: a demotion committed while this runs takes effect from the next request.)
  */
 export const setSwitch = workspaceAction(
-  nothing,
-  async function setSwitch(form: FormData): Promise<void> {
+  asError,
+  async function setSwitch(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = switchForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, brandId, connectionId, field, value } = parsed.data;
@@ -56,13 +52,21 @@ export const setSwitch = workspaceAction(
         [field]: value === "on",
       });
       if (!found) return "missing" as const;
-      return "ok" as const;
+      const connection = (await listBrandConnections(tx, brandId)).find(
+        (c) => c.id === connectionId,
+      );
+      return { name: connection?.name ?? "" };
     });
-    if (outcome === "forbidden") throw new Error("Only owners and admins can change connections");
-    if (outcome === "missing") notFound();
+    if (outcome === "forbidden") {
+      return { error: "Only owners and admins can change connections." };
+    }
     revalidatePath(`/w/${slug}/b/${brandId}/connections`);
     // The workspace's Health page has the same switch.
     revalidatePath(`/w/${slug}/health`);
+    if (outcome === "missing") return { error: "That connection isn't there any more." };
+    // As the switch is labeled on the page.
+    const label = field === "enabled" ? "Load new data" : "Use in reports";
+    return { done: `${label} turned ${value} for ${quoted(outcome.name)}.` };
   },
   { operateAs: "write" },
 );

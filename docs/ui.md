@@ -119,6 +119,8 @@ refresh has replaced it or the person has gone to another page.
 - `repeatable` offers **Try again**, only where doing it twice comes to the same as once (turning
   something off, removing it), since an action that gave no answer may have been done. Never for
   adding, sending or copying. A refusal never offers it.
+- A form that's only a button is `ButtonForm`, and a switch `SwitchForm`, both in
+  `components/action-forms.tsx`.
 - `moved` is what to say when the action goes on to another page, which can't say it itself.
 
 `e2e/action-results.spec.ts` checks it: `docs/screenshots/toast-error-*` and `result-error-in-form-*`.
@@ -451,7 +453,7 @@ ADR 0019. `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`lis
 
 ## Conversions
 
-`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand counts. At the top, after an optional **Reset the Dashboard for …?** choice (`DashboardChoice` in `components/conversions/brand-parts.tsx`, `?dashboard=ask|changed|reset` after `changeBrandPart` and `resetDashboardToType` in `conversions/actions.ts`), the month picker and the line giving the brand's currency and time zone (set when the brand was added, not editable). Then the brand's halves, as sections only when it has them: **Online sales** (`#online-sales`, with **Purchases from ad platforms**) and **Leads** (`#leads`, with **Google Ads leads** and **Lead events from Google Analytics**). A missing half is a dashed **Add online sales** / **Add leads** button (`withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. An off half also hides its checkboxes in the action tables. Last, **Ad platform conversion actions**: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorized** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
+`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand counts. At the top, after an optional **Reset the Dashboard for …?** choice (`DashboardChoice` in `components/conversions/brand-parts.tsx`, `?dashboard=ask|changed` after `changeBrandPart` and `resetDashboardToType` in `conversions/actions.ts`; `?dashboard=reset` is `SaidOnArrival`, a toast that then drops the parameter), the month picker and the line giving the brand's currency and time zone (set when the brand was added, not editable). Then the brand's halves, as sections only when it has them: **Online sales** (`#online-sales`, with **Purchases from ad platforms**) and **Leads** (`#leads`, with **Google Ads leads** and **Lead events from Google Analytics**). A missing half is a dashed **Add online sales** / **Add leads** button (`withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. An off half also hides its checkboxes in the action tables. Last, **Ad platform conversion actions**: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorized** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
 
 **Purchases from ad platforms** (ADR 0016). A card in the Online sales half says what attributed orders and revenue come to with the brand's chosen purchase actions (`getPurchaseActions`, read through `queryMetrics` on the attributed scope), or warns that none are chosen, so they have no source. `doubleCounts` in `lib/conversions.ts` lists chosen actions that count the same purchases twice: two of Meta's types of one event (certain), a Meta custom conversion beside another chosen type, or two Google Purchase actions on one account (possible). Owners and admins tick actions in the tables (every row, Meta's other types too) and save with the form at the foot of the page; the checkboxes and a hidden list of the actions shown join that form through their `form` attribute. `savePurchaseActions` checks the role in the same transaction, keeps saved actions the page didn't show, and `setPurchaseActions` in `@backcast/db` refuses an action on a connection that isn't one of the brand's Google Ads or Meta accounts. Chosen rows carry a **Counts as a purchase** badge for everyone.
 
@@ -820,9 +822,10 @@ leaves it.
 
 Two switches per connection (ADR 0004): **Load new data** (`enabled`) pauses or resumes syncing,
 and **Use in reports** (`in_reports`) leaves its data out of queries without touching what's
-loaded. They're plain form buttons with `role="switch"`, so they work without JavaScript. Owners
-and admins can change them; members see "On" or "Off". The server action checks the role itself on
-every call.
+loaded. They're plain form buttons with `role="switch"` (`SwitchForm` in `components/action-forms.tsx`,
+as every switch that saves at once is), so they work without JavaScript, and a toast says what
+changed. Owners and admins can change them; members see "On" or "Off". The server action checks the
+role itself on every call.
 
 **Conversion metric** (owners and admins, Klaviyo only) links to
 `connections/<id>/conversion-metric`. That page lists the account's metrics fresh, through the
@@ -1143,9 +1146,8 @@ server actions check the role on every call and validate with `lib/platform-app-
   access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
 - Removing opens a confirmation dialog, and focus goes back to the platform's row button.
 - **Show when adding a connection.** Every panel ends with a switch per connector
-  (`components/connector-visibility.tsx`), like a connection's switches: a plain form button with
-  `role="switch"`, `aria-checked`, and the connector's name as its label, posting to
-  `setConnectorVisibility`, which checks the role. Members read **On** or **Off**. Its line
+  (`components/connector-visibility.tsx`), a `SwitchForm` like a connection's switches, with the
+  connector's name as its label, posting to `setConnectorVisibility`, which checks the role. Members read **On** or **Off**. Its line
   (`visibilityNote` in `lib/app-rows.ts`) says plainly what hiding leaves: "Hiding it leaves its 1
   connection syncing and showing everywhere." before, "Its 1 connection keeps syncing…" after. A
   hidden connector is in `hidden_connectors` (migration 0081; no row means shown), its row's line
@@ -1413,7 +1415,7 @@ it: `docs/screenshots/workspace-danger-zone-*`, `workspace-delete-dialog-*`,
 
 ## Notifications
 
-`/w/<slug>/settings/notifications`, the **Notifications** tab of Settings: the signed-in person's own **Email me about connections** switch for this workspace (`memberships.connection_alerts`, migration 0030), a plain form button with `role="switch"` like the connection switches. The `setAlerts` action changes only the caller's own membership. Members are told alerts go to owners and admins and get no switch. Without email set up, the card says alerts go to the server log. Screens: `docs/screenshots/notifications-*`.
+`/w/<slug>/settings/notifications`, the **Notifications** tab of Settings: the signed-in person's own **Email me about connections** switch for this workspace (`memberships.connection_alerts`, migration 0030), a `SwitchForm` like the connection switches. The `setAlerts` action changes only the caller's own membership. Members are told alerts go to owners and admins and get no switch. Without email set up, the card says alerts go to the server log. Screens: `docs/screenshots/notifications-*`.
 
 ## Connection alerts
 

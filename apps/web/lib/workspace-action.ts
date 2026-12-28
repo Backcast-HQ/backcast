@@ -126,6 +126,3 @@ export const asError = (message: string) => ({ error: message });
 
 /** The refusal for an action whose form shows `message`. */
 export const asMessage = (message: string) => ({ message });
-
-/** The refusal for an action with nothing to show: the page's banner already says why. */
-export const nothing = (): void => undefined;

@@ -1,11 +1,13 @@
 "use server";
 
-import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { NewKeyForm, RevokeKeyForm, type KeyField } from "../../../../../../lib/api-key-forms.ts";
 import { makeApiKey, revokeKey as revoke } from "../../../../../../lib/api-keys.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../lib/action-result.ts";
+import { listApiKeys } from "@backcast/db";
 
 export interface NewKeyState {
   /** The whole key, shown once. Lives only in this response; never stored or logged. */
@@ -74,19 +76,28 @@ export const createKey = workspaceAction(
 
 /**
  * Revokes an API key at once. Owners and admins only, checked here on every call. A key that's
- * already revoked, or isn't this workspace's, is left as it is: the page just shows the list again.
+ * already revoked, or isn't this workspace's, is left as it is.
  */
 export const revokeKey = workspaceAction(
-  nothing,
-  async function revokeKey(form: FormData): Promise<void> {
+  asError,
+  async function revokeKey(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = RevokeKeyForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, keyId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const outcome = await inWorkspace(ctx, (tx, role) =>
-      revoke(tx, { workspaceId: ctx.workspace.id, role }, keyId),
-    );
-    if (outcome === "forbidden") throw new Error("Only owners and admins can revoke API keys");
+    const { outcome, name } = await inWorkspace(ctx, async (tx, role) => {
+      const outcome = await revoke(tx, { workspaceId: ctx.workspace.id, role }, keyId);
+      if (outcome !== "revoked") return { outcome, name: "" };
+      const key = (await listApiKeys(tx, ctx.workspace.id)).find((k) => k.keyId === keyId);
+      return { outcome, name: key?.name ?? "" };
+    });
+    if (outcome === "forbidden") return { error: "Only owners and admins can revoke API keys." };
     revalidatePath(`/w/${slug}/settings/api-keys`);
+    return {
+      done:
+        outcome === "revoked"
+          ? `API key ${quoted(name)} revoked.`
+          : "That key was already revoked.",
+    };
   },
 );

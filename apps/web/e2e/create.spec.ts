@@ -92,14 +92,12 @@ test("a brand's kind of business picks its Dashboard's numbers, and its Conversi
   // With only leads, leads can't be removed.
   await expect(page.getByRole("button", { name: "Remove leads" })).toHaveCount(0);
   await page.getByRole("button", { name: "Add online sales" }).click();
+  // Nobody edited the Dashboard, so it followed the new type: the starter for both halves.
+  await expect(toast(page)).toHaveText(
+    "Online sales added. The Dashboard is now the starter for online sales and leads.",
+  );
   await expect(page.getByRole("heading", { name: "Online sales" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add online sales" })).toHaveCount(0);
-
-  // Nobody edited the Dashboard, so it followed the new type: the starter for both halves.
-  await expect(page).toHaveURL(/\/conversions\?dashboard=reset$/);
-  await expect(page.getByRole("status").filter({ hasText: "The Dashboard is now" })).toContainText(
-    "the starter for online sales and leads",
-  );
   await useTheme(page, "light");
   await page.reload();
   await screenshot(page, info, "conversions-both-halves-light");
@@ -216,10 +214,10 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("region", { name: "Reset the Dashboard for an online store?" })
       .getByRole("button", { name: "Reset to the starter" })
       .click();
-    await expect(
-      page.getByRole("status").filter({ hasText: "The Dashboard is now" }),
-    ).toContainText("the starter for an online store");
-    await expect(page).toHaveURL(/\/conversions\?dashboard=reset$/);
+    await expect(toast(page)).toHaveText(
+      "The Dashboard is now the starter for an online store, and the Overview shows it.",
+    );
+    await expect(page).toHaveURL(/\/conversions$/);
     await page.goto(overview);
     await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
   });

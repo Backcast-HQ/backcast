@@ -8,7 +8,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { CREATED_PREFIX } from "./cleanup.ts";
-import { expectAccessible, screenshot, useTheme, type Theme } from "./support.ts";
+import { expectAccessible, screenshot, useTheme, type Theme, toast } from "./support.ts";
 
 // Settings > MCP: turning MCP on makes the MCP key, shown once with each client's setup; a new key
 // replaces it; turning MCP off revokes it and turns every key away at /mcp, even one that still
@@ -162,6 +162,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     // Off: the MCP key is revoked, and every other key is turned away too.
     await page.getByText("Turn off…").click();
     await page.getByRole("button", { name: "Turn off MCP" }).click();
+    await expect(toast(page)).toHaveText("MCP turned off.");
     await expect(page.getByText("Off", { exact: true })).toBeVisible();
     expect(await mcpStatus(request, second)).toBe(401);
     expect(await mcpStatus(request, looker)).toBe(403);

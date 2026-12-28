@@ -6,7 +6,7 @@ import {
   MEMBERSHIP_ROLES,
   type ScopeBrand,
 } from "@backcast/db";
-import { Badge, Button, Card } from "@backcast/ui";
+import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
@@ -42,6 +42,7 @@ import {
   removeFromWorkspace,
   revokeInvite,
 } from "./actions.ts";
+import { ButtonForm } from "../../../../../../components/action-forms.tsx";
 
 export async function generateMetadata({
   params,
@@ -201,12 +202,16 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                           : `Link works until ${formatKeyTime(i.expiresAt, locale)}`}
                       </span>
                     </div>
-                    <form action={revokeInvite.bind(null, ctx.workspace.slug, i.id)}>
-                      <Button type="submit" variant="ghost" size="sm">
-                        {i.expired ? "Remove" : "Revoke"}
-                        <span className="sr-only"> invitation for {i.email}</span>
-                      </Button>
-                    </form>
+                    <ButtonForm
+                      action={revokeInvite.bind(null, ctx.workspace.slug, i.id)}
+                      label={
+                        <>
+                          {i.expired ? "Remove" : "Revoke"}
+                          <span className="sr-only"> invitation for {i.email}</span>
+                        </>
+                      }
+                      button={{ variant: "ghost", size: "sm" }}
+                    />
                   </Card>
                 </li>
               ))}

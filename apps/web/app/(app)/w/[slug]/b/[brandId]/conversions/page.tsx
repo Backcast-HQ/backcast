@@ -64,15 +64,20 @@ import {
 import { LeadEventsForm } from "../../../../../../../components/conversions/lead-events-form.tsx";
 import { CallRailLeadsForm } from "../../../../../../../components/conversions/callrail-leads-form.tsx";
 import { callRailLeadsWords } from "../../../../../../../lib/callrail-leads.ts";
-import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
+import {
+  hasLeads,
+  hasSales,
+  partChanged,
+  STARTER_FOR,
+} from "../../../../../../../lib/business-types.ts";
 import {
   AddPart,
   BrandPart,
   DashboardChoice,
-  STARTER_FOR,
 } from "../../../../../../../components/conversions/brand-parts.tsx";
 import { readOnly } from "../../../../../../../lib/workspace-access.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
+import { SaidOnArrival } from "../../../../../../../components/said-on-arrival.tsx";
 
 export const metadata: Metadata = { title: "Conversions" };
 
@@ -321,10 +326,9 @@ export default async function ConversionsPage({
         />
       ) : null}
       {dashboard === "reset" ? (
-        <Alert tone="info" role="status" className="max-w-xl">
-          The Dashboard is now the starter for {STARTER_FOR[brand.businessType]}, and the Overview
-          shows it.
-        </Alert>
+        <SaidOnArrival
+          message={`The Dashboard is now the starter for ${STARTER_FOR[brand.businessType]}, and the Overview shows it.`}
+        />
       ) : null}
       <form method="get" className="flex flex-wrap items-end gap-2.5">
         <label className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48">
@@ -376,7 +380,11 @@ export default async function ConversionsPage({
           title="Online sales"
           remove={
             editable && counting
-              ? { label: "Remove online sales", action: part("sales", false) }
+              ? {
+                  label: "Remove online sales",
+                  action: part("sales", false),
+                  removed: partChanged("sales", false),
+                }
               : null
           }
           intro={
@@ -399,6 +407,7 @@ export default async function ConversionsPage({
         <AddPart
           editable={editable}
           action={part("sales", true)}
+          added={partChanged("sales", true)}
           label="Add online sales"
           help="For a brand that also sells online: revenue and orders join its Overview and reports."
         />
@@ -408,7 +417,13 @@ export default async function ConversionsPage({
           id="leads"
           title="Leads"
           remove={
-            editable && sales ? { label: "Remove leads", action: part("leads", false) } : null
+            editable && sales
+              ? {
+                  label: "Remove leads",
+                  action: part("leads", false),
+                  removed: partChanged("leads", false),
+                }
+              : null
           }
           intro={[
             leadEvents && leadEvents.chosen.length > 0
@@ -515,6 +530,7 @@ export default async function ConversionsPage({
         <AddPart
           editable={editable}
           action={part("leads", true)}
+          added={partChanged("leads", true)}
           label="Add leads"
           help="For a brand that also wins customers through form fills, calls or inquiries: leads and cost per lead join its Overview and reports."
         />

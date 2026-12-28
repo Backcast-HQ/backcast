@@ -1,4 +1,4 @@
-import { Badge, Button, Card } from "@backcast/ui";
+import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
@@ -11,6 +11,7 @@ import { pickLocale } from "../../../../../../lib/locale.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { revokeKey } from "./actions.ts";
+import { ButtonForm } from "../../../../../../components/action-forms.tsx";
 
 export const metadata: Metadata = { title: "API keys" };
 
@@ -138,18 +139,19 @@ function KeyCard({
             <span className="group-open:hidden">Revoke…</span>
             <span className="hidden group-open:inline">Keep it</span>
           </summary>
-          <form action={revokeKey} className="mt-3 flex flex-col gap-3">
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="keyId" value={k.keyId} />
+          <ButtonForm
+            action={revokeKey}
+            fields={{ slug, keyId: k.keyId }}
+            repeatable
+            className="mt-3 flex flex-col items-start gap-3"
+            label="Revoke key"
+            waiting="Revoking…"
+            button={{ variant: "danger", size: "sm", "aria-describedby": `${id}-revoke` }}
+          >
             <p id={`${id}-revoke`} className="text-sm text-text-2">
               Revoke “{k.name}”? Anything using it stops working at once. This can&apos;t be undone.
             </p>
-            <div>
-              <Button type="submit" variant="danger" size="sm" aria-describedby={`${id}-revoke`}>
-                Revoke key
-              </Button>
-            </div>
-          </form>
+          </ButtonForm>
         </details>
       ) : null}
     </Card>
