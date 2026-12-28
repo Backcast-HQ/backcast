@@ -39,6 +39,7 @@ import { outsideRecipients, pluginEmails } from "./plugin-emails.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
 import { setupCode } from "./setup-code.ts";
+import { ssoDomains, ssoProviders } from "./sso.ts";
 import { sessionHandoffs, workspaceSessions } from "./workspace-sessions.ts";
 import { workspaceDeletions } from "./workspace-deletions.ts";
 import { rawLiveIdListings, rawLiveIds, rawRecords } from "./raw.ts";
@@ -148,6 +149,7 @@ export * from "./release-check.ts";
 export * from "./setup-code.ts";
 export * from "./workspace-deletions.ts";
 export * from "./workspace-sessions.ts";
+export * from "./sso.ts";
 export * from "./raw.ts";
 export * from "./reports.ts";
 export * from "./wh.ts";
@@ -174,6 +176,8 @@ export const allTables = {
   operateAsSessions,
   workspaceSessions,
   sessionHandoffs,
+  ssoProviders,
+  ssoDomains,
   sessions,
   accounts,
   verifications,

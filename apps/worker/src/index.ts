@@ -16,6 +16,7 @@ import {
   auditServices,
   connect,
   customHostMatcher,
+  ssoServices,
   DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
   finishSyncRun,
@@ -261,6 +262,8 @@ startPlugins(
       () => db.tenant,
       () => system,
     ),
+    // Workspaces' identity providers (ADR 0064), as backcast_system.
+    sso: ssoServices(() => system, audit.system, plugin.name),
     // Email through the core's setup, as backcast_system.
     mail: pluginMailServices(
       {
