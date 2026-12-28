@@ -118,6 +118,12 @@ test("one sign-in on the shared host opens a workspace on its own subdomain", as
   await expect(page.getByRole("heading", { level: 1, name: "Add a brand" })).toBeVisible();
   await expect(page).toHaveURL(`${workspace("acme")}/brands/new`);
 
+  // A page that isn't there keeps the workspace's menu, and its way back is this host's own.
+  const missing = await page.goto(`${workspace("acme")}/no-such-page`);
+  expect(missing?.status()).toBe(404);
+  await page.getByRole("link", { name: "Go to this workspace's brands" }).click();
+  await expect(page).toHaveURL(`${workspace("acme")}/`);
+
   // An old /w/<slug> link goes to the workspace's host, from the shared host or another's.
   await page.goto(`${shared}/w/acme/brands/new`);
   await expect(page).toHaveURL(`${workspace("acme")}/brands/new`);
@@ -129,7 +135,7 @@ test("a workspace's host refuses someone who isn't in it, and says nothing more"
   page,
   baseURL,
 }) => {
-  const { workspace } = hosts(baseURL);
+  const { shared, workspace } = hosts(baseURL);
   await signUpOrIn(page);
   // beta exists, but the owner isn't a member.
   await asSystem((client) =>
@@ -140,9 +146,20 @@ test("a workspace's host refuses someone who isn't in it, and says nothing more"
   const beta = await page.goto(`${workspace("beta")}/`);
   expect(beta?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Brands" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+  const said = await page.getByRole("main").innerText();
   // The same answer as a workspace that doesn't exist.
   const nobody = await page.goto(`${workspace("nobody-here")}/`);
   expect(nobody?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+  expect(await page.getByRole("main").innerText()).toBe(said);
+  // The way out is the shared host's list, from the setting the server started with: this host's
+  // own "/" is the page that wasn't found.
+  const out = page.getByRole("link", { name: "Go to your workspaces" });
+  await expect(out).toHaveAttribute("href", `${shared}/?all`);
+  await out.click();
+  await expect(page).toHaveURL(`${shared}/?all`);
+  await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
   // A host no workspace could have: a plain 404, not the sign-in page.
   const deep = await page.goto(`${workspace("a.b")}/`);
   expect(deep?.status()).toBe(404);

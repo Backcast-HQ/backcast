@@ -10,6 +10,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { NONCE_HEADER } from "../lib/security-headers.ts";
+import { ThemeOnMount } from "../components/theme-on-mount.tsx";
 import { THEME_COLORS, THEME_SCRIPT } from "../lib/theme.ts";
 
 export const metadata: Metadata = {
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="min-h-dvh bg-canvas text-text">
         {children}
         <FocusKeeper />
+        <ThemeOnMount />
       </body>
     </html>
   );

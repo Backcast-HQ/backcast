@@ -15,7 +15,8 @@ import {
   type MembershipRole,
 } from "@backcast/db";
 import { isClient } from "../clients.ts";
-import { inWorkspace, type WorkspaceContext } from "../workspace.ts";
+import { cache } from "react";
+import { inWorkspace, requireWorkspace, type WorkspaceContext } from "../workspace.ts";
 import { readCheck, readDrafts, type ChatMessage } from "./chat.ts";
 
 /** What the launcher needs before it opens: the brand, and whether the assistant is set up. */
@@ -49,6 +50,13 @@ export function chatMessage(m: AiMessage): ChatMessage {
       : {}),
   };
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `loadAssistantLauncher` for an address, once per request: the tab's title and the layout share it. */
+export const launcherFor = cache(async (slug: string, brandId: string) =>
+  UUID.test(brandId) ? loadAssistantLauncher(await requireWorkspace(slug), brandId) : null,
+);
 
 /**
  * The launcher, or null when the brand isn't in the workspace. For a client (ADR 0060) it has the

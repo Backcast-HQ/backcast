@@ -129,7 +129,10 @@ The menu has three parts, the same in the sidebar and the phone panel:
 
 The brand open is the one in the URL; nothing else remembers it, so any link to a brand's page
 shows that brand. A brand page's heading carries the brand's name over the page's, so the page
-says where you are without the menu open. There are no breadcrumbs. Screens:
+says where you are without the menu open, and the tab does too: "Overview · <brand> · Backcast",
+or the workspace's name on its own pages, from the layouts' `namedTitle` (`lib/page-title.ts`), so a
+page's `metadata.title` is only its own name (Brands and Overview, in the layouts' own folders, use
+`ownTitle`). There are no breadcrumbs. Screens:
 `docs/screenshots/brand-menu-*` and `brand-switcher-*`.
 
 A page header's buttons (`PageHeader`'s `actions`) are the kit's small `Button` (`size="sm"`, 32
@@ -179,6 +182,17 @@ A workspace a host has made read only (`workspaceAccess`) shows the host's messa
 Every server action that changes a workspace is wrapped in `workspaceAction`
 (`lib/workspace-action.ts`). There it answers with that message instead of running; a new action
 that isn't wrapped fails `test/workspace-actions.test.ts`.
+
+## Not found and errors
+
+`app/not-found.tsx` answers any address that isn't a page, and a workspace the person isn't in.
+`w/[slug]/not-found.tsx` does the same beside the workspace's menu, for a brand, report or anything
+else that isn't there (`[...rest]/page.tsx` sends unknown addresses to it). Each is one page with one
+sentence whatever the reason, so it never says whether something exists: call `notFound()`, never a
+page that explains. `error.tsx`, at the root, in a workspace and for share and unsubscribe links, offers **Try
+again** and a way out, and never shows the error, which stays in the server's log;
+`global-error.tsx` stands in when the root layout fails. They're `MessagePage` and `Message`
+(`components/message-page.tsx`). Screens: `docs/screenshots/not-found-*` and `error-workspace-*`.
 
 ## Signing in
 

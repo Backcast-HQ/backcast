@@ -43,7 +43,14 @@ import {
   revokeInvite,
 } from "./actions.ts";
 
-export const metadata: Metadata = { title: "Members" };
+export async function generateMetadata({
+  params,
+}: PageProps<"/w/[slug]/settings/members">): Promise<Metadata> {
+  const { slug } = await params;
+  const ctx = await requireWorkspace(slug).catch(() => null);
+  // A client's page is their own, and named so in the menu.
+  return { title: ctx && isClient(ctx.workspace.role) ? "Your access" : "Members" };
+}
 
 /**
  * The workspace's people. Owners and admins invite by email, in a dialog that shows the link to

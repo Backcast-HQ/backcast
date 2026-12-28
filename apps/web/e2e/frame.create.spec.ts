@@ -116,6 +116,7 @@ test("a host's frame replaces Backcast's on a share link and for a client, and n
     await useTheme(them, theme);
     await them.goto(`/w/${slug}/b/${brandId}`);
     await expect(them.getByRole("heading", { level: 1, name: "Acorn Tea" })).toBeVisible();
+    await expect(them).toHaveTitle("Overview · Acorn Tea · Example Agency");
     await expectAccessible(them);
     await screenshot(them, info, `frame-client-${theme}`, { fullPage: false });
   }

@@ -20,12 +20,21 @@ import { workspaceAccess } from "../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
 import { sharedUrl, workspaceDomain, workspacePath } from "../../../../lib/workspace-hosts.ts";
 import { workspaceNav } from "../../../../lib/workspace-nav.ts";
+import { namedTitle } from "../../../../lib/page-title.ts";
 import { deletionDate } from "../../../../lib/workspace-deletion-copy.ts";
 
-/** In a host's frame (ADR 0063), a client's tabs name whose app it is, not Backcast. */
+/**
+ * A workspace's pages name it in the tab, "Health · Acme · Backcast", and a brand's name the brand
+ * instead (its own layout). Each page says only its own part. In a host's frame (ADR 0063), a
+ * client's tabs name whose app it is, not Backcast.
+ */
 export async function generateMetadata({ params }: LayoutProps<"/w/[slug]">): Promise<Metadata> {
-  const name = await frameTitle((await params).slug);
-  return name ? { title: { default: name, template: `%s · ${name}` } } : {};
+  const { slug } = await params;
+  // Read once per request, with the layout and the page. Not theirs: the page says it's not found.
+  const ctx = await requireWorkspace(slug).catch(() => null);
+  if (!ctx) return {};
+  const frame = await frameTitle(slug);
+  return { title: frame ? namedTitle(frame, null) : namedTitle(ctx.workspace.name) };
 }
 
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
