@@ -159,7 +159,7 @@ test("an address goes to its organization's sign-in, and comes back to that work
   await page.goto(`${shared}/?all`);
   await expect(page).toHaveURL(`${own}/`);
   await page.goto(`${shared}/workspaces/new`);
-  await expect(page.getByText("404")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
 
   // Signing out on the workspace's host ends it on the shared one.
   await page.goto(`${own}/`);

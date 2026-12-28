@@ -137,7 +137,11 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
   await expect(them.getByRole("heading", { name: "No social accounts yet" })).toBeVisible();
   await expect(them.getByRole("link", { name: "Add a connection" })).toHaveCount(0);
 
-  // Everything else is as if it weren't there: the other brand, and every page of the team's.
+  // Everything else is as if it weren't there: the other brand, and every page of the team's. They
+  // read word for word as an address that never was, and nothing sent names the other brand.
+  await them.goto(`/w/${slug}/no-such-page`);
+  const nowhere = await them.getByRole("main").innerText();
+  await expectAccessible(them);
   for (const closed of [
     path(birch),
     path(birch, "/reports"),
@@ -161,8 +165,12 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
       "settings/workspace",
     ].map((sub) => `/w/${slug}/${sub}`),
   ]) {
-    await them.goto(closed);
-    await expect(them.getByRole("heading", { level: 1 }), closed).toHaveText("404");
+    const res = await them.goto(closed);
+    expect(res?.status(), closed).toBe(404);
+    expect((await res?.text()) ?? "", closed).not.toContain("Birch");
+    await expect(them.getByRole("heading", { level: 1 }), closed).toHaveText("Page not found");
+    await expect(them, closed).toHaveTitle("Page not found · Backcast");
+    expect(await them.getByRole("main").innerText(), closed).toBe(nowhere);
   }
 
   await them.goto(`/w/${slug}/settings/members`);

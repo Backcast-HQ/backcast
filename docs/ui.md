@@ -180,6 +180,17 @@ Every server action that changes a workspace is wrapped in `workspaceAction`
 (`lib/workspace-action.ts`). There it answers with that message instead of running; a new action
 that isn't wrapped fails `test/workspace-actions.test.ts`.
 
+## Not found and errors
+
+`app/not-found.tsx` answers any address that isn't a page, and a workspace the person isn't in.
+`w/[slug]/not-found.tsx` does the same beside the workspace's menu, for a brand, report or anything
+else that isn't there (`[...rest]/page.tsx` sends unknown addresses to it). Each is one page with one
+sentence whatever the reason, so it never says whether something exists: call `notFound()`, never a
+page that explains. `error.tsx`, at the root, in a workspace and for share and unsubscribe links, offers **Try
+again** and a way out, and never shows the error, which stays in the server's log;
+`global-error.tsx` stands in when the root layout fails. They're `MessagePage` and `Message`
+(`components/message-page.tsx`). Screens: `docs/screenshots/not-found-*` and `error-workspace-*`.
+
 ## Signing in
 
 Email and password, on Better Auth (ADR 0007). The first person to sign up sets up the install;

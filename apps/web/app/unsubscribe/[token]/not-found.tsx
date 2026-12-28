@@ -1,3 +1,4 @@
+import { NotFoundTitle } from "../../../components/not-found-title.tsx";
 import { UnsubscribeFrame } from "../../../components/unsubscribe-frame.tsx";
 
 /** Any unsubscribe link that isn't one: mistyped, cut short, or for a workspace that's gone. */
@@ -8,6 +9,7 @@ export default function UnsubscribeNotFound() {
         It may have been copied only in part. Open the link in the email itself, or reply to whoever
         sent it and ask them to stop.
       </p>
+      <NotFoundTitle title="Link not found" />
     </UnsubscribeFrame>
   );
 }

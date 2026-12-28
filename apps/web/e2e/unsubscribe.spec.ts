@@ -58,5 +58,7 @@ test("a link that isn't one says so, and stops nothing", async ({ page, request 
   const token = `${"a".repeat(16)}_${"b".repeat(43)}`;
   expect((await page.goto(`/unsubscribe/${token}`))?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This link doesn't work");
+  await expect(page).toHaveTitle("Link not found · Backcast");
+  await expectAccessible(page);
   expect((await request.post(`/api/unsubscribe/${token}`)).status()).toBe(404);
 });
