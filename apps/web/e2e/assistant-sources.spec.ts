@@ -42,7 +42,7 @@ async function setUpSumModel(page: Page) {
   await form.getByLabel("Base URL").fill(fake.baseUrl);
   await form.getByLabel("Model").fill("e2e-sum");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(toast(page)).toHaveText("Saved the AI settings.");
+  await expect(toast(page)).toHaveText("AI settings saved.");
 }
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {

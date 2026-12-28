@@ -122,7 +122,7 @@ test.describe("assistant", () => {
       await settings.getByLabel("Base URL").fill(fake.baseUrl);
       await settings.getByLabel("Model").fill("local-model");
       await settings.getByRole("button", { name: "Save" }).click();
-      await expect(toast(page)).toHaveText("Saved the AI settings.");
+      await expect(toast(page)).toHaveText("AI settings saved.");
 
       await page.goto(BRAND);
       await page.getByRole("button", { name: "Assistant", exact: true }).click();

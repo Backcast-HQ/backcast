@@ -1,11 +1,11 @@
 "use client";
 
 import { Alert, Badge, Button, Select } from "@backcast/ui";
-import { useActionState } from "react";
 import {
   mapAccountsAction,
   type MapFormState,
 } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 export interface MappableAccount {
   id: string;
@@ -34,10 +34,10 @@ export function AccountMapper({
   loginId: string;
   accounts: readonly MappableAccount[];
 }) {
-  const [state, action, pending] = useActionState<MapFormState, FormData>(mapAccountsAction, {});
+  const { state, pending, form } = useFormAction<MapFormState>(mapAccountsAction);
   const done = state.results?.filter((r) => r.ok).length ?? 0;
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="loginId" value={loginId} />
       {state.error ? (

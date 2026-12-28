@@ -1,18 +1,8 @@
 "use client";
 
 import { LOCAL_PRESETS, PROVIDER_COPY, PROVIDERS, type Provider } from "@backcast/ai/catalog";
-import {
-  Alert,
-  Button,
-  Field,
-  Icon,
-  Input,
-  Modal,
-  ModalButtons,
-  Select,
-  useToast,
-} from "@backcast/ui";
-import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
+import { Alert, Button, Field, Icon, Input, Modal, ModalButtons, Select } from "@backcast/ui";
+import { useId, useRef, useState } from "react";
 import {
   removeAi,
   saveAi,
@@ -20,6 +10,9 @@ import {
   type SaveState,
 } from "../app/(app)/w/[slug]/settings/ai/actions.ts";
 import type { AiField } from "../lib/ai-forms.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
+import type { TestState } from "../lib/ai-settings.ts";
 
 /** The saved settings as the page may show them: never the key, only whether one is saved. */
 export interface SavedAi {
@@ -32,7 +25,6 @@ export interface SavedAi {
 
 /** Sets up or changes the workspace's AI provider, in a dialog. */
 export function AiSettingsButton({ slug, saved }: { slug: string; saved: SavedAi | null }) {
-  const toast = useToast();
   return (
     <Modal
       title={saved ? "Change the AI provider" : "Set up the AI assistant"}
@@ -43,17 +35,7 @@ export function AiSettingsButton({ slug, saved }: { slug: string; saved: SavedAi
         </Button>
       )}
     >
-      {(close) => (
-        <SettingsForm
-          slug={slug}
-          saved={saved}
-          onSaved={() => {
-            toast("Saved the AI settings.");
-            close();
-          }}
-          onCancel={close}
-        />
-      )}
+      {(close) => <SettingsForm slug={slug} saved={saved} close={close} />}
     </Modal>
   );
 }
@@ -61,28 +43,33 @@ export function AiSettingsButton({ slug, saved }: { slug: string; saved: SavedAi
 function SettingsForm({
   slug,
   saved,
-  onSaved,
-  onCancel,
+  close,
 }: {
   slug: string;
   saved: SavedAi | null;
-  onSaved: () => void;
-  onCancel: () => void;
+  close: () => void;
 }) {
-  const [state, save, saving] = useActionState<SaveState, FormData>(saveAi, {});
-  const [test, runTest, testing] = useActionState(testAi, {});
+  // One form with two buttons, so each is sent by hand and the form shows whichever answered last.
+  const {
+    state,
+    pending: saving,
+    send: save,
+  } = useFormAction<SaveState>(saveAi, { errors: "page", onDone: close });
+  const {
+    state: test,
+    pending: testing,
+    send: runTest,
+  } = useFormAction<TestState>(testAi, { errors: "page" });
   const [provider, setProvider] = useState<Provider>(saved?.provider ?? "anthropic");
-  // The form is sent from handlers rather than its `action`, so React doesn't reset it after
-  // Test connection and lose what was typed before Save.
   const formRef = useRef<HTMLFormElement>(null);
   // Which ran last, so an older save's error doesn't outlive a newer test, or the other way.
   const [last, setLast] = useState<"save" | "test" | null>(null);
-  const send = (which: "save" | "test", action: (form: FormData) => void) => {
+  const submit = (which: "save" | "test") => {
     const form = formRef.current;
     if (!form || !form.reportValidity()) return;
     const data = new FormData(form);
     setLast(which);
-    startTransition(() => action(data));
+    (which === "save" ? save : runTest)(data);
   };
   const [baseUrl, setBaseUrl] = useState(saved?.baseUrl ?? "");
   const [model, setModel] = useState(saved?.model ?? "");
@@ -99,9 +86,6 @@ function SettingsForm({
     errorField === field
       ? { "aria-invalid": true as const, "aria-describedby": `${id(field)}-error` }
       : { "aria-describedby": `${id(field)}-help` };
-  useEffect(() => {
-    if (state.saved) onSaved();
-  }, [state]);
   // A saved key stays only while the provider and base URL do.
   const keepsKey =
     saved?.hasKey === true &&
@@ -114,7 +98,7 @@ function SettingsForm({
       ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
-        send("save", save);
+        submit("save");
       }}
       className="flex flex-col gap-4"
       aria-label="AI provider settings"
@@ -252,15 +236,10 @@ function SettingsForm({
         ) : null}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => send("test", runTest)}
-          pending={busy}
-        >
+        <Button type="button" variant="secondary" onClick={() => submit("test")} pending={busy}>
           {testing ? "Testing…" : "Test connection"}
         </Button>
-        <ModalButtons onCancel={onCancel} busy={saving}>
+        <ModalButtons onCancel={close} busy={saving}>
           <Button type="submit" pending={busy}>
             {saving ? "Saving…" : "Save"}
           </Button>
@@ -272,46 +251,47 @@ function SettingsForm({
 
 /** Turns the assistant off, after a confirmation that says what that means. */
 export function RemoveAiButton({ slug }: { slug: string }) {
-  const descId = useId();
-  const toast = useToast();
-  // A refusal stays in the dialog, as an alert: the toast is for what was done.
-  const [error, setError] = useState<string | null>(null);
-  const remove = (close: () => void) => async (form: FormData) => {
-    const outcome = await removeAi(form);
-    if (outcome.error) {
-      setError(outcome.error);
-      return;
-    }
-    setError(null);
-    close();
-    toast("Removed the AI settings.");
-    setTimeout(() => document.getElementById("ai-heading")?.focus(), 50);
-  };
   return (
     <Modal
       title="Remove the AI settings?"
-      onClosed={() => setError(null)}
       trigger={(open) => (
         <Button variant="ghost" size="sm" onClick={open} className="text-danger hover:bg-danger-bg">
           Remove
         </Button>
       )}
     >
-      {(close) => (
-        <form action={remove(close)} className="flex flex-col gap-4">
-          <input type="hidden" name="slug" value={slug} />
-          <p id={descId} className="text-sm text-text-2">
-            The assistant stops answering in this workspace, and the saved key is deleted.
-            People&apos;s saved conversations stay.
-          </p>
-          {error ? <Alert tone="danger">{error}</Alert> : null}
-          <ModalButtons onCancel={close}>
-            <Button type="submit" variant="danger" aria-describedby={descId}>
-              Remove settings
-            </Button>
-          </ModalButtons>
-        </form>
-      )}
+      {(close) => <RemoveForm slug={slug} close={close} />}
     </Modal>
+  );
+}
+
+function RemoveForm({ slug, close }: { slug: string; close: () => void }) {
+  const descId = useId();
+  const { state, pending, form } = useFormAction<ActionResult>(removeAi, {
+    // The button that opened this goes with the settings, so focus goes to the card's heading.
+    onDone: () => {
+      close();
+      setTimeout(() => document.getElementById("ai-heading")?.focus(), 50);
+    },
+    repeatable: true,
+  });
+  return (
+    <form {...form} className="flex flex-col gap-4">
+      <input type="hidden" name="slug" value={slug} />
+      <p id={descId} className="text-sm text-text-2">
+        The assistant stops answering in this workspace, and the saved key is deleted. People&apos;s
+        saved conversations stay.
+      </p>
+      {state.error ? (
+        <Alert tone="danger" role="alert">
+          {state.error}
+        </Alert>
+      ) : null}
+      <ModalButtons onCancel={close}>
+        <Button type="submit" variant="danger" pending={pending} aria-describedby={descId}>
+          {pending ? "Removing…" : "Remove settings"}
+        </Button>
+      </ModalButtons>
+    </form>
   );
 }

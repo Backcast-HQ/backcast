@@ -66,7 +66,7 @@ async function setUpDraftModel(page: Page) {
   await form.getByLabel("Base URL").fill(fake.baseUrl);
   await form.getByLabel("Model").fill("e2e-draft");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(toast(page)).toHaveText("Saved the AI settings.");
+  await expect(toast(page)).toHaveText("AI settings saved.");
 }
 
 /** Asks the assistant on the brand's page, and waits for the answer. */

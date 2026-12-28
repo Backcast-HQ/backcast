@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   regenerateMcpKeyAction,
   turnOnMcpAction,
@@ -10,6 +10,7 @@ import {
 import { MCP_DOCS, mcpClientSetups } from "../lib/mcp-setup.ts";
 import { ScopeFields } from "./api-key-form.tsx";
 import { useCopy } from "../lib/use-copy.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 type Brands = readonly { id: string; name: string }[];
 
@@ -57,20 +58,21 @@ function KeyDialog({
   );
 }
 
-/** Reports a made key and the sending state up to the dialog. */
-function useMadeKey(
-  state: McpKeyState,
-  pending: boolean,
+/** A form that makes a key: hands the key, and that it's on its way, up to the dialog. */
+function useKeyForm(
+  action: (prev: McpKeyState, form: FormData) => Promise<McpKeyState>,
   onSending: (sending: boolean) => void,
   onMade: (token: string) => void,
 ) {
+  const sent = useFormAction<McpKeyState>(action);
   useEffect(() => {
-    onSending(pending);
-  }, [pending]);
+    onSending(sent.pending);
+  }, [sent.pending]);
+  // Handed up with the refreshed page behind the dialog, which has its new state by then.
   useEffect(() => {
-    if (state.token) onMade(state.token);
-    // Only a new answer reports a key, never a new onMade.
-  }, [state]);
+    if (sent.state.token) onMade(sent.state.token);
+  }, [sent.state]);
+  return sent;
 }
 
 /**
@@ -143,14 +145,13 @@ function TurnOnForm({
   onSending: (sending: boolean) => void;
   onMade: (token: string) => void;
 }) {
-  const [state, action, pending] = useActionState<McpKeyState, FormData>(turnOnMcpAction, {});
-  useMadeKey(state, pending, onSending, onMade);
+  const { state, pending, form } = useKeyForm(turnOnMcpAction, onSending, onMade);
   const invalid = (field: "scope" | "visibility") =>
     state.field === field
       ? { "aria-invalid": true as const, "aria-describedby": "mcp-form-error" }
       : {};
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Turn on MCP">
+    <form {...form} className="flex flex-col gap-4" aria-label="Turn on MCP">
       {state.error ? (
         <Alert tone="danger" role="alert" id="mcp-form-error">
           {state.error}
@@ -202,13 +203,9 @@ function RegenerateForm({
   onSending: (sending: boolean) => void;
   onMade: (token: string) => void;
 }) {
-  const [state, action, pending] = useActionState<McpKeyState, FormData>(
-    regenerateMcpKeyAction,
-    {},
-  );
-  useMadeKey(state, pending, onSending, onMade);
+  const { state, pending, form } = useKeyForm(regenerateMcpKeyAction, onSending, onMade);
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Make a new MCP key">
+    <form {...form} className="flex flex-col gap-4" aria-label="Make a new MCP key">
       {state.error ? (
         <Alert tone="danger" role="alert">
           {state.error}

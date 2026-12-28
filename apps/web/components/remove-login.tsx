@@ -1,11 +1,9 @@
 "use client";
 
 import { Alert, Button } from "@backcast/ui";
-import { useActionState } from "react";
-import {
-  removeWorkspaceLoginAction,
-  type RemoveLoginState,
-} from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
+import { removeWorkspaceLoginAction } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
+import { quoted, type ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * Removes a workspace login after a second, explicit click, saying first which connections it would
@@ -30,10 +28,9 @@ export function RemoveLogin({
   /** The connections it's the only login of, each "<account> for <brand>". */
   leftWithout: readonly string[];
 }) {
-  const [state, action, pending] = useActionState<RemoveLoginState, FormData>(
-    removeWorkspaceLoginAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<ActionResult>(removeWorkspaceLoginAction, {
+    moved: `Login ${quoted(label)} removed.`,
+  });
   const id = `remove-login-${loginId}`;
   return (
     <details className="group">
@@ -43,7 +40,7 @@ export function RemoveLogin({
         </span>
         <span className="hidden group-open:inline">Cancel</span>
       </summary>
-      <form action={action} className="mt-2 flex flex-col gap-2">
+      <form {...form} className="mt-2 flex flex-col gap-2">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="loginId" value={loginId} />
         <div id={id} className="flex flex-col gap-2 text-sm text-text-2">

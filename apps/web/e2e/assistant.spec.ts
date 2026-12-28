@@ -44,7 +44,7 @@ async function setUpChatModel(page: Page) {
   await form.getByLabel("Base URL").fill(fake.baseUrl);
   await form.getByLabel("Model").fill("e2e-chat");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(toast(page)).toHaveText("Saved the AI settings.");
+  await expect(toast(page)).toHaveText("AI settings saved.");
 }
 
 const launcher = (page: Page) => page.getByRole("button", { name: "Assistant", exact: true });

@@ -25,10 +25,9 @@ import {
 import { getVault } from "../../../../../../lib/db.ts";
 import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { type ActionResult } from "../../../../../../lib/action-result.ts";
 
-export interface SaveState {
-  saved?: boolean;
-  error?: string;
+export interface SaveState extends ActionResult {
   field?: AiField;
 }
 
@@ -81,7 +80,7 @@ export const saveAi = workspaceAction(
         : { error: "Enter the API key.", field: "key" };
     }
     revalidatePath(`/w/${slug}/settings/ai`);
-    return { saved: true };
+    return { done: "AI settings saved." };
   },
 );
 
@@ -114,16 +113,17 @@ export const testAi = workspaceAction(
  * Turns the assistant off: removes the settings and the saved key. Owners and admins only. Says
  * why when it didn't, so the page never claims a removal that a refusal stopped.
  */
-export const removeAi = workspaceAction(asError, async function removeAi(form: FormData): Promise<{
-  error?: string;
-}> {
-  const slug = form.get("slug");
-  if (typeof slug !== "string" || !slug) notFound();
-  const ctx = await requireWorkspace(slug);
-  const outcome = await inWorkspace(ctx, async (tx, role) =>
-    canManageAi(role) ? removeAiSettings(tx, ctx.workspace.id) : ("forbidden" as const),
-  );
-  if (outcome === "forbidden") return { error: "Only owners and admins can remove AI settings." };
-  revalidatePath(`/w/${slug}/settings/ai`);
-  return {};
-});
+export const removeAi = workspaceAction(
+  asError,
+  async function removeAi(_prev: ActionResult, form: FormData): Promise<ActionResult> {
+    const slug = form.get("slug");
+    if (typeof slug !== "string" || !slug) notFound();
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, async (tx, role) =>
+      canManageAi(role) ? removeAiSettings(tx, ctx.workspace.id) : ("forbidden" as const),
+    );
+    if (outcome === "forbidden") return { error: "Only owners and admins can remove AI settings." };
+    revalidatePath(`/w/${slug}/settings/ai`);
+    return { done: "AI settings removed." };
+  },
+);
