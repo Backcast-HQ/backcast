@@ -153,6 +153,16 @@ describe("rendering", () => {
     expect(renderFeed(reversed)).toBe(renderFeed(roadmap));
   });
 
+  it("has no link in a heading, which the docs make a link of its own", () => {
+    const page = renderPage(roadmap);
+    const headings = page.split("\n").filter((line) => /^#{1,6} /.test(line));
+    expect(headings).toContain("### v0.10.0");
+    expect(headings.filter((line) => line.includes("]("))).toEqual([]);
+    expect(page).toContain(
+      "[v0.10.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.10.0)",
+    );
+  });
+
   it("says so when a stage is empty", () => {
     const page = renderPage(buildRoadmap({ issues: [], closedIssues: [], releases: [] }));
     expect(page.match(/Nothing here yet\./g)).toHaveLength(3);

@@ -56,16 +56,22 @@ Wanted, not yet scheduled.
 
 ## Recently shipped
 
-### [v0.10.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.10.0)
+### v0.10.0
+
+[v0.10.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.10.0)
 
 - Show which sheets feed each custom metric, and warn when one is summed.
 - Two optional host services: `brandAllowance` and `workspaceLinks`.
 
-### [v0.9.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0)
+### v0.9.0
+
+[v0.9.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0)
 
 - The sidebar fills the full height of every page.
 
-### [v0.8.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0)
+### v0.8.0
+
+[v0.8.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0)
 
 - Optional email verification for password sign-up.
 

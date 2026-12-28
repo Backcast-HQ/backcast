@@ -1211,8 +1211,8 @@ card read-only. The actions check the role on every call and go through `workspa
 
 ## Browser checks
 
-`pnpm --filter @backcast/web e2e` runs the Playwright specs in `apps/web/e2e`: axe (WCAG 2.1 A and
-AA) on each page at 375 px and 1280 px, light and dark. It uses the installed Google Chrome
+`pnpm --filter @backcast/web e2e` runs the Playwright specs in `apps/web/e2e`: axe (WCAG 2.1 and
+2.2, A and AA) on each page at 375 px and 1280 px, light and dark. It uses the installed Google Chrome
 (`E2E_CHANNEL` to change it) and starts `next dev` unless `E2E_BASE_URL` points at a running app.
 Set `SCREENSHOT_DIR` to an absolute path to save full-page screenshots for the PR.
 `docs/screenshots` holds the current set of every screen, named by screen, theme (where both are

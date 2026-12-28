@@ -188,7 +188,30 @@ export function toast(page: Page): Locator {
   return page.getByTestId("toast");
 }
 
-/** Fails on any WCAG 2.1 A or AA violation axe finds on the page as it stands. */
+/**
+ * Which of these targets are too small wherever the page is scrolled. axe measures the part of a
+ * target it can see, so one half under the bar at the top or foot of the screen, which the page
+ * scrolls behind, fails there and passes a few pixels on: each is brought to the middle and
+ * measured again.
+ */
+async function smallAnywhere(page: Page, targets: readonly string[]): Promise<string[]> {
+  const before = await page.evaluate(() => [scrollX, scrollY] as const);
+  const small: string[] = [];
+  for (const target of targets) {
+    await page
+      .locator(target)
+      .first()
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const { violations } = await new AxeBuilder({ page }).withRules(["target-size"]).analyze();
+    if (violations.some((v) => v.nodes.some((n) => n.target.join(" ") === target))) {
+      small.push(target);
+    }
+  }
+  await page.evaluate(([x, y]) => scrollTo({ left: x, top: y, behavior: "instant" }), before);
+  return small;
+}
+
+/** Fails on any WCAG 2.1 or 2.2 A or AA violation axe finds on the page as it stands. */
 export async function expectAccessible(page: Page): Promise<void> {
   // Every spec that checks a page's accessibility checks its Content-Security-Policy too.
   await expectNoPolicyViolations(page);
@@ -203,9 +226,14 @@ export async function expectAccessible(page: Page): Promise<void> {
     let last = "the page has no title";
     if (/\S/.test(await page.title())) {
       const { violations } = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
-      const summary = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
+      const summary: string[] = [];
+      for (const { id, nodes } of violations) {
+        const targets = nodes.map((n) => n.target.join(" "));
+        const failing = id === "target-size" ? await smallAnywhere(page, targets) : targets;
+        if (failing.length > 0) summary.push(`${id}: ${failing.join(", ")}`);
+      }
       if (summary.length === 0) return;
       last = summary.join("\n");
     }
