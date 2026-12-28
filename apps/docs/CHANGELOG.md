@@ -1,5 +1,81 @@
 # @backcast/docs
 
+## 0.23.0
+
+### Patch Changes
+
+- 1783de2: The outlines of fields and buttons are easier to see, in light and dark, and a few chart colors are
+  slightly deeper.
+- f5abc57: Code in the docs is readable in both themes, and a version under the roadmap's **On this page** jumps
+  to it instead of leaving for GitHub.
+- f336a9b: Adding a target, an engagement, a platform app and the like always says whether it worked, even when
+  the form had closed or the page had refreshed before the answer came. When there's no answer at all,
+  the form says so and keeps what you typed, instead of the page being replaced by an error.
+- 0c65fc2: A host's plugin can serve a workspace on a domain of its own (CR-27, ADR 0063). `customHost` says
+  whose domain a host is: it then opens that workspace's share links and no other's, and its pages.
+  `customOrigin` puts the workspace's share links, invitations, connection alerts and the links in a
+  plugin's email on the domain, and an unsubscribe link in it opens there. With no plugin, or for a host
+  no plugin knows, nothing changes.
+- ae6da7b: A host's plugin can put its own name, logo and footer around share links and the app as a client
+  sees it, and take "Powered by Backcast" off, with the `frame` host service (CR-27, ADR 0063). The
+  logo is fetched, checked and served by Backcast. With no plugin, both look as before.
+- 1e9b91a: People can sign in on a workspace's custom domain (CR-27, ADR 0063): they sign in on the shared host
+  and come back with a one-use token that works for two minutes, in that browser, on that domain. The
+  sign-in opens that workspace alone, and signing out on either host ends both. Migration 0126 adds
+  `session_handoffs`.
+- 5b3e8b9: Where a host turns the audit log on (CR-29, ADR 0061), changes to a workspace are recorded with who
+  made them, in the same transaction: members, invitations and roles, connections and logins, published
+  and deleted reports, share links, API keys, brands, and workspace, MCP and AI settings.
+- d12d462: A host can turn on an audit log per workspace (CR-29, ADR 0061). The new `auditLog` host service says
+  which workspaces keep one, `core.audit.list` reads it a page at a time and `core.audit.prune` deletes
+  what's older than the host keeps. `@backcast/db` exports the same read as `listAuditEvents(tx,
+filter)`, and `AUDIT_ACTIONS`, the list of actions. Migration 0119 adds `audit_events`, which the app
+  can add to and read, never change or delete. With no plugin, nothing is recorded.
+- 57cb494: Where a host turns the audit log on (CR-29, ADR 0061), it also records sign-ins, sign-outs and failed
+  sign-ins in every workspace the account is a member of, with the IP address (behind a trusted proxy)
+  and browser, and the start, opening and end of sessions as a member. `createAuth` takes `onSession`,
+  told when someone signs in or out.
+- 358afe5: A host's plugin can require a workspace's members to sign in through its identity provider, with the
+  `requireSso` host service (CR-30, ADR 0064). It holds for people already signed in. Owners keep their
+  password, and API and MCP keys go on working.
+- 796f1cf: People can sign in through a workspace's SAML identity provider, where a host's plugin offers it with
+  the `sso` host service (CR-30, ADR 0064). Sign-in then asks for an email address first. A provider
+  only ever opens its own workspace. With no plugin, signing in looks and works as before. Migration
+  0128 adds `sso_requests`, `membership_departures` and `users.made_by_provider`, and lets a sign-in held
+  to one workspace come from a provider.
+
+  Someone who leaves a workspace, or is removed, can only come back by invitation, and someone invited
+  gets their latest invitation's role and brands, or none if it ran out or was withdrawn. An account with
+  a way in of its own is signed in to once before a provider's sign-in joins it, and a browser signed in as someone else is
+  asked before it switches accounts.
+
+- 0dcaaf1: Making an owner or admin a member now revokes the invitations they sent that haven't been accepted. Until now those stayed open, so an admin who had invited a second address of their own as an admin could use it to become one again.
+
+  Security: an admin made a member could return as an admin through an invitation they had sent earlier. If you've changed someone's role to member, check **Waiting to join** on **Members** and revoke any invitation you don't recognize.
+
+- e2dad9c: Plugins can email people outside a workspace: up to 20 addresses at a time, in a brand's logo and accent, with a sender's name, a reply address and one PDF. Every copy has its own unsubscribe link, sends are limited per address, workspace and install, and the core keeps no address.
+- 98c3da3: Plugins can read a published report's values as plain data with `core.reports.run`: every page's modules with their titles, metrics, rows, comparisons and changes, as a share link's reader sees them.
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+- 085fdbf: Plugins can list a workspace's published reports (`core.reports.published`) and make and revoke share links to them (`core.shareLinks`). A plugin's link shows on the report's page with the plugin's name, where owners and admins copy or revoke it like any other. Run `backcast migrate` (0120).
+- f5abc57: Each version on the roadmap has a heading of its own, with a link to its release notes under it.
+- e1843ed: A share link opened with `?print=1` is laid out for a renderer to print: every page in order, in light colors, with the brand's logo and no controls, and `data-ready="true"` on the page's body once every chart has drawn. It also loads at the web app's address inside your own network when the public address is https. A chart whose code can't load now says so instead of staying blank.
+- 0105835: Only owners and admins share a note, or change or delete a shared one, as with shared targets and share links: a shared note shows to anyone the brand reports to. Members still write, change and delete internal notes. Notes members shared before this stay shared.
+- cd3c8cb: A Google or Microsoft sign-in for an address that already has an account can be held, for fifteen
+  minutes and in the one browser, until the person enters the account's password or shows the address is
+  theirs (ADR 0065). Off until the page for it is there. Better Auth's own routes for linking and
+  unlinking a provider, changing an address and resetting a password answer 404, and a sign-in that was
+  under way when the way in it used was taken away gets no session.
+
+  A Microsoft account whose address Microsoft doesn't vouch for no longer makes an account by itself,
+  whatever a plugin's `auth.allowSocialSignUp` says: the rule is asked only once the address is proven,
+  so its `emailVerified` is always true. An address from a provider that lowercasing would turn into
+  another one is refused.
+
+- 26ae5ec: A host can say how many syncs a workspace may run at once. The new optional `syncConcurrency` host
+  service answers a whole number from 1 to 10, for scheduled syncs and for the syncs and backfills
+  people start. The number is cut to three for each running worker, so one workspace leaves a slot for
+  others. With no plugin, or when the service fails, it's two, as before.
+
 ## 0.22.0
 
 ### Patch Changes

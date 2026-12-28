@@ -1,6 +1,6 @@
 {
   "name": "@backcast/report-run",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "description": "Runs a saved report through the semantic layer and puts its answers into rows and words",
   "license": "AGPL-3.0-only",

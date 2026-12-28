@@ -1,5 +1,72 @@
 # @backcast/auth
 
+## 0.23.0
+
+### Minor Changes
+
+- 57cb494: Where a host turns the audit log on (CR-29, ADR 0061), it also records sign-ins, sign-outs and failed
+  sign-ins in every workspace the account is a member of, with the IP address (behind a trusted proxy)
+  and browser, and the start, opening and end of sessions as a member. `createAuth` takes `onSession`,
+  told when someone signs in or out.
+- 7cc0e80: Asks a SAML identity provider to sign someone in, and checks what it answers (CR-30, ADR 0064), with
+  `@node-saml/node-saml` 5.2.0. Nothing uses it yet.
+- cd3c8cb: A Google or Microsoft sign-in for an address that already has an account can be held, for fifteen
+  minutes and in the one browser, until the person enters the account's password or shows the address is
+  theirs (ADR 0065). Off until the page for it is there. Better Auth's own routes for linking and
+  unlinking a provider, changing an address and resetting a password answer 404, and a sign-in that was
+  under way when the way in it used was taken away gets no session.
+
+  A Microsoft account whose address Microsoft doesn't vouch for no longer makes an account by itself,
+  whatever a plugin's `auth.allowSocialSignUp` says: the rule is asked only once the address is proven,
+  so its `emailVerified` is always true. An address from a provider that lowercasing would turn into
+  another one is refused.
+
+- 42d014f: Links that set a new password (ADR 0065): good once, for half an hour. The new password ends every
+  sign-in, on workspaces' own domains and through an identity provider too. Nothing makes one until the
+  page it opens is there. Migration 0131 adds `password_resets`.
+
+### Patch Changes
+
+- 796f1cf: People can sign in through a workspace's SAML identity provider, where a host's plugin offers it with
+  the `sso` host service (CR-30, ADR 0064). Sign-in then asks for an email address first. A provider
+  only ever opens its own workspace. With no plugin, signing in looks and works as before. Migration
+  0128 adds `sso_requests`, `membership_departures` and `users.made_by_provider`, and lets a sign-in held
+  to one workspace come from a provider.
+
+  Someone who leaves a workspace, or is removed, can only come back by invitation, and someone invited
+  gets their latest invitation's role and brands, or none if it ran out or was withdrawn. An account with
+  a way in of its own is signed in to once before a provider's sign-in joins it, and a browser signed in as someone else is
+  asked before it switches accounts.
+
+- eeb4712: A very long value can no longer slow down the patterns that clean up numbers, web addresses and order attribution. The one that mattered most checks an order's landing page for email addresses, since anyone who visits a store can choose that address.
+- Updated dependencies [ee707be]
+- Updated dependencies [4a5b411]
+- Updated dependencies [0c65fc2]
+- Updated dependencies [ae6da7b]
+- Updated dependencies [1e9b91a]
+- Updated dependencies [b3e8880]
+- Updated dependencies [5b3e8b9]
+- Updated dependencies [d12d462]
+- Updated dependencies [57cb494]
+- Updated dependencies [5e1ab64]
+- Updated dependencies [796f1cf]
+- Updated dependencies [0dcaaf1]
+- Updated dependencies [eeb4712]
+- Updated dependencies [bee1252]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [98c3da3]
+- Updated dependencies [e375ad7]
+- Updated dependencies [085fdbf]
+- Updated dependencies [8bb504e]
+- Updated dependencies [0105835]
+- Updated dependencies [af6e5b1]
+- Updated dependencies [42d014f]
+- Updated dependencies [f9ccffb]
+- Updated dependencies [26ae5ec]
+- Updated dependencies [cad34a6]
+  - @backcast/db@0.23.0
+  - @backcast/core@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes

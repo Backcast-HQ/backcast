@@ -1,5 +1,60 @@
 # @backcast/semantic
 
+## 0.23.0
+
+### Minor Changes
+
+- e3bccf7: A plugin can show every brand's Overview side by side. `core.query.portfolio`, and `portfolioRows`
+  in `@backcast/semantic`, give a row per brand the member can see: its headline numbers, each naming
+  its one source and equal to the brand's own page, its running targets with their pace, and what's
+  missing for want of an exchange rate.
+
+### Patch Changes
+
+- 4a5b411: A `client` role for people a team reports to (migration 0123): read-only, always held to some brands, and refused by every page and action that doesn't let clients in. A client sees their brands' Overview, published reports and social posts, with shared targets and notes only. A plugin's email to `members` goes to the team and never to clients, its `replyTo` can't be a client's address, and `core.query` and `core.goals` give a client their own brands with shared targets, whatever is asked for. Nothing in the app gives the role yet.
+- 2d78388: A plugin can read many brands at once. `core.query.run` gives one answer per brand the member named
+  can see, in one currency if asked, with each ratio's parts and whether a metric may be totaled.
+  `core.goals.progress` gives each brand's targets with the pace its own page shows.
+- eeb4712: A very long value can no longer slow down the patterns that clean up numbers, web addresses and order attribution. The one that mattered most checks an order's landing page for email addresses, since anyone who visits a store can choose that address.
+- 27aa587: The assistant's tools read as the person asking, held to the brands their membership gives, instead of as the workspace. `portfolioRows` refuses a transaction that wasn't opened with `withMember` for the user it names. A lookup shared by the whole workspace lists only the entries for values the brand has, to someone who can't see every brand, and the Posts tab offers only lookups on the brand's own sources.
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+- 4d4300f: A query inside Backcast can answer amounts in a currency other than the brand's own, converted at
+  each day's rate, and give each ratio's numerator and denominator. The public query API is unchanged.
+- 8bb504e: Internal: the code that runs a saved report and puts its answers into rows and words moves out of the web app into `@backcast/report-run`, so the worker can use it. Nothing changes on any page.
+- 349da19: How a target is doing, how a metric is named, and which sources a brand's Overview reads now live in
+  the semantic layer, where every reader can use them. Nothing on a page changes.
+- Updated dependencies [ee707be]
+- Updated dependencies [4a5b411]
+- Updated dependencies [0c65fc2]
+- Updated dependencies [ae6da7b]
+- Updated dependencies [1e9b91a]
+- Updated dependencies [b3e8880]
+- Updated dependencies [5b3e8b9]
+- Updated dependencies [d12d462]
+- Updated dependencies [57cb494]
+- Updated dependencies [5e1ab64]
+- Updated dependencies [796f1cf]
+- Updated dependencies [0dcaaf1]
+- Updated dependencies [eeb4712]
+- Updated dependencies [bee1252]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [98c3da3]
+- Updated dependencies [e375ad7]
+- Updated dependencies [085fdbf]
+- Updated dependencies [e3bccf7]
+- Updated dependencies [8bb504e]
+- Updated dependencies [0105835]
+- Updated dependencies [af6e5b1]
+- Updated dependencies [42d014f]
+- Updated dependencies [f9ccffb]
+- Updated dependencies [26ae5ec]
+- Updated dependencies [cad34a6]
+  - @backcast/db@0.23.0
+  - @backcast/core@0.23.0
+  - @backcast/reporting@0.23.0
+  - @backcast/goals@0.23.0
+  - @backcast/warehouse@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes

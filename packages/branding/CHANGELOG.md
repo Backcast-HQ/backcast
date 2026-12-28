@@ -1,5 +1,12 @@
 # @backcast/branding
 
+## 0.23.0
+
+### Patch Changes
+
+- 1783de2: The outlines of fields and buttons are easier to see, in light and dark, and a few chart colors are
+  slightly deeper.
+
 ## 0.22.0
 
 No changes in this release.

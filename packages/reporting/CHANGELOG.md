@@ -1,5 +1,19 @@
 # @backcast/reporting
 
+## 0.23.0
+
+### Patch Changes
+
+- e3bccf7: A plugin can show every brand's Overview side by side. `core.query.portfolio`, and `portfolioRows`
+  in `@backcast/semantic`, give a row per brand the member can see: its headline numbers, each naming
+  its one source and equal to the brand's own page, its running targets with their pace, and what's
+  missing for want of an exchange rate.
+- Updated dependencies [eeb4712]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [8bb504e]
+- Updated dependencies [cad34a6]
+  - @backcast/core@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes

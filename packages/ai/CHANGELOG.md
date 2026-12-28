@@ -1,5 +1,22 @@
 # @backcast/ai
 
+## 0.23.0
+
+### Minor Changes
+
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+
+### Patch Changes
+
+- 25c5278: Requests to platforms and AI providers go through undici 8, keeping to HTTP/1.1 as before. Running Backcast from source needs Node 22.19 or later; the Docker image already has it.
+- Updated dependencies [eeb4712]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [8bb504e]
+- Updated dependencies [25c5278]
+- Updated dependencies [cad34a6]
+  - @backcast/core@0.23.0
+  - @backcast/connectors-sdk@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes

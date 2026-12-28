@@ -1,5 +1,15 @@
 # @backcast/connector-http
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [eeb4712]
+- Updated dependencies [6b575a9]
+- Updated dependencies [25c5278]
+  - @backcast/connector-csv@0.23.0
+  - @backcast/connectors-sdk@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes

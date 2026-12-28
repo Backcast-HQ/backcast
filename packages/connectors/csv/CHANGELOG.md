@@ -1,5 +1,17 @@
 # @backcast/connector-csv
 
+## 0.23.0
+
+### Minor Changes
+
+- 6b575a9: Google Sheets connections have a size limit, as CSV files do: 50 MB a tab. Sheets and CSV files can also hold up to 100,000 different rows (day and text values) in any 90 days. Connecting a table past a limit says which one and what to do. If a connected table grows past it, its sync stops and the data already loaded stays.
+
+### Patch Changes
+
+- eeb4712: A very long value can no longer slow down the patterns that clean up numbers, web addresses and order attribution. The one that mattered most checks an order's landing page for email addresses, since anyone who visits a store can choose that address.
+- Updated dependencies [25c5278]
+  - @backcast/connectors-sdk@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes

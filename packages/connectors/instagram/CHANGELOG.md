@@ -1,5 +1,14 @@
 # @backcast/connector-instagram
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [25c5278]
+  - @backcast/connectors-sdk@0.23.0
+  - @backcast/connector-facebook-pages@0.23.0
+  - @backcast/connector-meta-ads@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes

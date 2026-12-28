@@ -1,5 +1,108 @@
 # @backcast/plugin-api
 
+## 0.23.0
+
+### Minor Changes
+
+- 2d78388: A plugin can read many brands at once. `core.query.run` gives one answer per brand the member named
+  can see, in one currency if asked, with each ratio's parts and whether a metric may be totaled.
+  `core.goals.progress` gives each brand's targets with the pace its own page shows.
+- 0c65fc2: A host's plugin can serve a workspace on a domain of its own (CR-27, ADR 0063). `customHost` says
+  whose domain a host is: it then opens that workspace's share links and no other's, and its pages.
+  `customOrigin` puts the workspace's share links, invitations, connection alerts and the links in a
+  plugin's email on the domain, and an unsubscribe link in it opens there. With no plugin, or for a host
+  no plugin knows, nothing changes.
+- ae6da7b: A host's plugin can put its own name, logo and footer around share links and the app as a client
+  sees it, and take "Powered by Backcast" off, with the `frame` host service (CR-27, ADR 0063). The
+  logo is fetched, checked and served by Backcast. With no plugin, both look as before.
+- d12d462: A host can turn on an audit log per workspace (CR-29, ADR 0061). The new `auditLog` host service says
+  which workspaces keep one, `core.audit.list` reads it a page at a time and `core.audit.prune` deletes
+  what's older than the host keeps. `@backcast/db` exports the same read as `listAuditEvents(tx,
+filter)`, and `AUDIT_ACTIONS`, the list of actions. Migration 0119 adds `audit_events`, which the app
+  can add to and read, never change or delete. With no plugin, nothing is recorded.
+- 5e1ab64: A host's plugin can register SAML identity providers for a workspace with `core.sso.register` and
+  `core.sso.remove`, in the web app and the worker (CR-30, ADR 0064). Nothing signs in through one yet.
+  Migration 0127 adds `sso_providers` and `sso_domains`.
+- 358afe5: A host's plugin can require a workspace's members to sign in through its identity provider, with the
+  `requireSso` host service (CR-30, ADR 0064). It holds for people already signed in. Owners keep their
+  password, and API and MCP keys go on working.
+- 796f1cf: People can sign in through a workspace's SAML identity provider, where a host's plugin offers it with
+  the `sso` host service (CR-30, ADR 0064). Sign-in then asks for an email address first. A provider
+  only ever opens its own workspace. With no plugin, signing in looks and works as before. Migration
+  0128 adds `sso_requests`, `membership_departures` and `users.made_by_provider`, and lets a sign-in held
+  to one workspace come from a provider.
+
+  Someone who leaves a workspace, or is removed, can only come back by invitation, and someone invited
+  gets their latest invitation's role and brands, or none if it ran out or was withdrawn. An account with
+  a way in of its own is signed in to once before a provider's sign-in joins it, and a browser signed in as someone else is
+  asked before it switches accounts.
+
+- bee1252: Give a person some of a workspace's brands, or invite someone you report to as a client, where a host plugin's new `memberScopes` service offers it. Owners change both under **Change access…** on the Members page, which revokes the keys and links the person made that then open more than they can. With no plugin the page looks as it did.
+- e2dad9c: Plugins can email people outside a workspace: up to 20 addresses at a time, in a brand's logo and accent, with a sender's name, a reply address and one PDF. Every copy has its own unsubscribe link, sends are limited per address, workspace and install, and the core keeps no address.
+- 98c3da3: Plugins can read a published report's values as plain data with `core.reports.run`: every page's modules with their titles, metrics, rows, comparisons and changes, as a share link's reader sees them.
+- e375ad7: Plugins can ask for a written summary of a published report (`core.ai.summarize`), with the workspace's own model and limits. It's always a draft: every number is checked against a fresh run of the report, and those that don't trace come back named for whoever approves it. Run `backcast migrate` (0124). The worker calls the model too, so set `BACKCAST_AI_EGRESS_ALLOW` there as on the web app (Compose and the quick start already do); it won't start on an entry it can't read.
+- 085fdbf: Plugins can list a workspace's published reports (`core.reports.published`) and make and revoke share links to them (`core.shareLinks`). A plugin's link shows on the report's page with the plugin's name, where owners and admins copy or revoke it like any other. Run `backcast migrate` (0120).
+- e3bccf7: A plugin can show every brand's Overview side by side. `core.query.portfolio`, and `portfolioRows`
+  in `@backcast/semantic`, give a row per brand the member can see: its headline numbers, each naming
+  its one source and equal to the brand's own page, its running targets with their pace, and what's
+  missing for want of an exchange rate.
+- 26ae5ec: A host can say how many syncs a workspace may run at once. The new optional `syncConcurrency` host
+  service answers a whole number from 1 to 10, for scheduled syncs and for the syncs and backfills
+  people start. The number is cut to three for each running worker, so one workspace leaves a slot for
+  others. With no plugin, or when the service fails, it's two, as before.
+
+### Patch Changes
+
+- 4a5b411: A `client` role for people a team reports to (migration 0123): read-only, always held to some brands, and refused by every page and action that doesn't let clients in. A client sees their brands' Overview, published reports and social posts, with shared targets and notes only. A plugin's email to `members` goes to the team and never to clients, its `replyTo` can't be a client's address, and `core.query` and `core.goals` give a client their own brands with shared targets, whatever is asked for. Nothing in the app gives the role yet.
+- cd3c8cb: A Google or Microsoft sign-in for an address that already has an account can be held, for fifteen
+  minutes and in the one browser, until the person enters the account's password or shows the address is
+  theirs (ADR 0065). Off until the page for it is there. Better Auth's own routes for linking and
+  unlinking a provider, changing an address and resetting a password answer 404, and a sign-in that was
+  under way when the way in it used was taken away gets no session.
+
+  A Microsoft account whose address Microsoft doesn't vouch for no longer makes an account by itself,
+  whatever a plugin's `auth.allowSocialSignUp` says: the rule is asked only once the address is proven,
+  so its `emailVerified` is always true. An address from a provider that lowercasing would turn into
+  another one is refused.
+
+- Updated dependencies [1783de2]
+- Updated dependencies [ee707be]
+- Updated dependencies [4a5b411]
+- Updated dependencies [2d78388]
+- Updated dependencies [0c65fc2]
+- Updated dependencies [ae6da7b]
+- Updated dependencies [1e9b91a]
+- Updated dependencies [b3e8880]
+- Updated dependencies [5b3e8b9]
+- Updated dependencies [d12d462]
+- Updated dependencies [57cb494]
+- Updated dependencies [5e1ab64]
+- Updated dependencies [7cc0e80]
+- Updated dependencies [796f1cf]
+- Updated dependencies [0dcaaf1]
+- Updated dependencies [eeb4712]
+- Updated dependencies [27aa587]
+- Updated dependencies [bee1252]
+- Updated dependencies [e2dad9c]
+- Updated dependencies [98c3da3]
+- Updated dependencies [e375ad7]
+- Updated dependencies [085fdbf]
+- Updated dependencies [e3bccf7]
+- Updated dependencies [4d4300f]
+- Updated dependencies [8bb504e]
+- Updated dependencies [0105835]
+- Updated dependencies [349da19]
+- Updated dependencies [af6e5b1]
+- Updated dependencies [cd3c8cb]
+- Updated dependencies [42d014f]
+- Updated dependencies [f9ccffb]
+- Updated dependencies [26ae5ec]
+- Updated dependencies [cad34a6]
+  - @backcast/branding@0.23.0
+  - @backcast/db@0.23.0
+  - @backcast/semantic@0.23.0
+  - @backcast/auth@0.23.0
+
 ## 0.22.0
 
 ### Patch Changes
