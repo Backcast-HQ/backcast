@@ -39,10 +39,12 @@ import { asError, workspaceAction } from "../../../../../../../lib/workspace-act
 import { sameMetric } from "../../../../../../../lib/metric-drafts.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
 
-export interface MetricActionResult {
-  error?: string;
-}
+export type MetricActionResult = ActionResult;
+
+/** Why a change can't be made, or what it did. */
+type Outcome = string | { done: string };
 
 /** What the builder previews as it's built: the key it would save as, or why it can't. */
 export type MetricPreview =
@@ -71,27 +73,28 @@ type Draft = z.infer<typeof Draft>;
 async function changeMetrics(
   slug: string,
   brandId: string,
-  change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<string | null>,
+  change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<Outcome>,
 ): Promise<MetricActionResult> {
   const ctx = await requireWorkspace(slug);
   if (typeof brandId !== "string" || !UUID.test(brandId)) {
     return { error: "This brand is gone or archived." };
   }
+  let outcome: Outcome;
   try {
-    const error = await inWorkspace(ctx, async (tx, role) => {
+    outcome = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change metrics.";
       if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
       return change(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id });
     });
-    if (error) return { error };
   } catch (error) {
     if (error instanceof CustomMetricError) {
       return { error: error.message };
     }
     throw error;
   }
+  if (typeof outcome === "string") return { error: outcome };
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-  return {};
+  return outcome;
 }
 
 /**
@@ -137,7 +140,7 @@ export const addMetric = workspaceAction(
         { ...who, brandId, metric: { key, label, direction, unit, definition } },
         checkCustomMetric,
       );
-      return null;
+      return { done: `Metric ${quoted(label)} added.` };
     });
   },
   { operateAs: "write" },
@@ -176,7 +179,7 @@ export const acceptMetricDraft = workspaceAction(
       );
       // Thrown, not returned: the metric just made rolls back with it.
       if (!accepted) throw new CustomMetricError(DRAFT_GONE);
-      return null;
+      return { done: `Metric ${quoted(label)} accepted and added.` };
     });
   },
   { operateAs: "write" },
@@ -214,7 +217,7 @@ export const addTemplateMetric = workspaceAction(
     if ("problem" in built) return { error: built.problem };
     return changeMetrics(slug, brandId, async (tx, who) => {
       await createCustomMetric(tx, { ...who, brandId, metric: built.metric }, checkCustomMetric);
-      return null;
+      return { done: `Metric ${quoted(label)} added.` };
     });
   },
   { operateAs: "write" },
@@ -241,7 +244,7 @@ export const editMetric = workspaceAction(
       if (!metric) return GONE;
       const edit = { label, direction, definition, unit };
       return (await updateCustomMetric(tx, metricId, who.userId, edit, checkCustomMetric))
-        ? null
+        ? { done: `Metric ${quoted(label)} saved.` }
         : GONE;
     });
   },
@@ -266,8 +269,11 @@ export const archiveMetric = workspaceAction(
   ): Promise<MetricActionResult> {
     if (typeof archived !== "boolean") return { error: BAD_DRAFT };
     return changeMetrics(slug, brandId, async (tx, who) => {
-      if (!(await ownMetric(tx, brandId, metricId))) return GONE;
-      return (await setCustomMetricArchived(tx, metricId, who.userId, archived)) ? null : GONE;
+      const metric = await ownMetric(tx, brandId, metricId);
+      if (!metric || !(await setCustomMetricArchived(tx, metricId, who.userId, archived))) {
+        return GONE;
+      }
+      return { done: `Metric ${quoted(metric.label)} ${archived ? "archived" : "restored"}.` };
     });
   },
   { operateAs: "write" },
@@ -286,8 +292,9 @@ export const removeMetric = workspaceAction(
     metricId: string,
   ): Promise<MetricActionResult> {
     return changeMetrics(slug, brandId, async (tx) => {
-      if (!(await ownMetric(tx, brandId, metricId))) return GONE;
-      return (await deleteCustomMetric(tx, metricId)) ? null : GONE;
+      const metric = await ownMetric(tx, brandId, metricId);
+      if (!metric || !(await deleteCustomMetric(tx, metricId))) return GONE;
+      return { done: `Metric ${quoted(metric.label)} deleted.` };
     });
   },
 );

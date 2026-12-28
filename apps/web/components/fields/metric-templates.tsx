@@ -1,18 +1,10 @@
 "use client";
 
-import {
-  Alert,
-  Button,
-  Field,
-  focusProblemNext,
-  Input,
-  Modal,
-  ModalButtons,
-  useToast,
-} from "@backcast/ui";
-import { useId, useState, useTransition } from "react";
+import { Alert, Button, Field, focusProblemNext, Input, Modal, ModalButtons } from "@backcast/ui";
+import { useId, useState, useEffect } from "react";
 import type { MetricActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
 import type { TemplateView } from "../../lib/metric-builder-data.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 type Save = (
   templateId: string,
@@ -151,13 +143,17 @@ function TemplateForm({
   onBusy: (busy: boolean) => void;
 }) {
   const id = useId();
-  const toast = useToast();
   const [label, setLabel] = useState(template.label);
   const [key, setKey] = useState(template.key);
   const [ticked, setTicked] = useState<string[]>(() => template.platforms.map((p) => p.key));
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
+  useEffect(() => {
+    onBusy(pending);
+    // It closes before the answer has settled, and mustn't open locked next time.
+    return () => onBusy(false);
+  }, [pending]);
   const problems = new Map<string, string>();
   if (label.trim() === "") problems.set("label", "Give it a name.");
   if (!KEY.test(key)) {
@@ -177,22 +173,9 @@ function TemplateForm({
     setTouched(true);
     setError(null);
     if (problems.size > 0) return;
-    onBusy(true);
-    startTransition(async () => {
-      let result: MetricActionResult;
-      try {
-        result = await save(template.id, { label: label.trim(), key, platforms: ticked });
-      } catch {
-        result = { error: "It wasn't saved. Try again." };
-      } finally {
-        onBusy(false);
-      }
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      toast(`${label.trim()} added.`);
-      close();
+    act(() => save(template.id, { label: label.trim(), key, platforms: ticked }), {
+      onError: setError,
+      onDone: close,
     });
   };
 

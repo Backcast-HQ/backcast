@@ -152,7 +152,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await editor.getByRole("checkbox", { name: /I checked the numbers in “Top 10 brand”/ }).check();
     await editor.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and added.`);
+    await expect(toast(page)).toHaveText(`Field “${label}” accepted and added.`);
     await expect(panel).toBeHidden();
     await expect(page).not.toHaveURL(/draft=/);
     await expect(page.getByRole("region", { name: label, exact: true })).toBeVisible();
@@ -197,7 +197,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(editor.getByLabel("Key", { exact: true })).toHaveValue(key);
     await expect(editor.getByLabel("Key", { exact: true })).toHaveAttribute("readonly", "");
     await editor.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and saved.`);
+    await expect(toast(page)).toHaveText(`Field “${label}” accepted and saved.`);
     await expect(panel).toBeHidden();
     await expect(page).not.toHaveURL(/draft=/);
     await card.getByText("2 rules").click();

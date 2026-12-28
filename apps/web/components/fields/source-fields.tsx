@@ -10,9 +10,8 @@ import {
   Modal,
   Select,
   useSwapFocus,
-  useToast,
 } from "@backcast/ui";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useState } from "react";
 import type {
   SavePickResult,
   SourceCatalogView,
@@ -24,6 +23,9 @@ import {
   type SourceCardView,
   type SourcePickView,
 } from "../../lib/source-fields.ts";
+import { unstable_rethrow } from "next/navigation";
+import { NO_ANSWER } from "../../lib/action-result.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 type Load = () => Promise<SourceCatalogView | { error: string }>;
 type Save = (draft: {
@@ -50,24 +52,11 @@ export function PickActions({
   /** Absent for a session that can't remove. */
   remove?: () => Promise<SourceFieldActionResult>;
 }) {
-  const toast = useToast();
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   const [confirming, setConfirming] = useState(false);
   const confirm = useSwapFocus(confirming);
-  const [error, setError] = useState<string | null>(null);
-  const run = (fn: () => Promise<SourceFieldActionResult>, done: string) =>
-    startTransition(async () => {
-      setError(null);
-      let result: SourceFieldActionResult;
-      try {
-        result = await fn();
-      } catch {
-        result = { error: "That didn't go through. Try again." };
-      }
-      if (result.error) return setError(result.error);
-      setConfirming(false);
-      toast(done);
-    });
+  const run = (fn: () => Promise<SourceFieldActionResult>) =>
+    act(fn, { onDone: () => setConfirming(false), repeatable: true });
   const paused = pick.status === "paused";
   return (
     <div className="flex flex-col gap-2">
@@ -81,7 +70,7 @@ export function PickActions({
             variant="danger"
             size="sm"
             pending={pending}
-            onClick={() => remove && run(remove, `${pick.label} removed.`)}
+            onClick={() => remove && run(remove)}
           >
             Remove
           </Button>
@@ -95,9 +84,7 @@ export function PickActions({
             variant="secondary"
             size="sm"
             pending={pending}
-            onClick={() =>
-              run(() => pause(!paused), paused ? `${pick.label} resumed.` : `${pick.label} paused.`)
-            }
+            onClick={() => run(() => pause(!paused))}
           >
             {paused ? "Resume" : "Pause"}
             <span className="sr-only"> {pick.label}</span>
@@ -115,11 +102,6 @@ export function PickActions({
           ) : null}
         </div>
       )}
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -173,7 +155,6 @@ function Picker({
   onBusy: (busy: boolean) => void;
 }) {
   const id = useId();
-  const toast = useToast();
   const [catalog, setCatalog] = useState<SourceCatalogView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -183,7 +164,12 @@ function Picker({
   const [account, setAccount] = useState(source.connections[0]?.id ?? "");
   const [refused, setRefused] = useState<{ connection: string; reason: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
+  useEffect(() => {
+    onBusy(pending);
+    // It closes before the answer has settled, and mustn't open locked next time.
+    return () => onBusy(false);
+  }, [pending]);
 
   useEffect(() => {
     let live = true;
@@ -222,45 +208,52 @@ function Picker({
     if (picked.length === 0) return setError("Pick a field first.");
     // One pick of the combination, or one per field.
     const groupsToSave = canCombine && together ? [picked] : picked.map((f) => [f]);
-    onBusy(true);
-    startTransition(async () => {
+    // Refusals, each with its account, stay in the dialog; what was added is a toast either way.
+    const saveAll = async (): Promise<SavePickResult> => {
       const missed: { connection: string; reason: string }[] = [];
       let saved = 0;
-      try {
-        for (const group of groupsToSave) {
-          const offering = intersect(group.map((f) => f.connections));
-          const connectionIds = several && !everyAccount ? [account] : offering;
-          if (connectionIds.length === 0) {
-            missed.push({
-              connection: source.name,
-              reason: `No one account offers ${group.map((f) => f.label).join(" and ")}.`,
-            });
-            continue;
-          }
-          const result = await save({
-            provider: source.provider,
-            fieldIds: group.map((f) => f.id),
-            connectionIds,
+      for (const group of groupsToSave) {
+        const offering = intersect(group.map((f) => f.connections));
+        const connectionIds = several && !everyAccount ? [account] : offering;
+        if (connectionIds.length === 0) {
+          missed.push({
+            connection: source.name,
+            reason: `No one account offers ${group.map((f) => f.label).join(" and ")}.`,
           });
-          saved += result.saved ?? 0;
-          missed.push(...(result.refused ?? []));
-          if (result.error && !result.refused) {
-            missed.push({ connection: source.name, reason: result.error });
-          }
+          continue;
         }
-      } catch {
-        missed.push({ connection: source.name, reason: "That didn't go through. Try again." });
-      } finally {
-        onBusy(false);
+        // One that gives no answer stops none of the others.
+        const result = await save({
+          provider: source.provider,
+          fieldIds: group.map((f) => f.id),
+          connectionIds,
+        }).catch((error: unknown): SavePickResult => {
+          unstable_rethrow(error);
+          return { error: NO_ANSWER.once };
+        });
+        saved += result.saved ?? 0;
+        missed.push(...(result.refused ?? []));
+        if (result.error && !result.refused) {
+          missed.push({ connection: source.name, reason: result.error });
+        }
       }
-      if (saved > 0)
-        toast(
-          saved === 1
-            ? "Field added. It backfills its last year now."
-            : `${saved} picks added. They backfill their last year now.`,
-        );
-      if (missed.length > 0) return setRefused(missed);
-      close();
+      return {
+        refused: missed,
+        ...(saved === 0
+          ? {}
+          : {
+              done:
+                saved === 1
+                  ? "Field added. Its last year is being backfilled."
+                  : `${saved} picks added. Their last year is being backfilled.`,
+            }),
+      };
+    };
+    act(saveAll, {
+      onDone: ({ refused: missed = [] }) => {
+        if (missed.length > 0) setRefused(missed);
+        else close();
+      },
     });
   };
 

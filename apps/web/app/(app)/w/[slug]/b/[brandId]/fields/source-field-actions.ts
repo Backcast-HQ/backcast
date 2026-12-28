@@ -45,10 +45,9 @@ import {
   requireWorkspace,
   type WorkspaceContext,
 } from "../../../../../../../lib/workspace.ts";
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
 
-export interface SourceFieldActionResult {
-  error?: string;
-}
+export type SourceFieldActionResult = ActionResult;
 
 /** A source's catalog, as the picker lists it. */
 export interface SourceCatalogView {
@@ -60,8 +59,7 @@ export interface SourceCatalogView {
 }
 
 /** What saving a pick on one or more connections did. */
-export interface SavePickResult {
-  error?: string;
+export interface SavePickResult extends ActionResult {
   /** How many connections it was saved on. */
   saved?: number;
   /** Connections it was refused on, each with the platform's or Backcast's reason. */
@@ -396,14 +394,17 @@ const resetFor = (provider: string): { resetStreams?: ResetStreams } => {
 async function changePick(
   slug: string,
   brandId: string,
-  fn: (tx: ScopedTx) => Promise<string | null>,
+  fn: (tx: ScopedTx) => Promise<string | { done: string }>,
 ): Promise<SourceFieldActionResult> {
-  const result = await guarded(slug, brandId, async (tx) => (await fn(tx)) ?? true);
+  const result = await guarded(slug, brandId, (tx) => fn(tx));
   if (typeof result === "string") return { error: result };
   const ctx = await requireWorkspace(slug);
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-  return {};
+  return result;
 }
+
+/** A pick by its fields' labels, as its card names it. */
+const pickName = (pick: FieldPick) => quoted(pick.fields.map((f) => f.label).join(" × "));
 
 /**
  * Pauses a pick (it stops landing and keeps its rows, which still answer) or resumes it,
@@ -430,7 +431,7 @@ export const pausePick = workspaceAction(
         paused,
         resetFor(own.provider),
       );
-      return done ? null : GONE;
+      return done ? { done: `${pickName(own.pick)} ${paused ? "paused" : "resumed"}.` } : GONE;
     });
   },
   { operateAs: "write" },
@@ -461,7 +462,7 @@ export const removePick = workspaceAction(
         own.pick.pickKey,
         resetFor(own.provider),
       );
-      return done ? null : GONE;
+      return done ? { done: `${pickName(own.pick)} removed.` } : GONE;
     });
   },
 );

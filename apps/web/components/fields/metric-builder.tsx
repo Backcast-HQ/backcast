@@ -10,7 +10,6 @@ import {
   Modal,
   ModalButtons,
   Select,
-  useToast,
 } from "@backcast/ui";
 import {
   CALCULATIONS,
@@ -18,7 +17,7 @@ import {
   type CustomMetricUnit,
 } from "@backcast/core/custom-metrics";
 import type { MetricNode } from "@backcast/core/custom-metrics";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useState } from "react";
 import type {
   MetricActionResult,
   MetricPreview,
@@ -43,6 +42,7 @@ import {
   type SourceDraft,
 } from "../../lib/metric-builder.ts";
 import { OPERATOR_LABELS } from "../../lib/fields.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 /** What the builder edits: nothing yet, or a custom metric. */
 export interface BuiltMetric {
@@ -181,7 +181,6 @@ function BuilderForm({
   onBusy: (busy: boolean) => void;
 }) {
   const id = useId();
-  const toast = useToast();
   const { options, sources } = choices;
   const [draft, setDraft] = useState<BuilderDraft>(() =>
     draftOfMetric(metric ?? start?.metric ?? null),
@@ -198,7 +197,12 @@ function BuilderForm({
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState<MetricPreview | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
+  useEffect(() => {
+    onBusy(pending);
+    // It closes before the answer has settled, and mustn't open locked next time.
+    return () => onBusy(false);
+  }, [pending]);
   const steps = metric ? draftSteps(metric.definition) !== null : true;
   const problems = builderProblems(draft, metric === null);
   const unitProblem =
@@ -244,35 +248,14 @@ function BuilderForm({
     if (problems.size > 0 || unitProblem || draft.unit === "") return;
     if (answer && "problem" in answer) return;
     if (unvouched) return;
-    onBusy(true);
-    startTransition(async () => {
-      let result: MetricActionResult;
-      try {
-        result = await save({
-          key: draft.key,
-          label: draft.label.trim(),
-          direction: draft.direction,
-          unit: draft.unit as CustomMetricUnit,
-          definition,
-        });
-      } catch {
-        result = { error: "It wasn't saved. Try again." };
-      } finally {
-        onBusy(false);
-      }
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      toast(
-        metric
-          ? `${draft.label.trim()} saved.`
-          : start
-            ? `${draft.label.trim()} accepted and added.`
-            : `${draft.label.trim()} added.`,
-      );
-      close();
-    });
+    const built = {
+      key: draft.key,
+      label: draft.label.trim(),
+      direction: draft.direction,
+      unit: draft.unit,
+      definition,
+    };
+    act(() => save(built), { onError: setError, onDone: close });
   };
 
   const of = options.find((o) => o.key === draft.of);

@@ -1,23 +1,14 @@
 "use client";
 
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  cn,
-  Confirm,
-  formatValue,
-  useSwapFocus,
-  useToast,
-} from "@backcast/ui";
-import { useState, useTransition, type ReactNode } from "react";
+import { Alert, Badge, Button, Card, cn, Confirm, formatValue, useSwapFocus } from "@backcast/ui";
+import { useState, type ReactNode } from "react";
 import {
   archiveMetric,
   removeMetric,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
 import type { MetricView } from "../../lib/metric-builder-data.ts";
 import { UNIT_LABELS } from "../../lib/metric-builder.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 const DIRECTION_LABELS = { up: "Up is good", down: "Down is good", neutral: "Neither" } as const;
 
@@ -45,27 +36,15 @@ export function MetricCard({
   /** More of an owner's or admin's buttons, such as Edit. */
   actions?: ReactNode;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   const [confirming, setConfirming] = useState(false);
   const confirm = useSwapFocus(confirming);
-  const toast = useToast();
-  const setArchived = (archived: boolean) => {
-    setError(null);
-    startTransition(async () => {
-      const result = await archiveMetric(target.slug, target.brandId, metric.id, archived);
-      if (result.error) setError(result.error);
-      else toast(archived ? `${metric.label} is archived.` : `${metric.label} is back.`);
+  const setArchived = (archived: boolean) =>
+    act(() => archiveMetric(target.slug, target.brandId, metric.id, archived), {
+      repeatable: true,
     });
-  };
-  const remove = () => {
-    setError(null);
-    startTransition(async () => {
-      const result = await removeMetric(target.slug, target.brandId, metric.id);
-      if (result.error) setError(result.error);
-      else toast(`${metric.label} is deleted.`);
-    });
-  };
+  const remove = () =>
+    act(() => removeMetric(target.slug, target.brandId, metric.id), { repeatable: true });
   const headingId = `metric-${metric.key}`;
   const value = formatValue(metric.value, { unit: metric.unit, currency, locale }) ?? "No data";
   return (
@@ -102,12 +81,6 @@ export function MetricCard({
           </div>
         ) : null}
       </div>
-
-      {error ? (
-        <Alert tone="danger" role="alert">
-          {error}
-        </Alert>
-      ) : null}
 
       <div className="flex flex-col gap-1">
         <p

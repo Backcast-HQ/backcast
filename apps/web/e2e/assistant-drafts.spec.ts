@@ -120,7 +120,7 @@ test("a draft from the assistant is added only once it's accepted on the Fields 
     await expect(dialog.getByLabel("Key")).toHaveValue(key);
     await expectAccessible(page);
     await dialog.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and added.`);
+    await expect(toast(page)).toHaveText(`Metric “${label}” accepted and added.`);
     // The draft is accepted: its panel goes, and the metric is the brand's.
     await expect(page.getByText("That draft is gone")).toBeVisible();
     await expect(page.getByRole("button", { name: "Review and accept" })).toHaveCount(0);
@@ -168,7 +168,7 @@ test("a lookup drafted by the assistant opens in the lookup card, made only once
     await expect(draft).toContainText("AI draft by e2e-draft");
     await expect(draft.getByLabel("Name, row 1")).toHaveValue("Lead form");
     await draft.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and made.`);
+    await expect(toast(page)).toHaveText(`Lookup “${label}” accepted and made.`);
     await expect(
       page.getByRole("region", { name: label, exact: true }).getByText("Change log (1)"),
     ).toBeVisible();
@@ -206,7 +206,7 @@ test("a field drafted by the assistant opens in the field editor, added only onc
     const editor = page.getByRole("dialog", { name: "Review the draft" });
     await expect(editor.getByLabel("Key", { exact: true })).toHaveValue(key);
     await editor.getByRole("button", { name: "Accept" }).click();
-    await expect(toast(page)).toHaveText(`${label} accepted and added.`);
+    await expect(toast(page)).toHaveText(`Field “${label}” accepted and added.`);
     await expect(page.getByRole("region", { name: label, exact: true })).toBeVisible();
   });
 });

@@ -9,14 +9,14 @@ import {
   Modal,
   ModalButtons,
   Select,
-  useToast,
 } from "@backcast/ui";
 import type { LookupFallback } from "@backcast/core/lookups";
-import { useId, useState, useTransition } from "react";
+import { useId, useState, useEffect } from "react";
 import type { LookupActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/lookup-actions.ts";
 import { keyFromLabel } from "../../lib/fields.ts";
 import type { LookupSourceOption } from "../../lib/lookups.ts";
 import { FallbackPicker } from "./lookup-fallback.tsx";
+import { useAct } from "../../lib/use-action.ts";
 
 type Add = (draft: {
   key: string;
@@ -109,7 +109,6 @@ function NewForm({
   copyOf: CopyOf | undefined;
 }) {
   const id = useId();
-  const toast = useToast();
   const [source, setSource] = useState(sources[0]?.source ?? "");
   const dimensions = sources.find((s) => s.source === source)?.dimensions ?? [];
   // A copy keeps its dimension where the other source has it.
@@ -122,7 +121,12 @@ function NewForm({
   const [fallback, setFallback] = useState<LookupFallback>(copyOf?.fallback ?? { kind: "raw" });
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
+  useEffect(() => {
+    onBusy(pending);
+    // It closes before the answer has settled, and mustn't open locked next time.
+    return () => onBusy(false);
+  }, [pending]);
   const problems = new Map<string, string>();
   if (label.trim() === "") problems.set("label", "Give it a name.");
   if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) {
@@ -137,23 +141,9 @@ function NewForm({
     setTouched(true);
     setError(null);
     if (problems.size > 0) return;
-    onBusy(true);
-    startTransition(async () => {
-      let result: LookupActionResult;
-      try {
-        result = await add({ key, label: label.trim(), source, dimension, fallback });
-      } catch {
-        result = { error: "The lookup wasn't made. Try again." };
-      } finally {
-        onBusy(false);
-      }
-      if (result.error) return setError(result.error);
-      toast(
-        copyOf
-          ? `${label.trim()} copied with its entries.`
-          : `${label.trim()} added. Add its entries on its card.`,
-      );
-      close();
+    act(() => add({ key, label: label.trim(), source, dimension, fallback }), {
+      onError: setError,
+      onDone: close,
     });
   };
 

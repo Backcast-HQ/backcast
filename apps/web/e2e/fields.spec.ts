@@ -7,6 +7,7 @@ import {
   expectFocusKept,
   screenshot,
   useTheme,
+  toast,
 } from "./support.ts";
 
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
@@ -68,6 +69,8 @@ test("a field previews as it's written, refuses a broken pattern, and saves", as
   await expectAccessible(page);
   await screenshot(page, info, "fields-editor");
   await dialog.getByRole("button", { name: "Save field" }).click();
+  const named = `Field “${labelFor(info.project.name)}”`;
+  await expect(toast(page)).toHaveText(`${named} added.`);
   await expect(dialog).toBeHidden();
 
   const card = page.getByRole("region", { name: labelFor(info.project.name) });
@@ -80,6 +83,7 @@ test("a field previews as it's written, refuses a broken pattern, and saves", as
     name: `Use ${labelFor(info.project.name)} in reports`,
   });
   await toggle.click();
+  await expect(toast(page)).toHaveText(`${named} turned off.`);
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await expect(card.getByText("Off", { exact: true }).first()).toBeVisible();
   await toggle.click();
@@ -93,6 +97,7 @@ test("a field previews as it's written, refuses a broken pattern, and saves", as
   // By keyboard: focus moves to a heading further up, and only a keyboard press scrolls to it.
   await card.getByRole("button", { name: "Remove field" }).press("Enter");
   await card.getByRole("button", { name: "Remove", exact: true }).press("Enter");
+  await expect(toast(page)).toHaveText(`${named} removed.`);
   await expect(card).toHaveCount(0);
   await expectFocusKept(page);
 });
