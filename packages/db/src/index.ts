@@ -7,6 +7,20 @@ export {
   type Migration,
 } from "./migrate.ts";
 export * from "./schema/index.ts";
+export {
+  accountWorkspaces,
+  confirmAddress,
+  endSignIns,
+  leftBehind,
+  lockAccount,
+  recordAccountChange,
+  takeOver,
+  type AccountLog,
+  type LeftBehind,
+  type LeftItem,
+  type LockedAccount,
+  type Revoked,
+} from "./account-ways.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export {
   finishSyncRun,
@@ -21,6 +35,7 @@ export {
   AUDIT_PAGE,
   AUDIT_PAGE_MAX,
   auditServices,
+  auditSummary,
   listAuditEvents,
   recordAudit,
   type AuditAction,

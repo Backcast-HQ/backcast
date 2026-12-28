@@ -42,6 +42,8 @@ const EVENTS = {
     role_changed: "Revoked an invitation, because the person who sent it may no longer invite.",
     invitee_changed:
       "Revoked an invitation, because the person it was for was removed or given other access.",
+    account_claimed:
+      "Revoked an invitation, because the owner of its sender's email address took the account over.",
   },
   "member.joined": "Joined the workspace.",
   "member.role_changed": ROLE_CHANGED,
@@ -86,12 +88,16 @@ const EVENTS = {
     member_removed: "Revoked a share link, because the person who made it left the workspace.",
     access_changed: "Revoked a share link, because the person who made it now sees less.",
     report_deleted: "Revoked a share link, because its report was deleted.",
+    account_claimed:
+      "Revoked a share link, because the owner of its maker's email address took the account over.",
   },
   "api_key.created": "Made an API key.",
   "api_key.revoked": {
     revoked: "Revoked an API key.",
     member_removed: "Revoked an API key, because the person who made it left the workspace.",
     access_changed: "Revoked an API key, because the person who made it now sees less.",
+    account_claimed:
+      "Revoked an API key, because the owner of its maker's email address took the account over.",
   },
   "brand.added": "Added a brand.",
   "brand.changed": {
@@ -117,6 +123,23 @@ const EVENTS = {
   "auth.signed_in": "Signed in.",
   "auth.signed_out": "Signed out.",
   "auth.handed_off": "Signed in on the workspace's own domain.",
+  "auth.password_changed": {
+    added: "Added a password to their account.",
+    changed: "Changed their password.",
+    reset: "Set a new password with a link from their email.",
+    operator: "Set a new password with a link from whoever runs the server.",
+  },
+  "auth.way_added": {
+    google: "Added Google as a way to sign in.",
+    microsoft: "Added Microsoft as a way to sign in.",
+  },
+  "auth.way_removed": {
+    password: "Removed their password.",
+    google: "Removed Google as a way to sign in.",
+    microsoft: "Removed Microsoft as a way to sign in.",
+  },
+  "auth.account_claimed":
+    "Showed that their email address is theirs, which ended every earlier way in to the account.",
   "auth.sso_signed_in": "Signed in through the workspace's identity provider.",
   "auth.sso_refused": {
     refused: "A sign-in through the workspace's identity provider was refused.",
