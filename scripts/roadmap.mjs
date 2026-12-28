@@ -304,7 +304,9 @@ export function renderPage(roadmap) {
   const { releases, issues } = roadmap.shipped;
   if (releases.length === 0 && issues.length === 0) out.push("", "Nothing yet.");
   for (const release of releases) {
-    out.push("", `### [${mdxText(release.name)}](${release.url})`, "");
+    // The docs make each heading a link to itself, so the release's own link goes under it.
+    const name = mdxText(release.name);
+    out.push("", `### ${name}`, "", `[${name} release notes](${release.url})`, "");
     if (release.highlights.length === 0) out.push("Fixes and small changes.");
     else out.push(...release.highlights.map((h) => `- ${mdxText(h)}`));
   }
