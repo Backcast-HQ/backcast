@@ -67,5 +67,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0060](0060-brand-scopes-and-clients.md)                | Brand-scoped members and a client role                                  | Accepted |
 | [0061](0061-audit-log.md)                               | An audit log a host turns on                                            | Accepted |
 | [0062](0062-queries-across-brands.md)                   | Queries across brands for plugins                                       | Accepted |
+| [0063](0063-white-label-frame-and-custom-domains.md)    | A white-label frame and custom domains                                  | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
