@@ -45,6 +45,11 @@ those names, never raw hex, so dark mode follows.
   `aria-invalid` and a sunken, muted look when disabled. `className` sizes the box,
   `selectClassName` styles the control. Don't write a bare `<select>` in `apps/web`.
   `e2e/select.spec.ts` checks the chevron's place: `docs/screenshots/select-*`.
+- Every chart has its numbers in a table: `ChartTable` (`components/chart-table.tsx`), folded under it
+  as **Show as a table**, or a list beside it that gives each value (a pie's). The table has all the
+  chart shows on hover, the compared period included. A chart's `aria-label` says what it draws,
+  once, with the days it covers, then `inTable()` where there's a table; never a trend read off it.
+  `e2e/chart-tables.spec.ts`.
 - Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
 
 ## Theme

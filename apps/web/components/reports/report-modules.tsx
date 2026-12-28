@@ -64,6 +64,7 @@ import {
   removedByRetention,
   removedFor,
 } from "../../lib/retention.ts";
+import { ChartTable, inTable } from "../chart-table.tsx";
 import { EmptyValue } from "../empty-value.tsx";
 import { FlaggedComboChart, FlaggedLineChart, type ChartFlags } from "../flags/flagged-charts.tsx";
 import { placeOf } from "../../lib/flags.ts";
@@ -96,6 +97,8 @@ export interface ViewContext {
   flagOverview?: boolean | undefined;
   /** Where a note added from a chart is saved; none where the viewer can't add one. */
   notes?: ChartNotes | undefined;
+  /** Laid out for a renderer to print (ADR 0059), without the charts' tables. */
+  paper?: boolean | undefined;
 }
 
 /** A chart's flags (ADR 0053) as its marker row takes them, from the answer that drew it. */
@@ -639,18 +642,28 @@ function Chart({
     );
   }
   const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
+  // The line stops where the data does, so the legend names the days drawn, as its compared days
+  // are those days shifted.
+  const complete = response.meta.complete_through;
+  const drawnTo = complete < range.to && complete >= range.from ? complete : range.to;
+  const shown = formatDays(range.from, drawnTo, ctx.locale);
   if (module.chart === "combo") {
-    return <Combo module={module} response={response} ctx={ctx} title={title} labels={labels} />;
+    return (
+      <Combo
+        module={module}
+        response={response}
+        ctx={ctx}
+        title={title}
+        labels={labels}
+        shown={shown}
+      />
+    );
   }
   // A donut is only by a breakdown; the schema refuses one over time.
   const kind =
     module.chart === "donut" || module.chart === "pie" || module.chart === "map"
       ? "bar"
       : module.chart;
-  // The line stops where the data does, so the legend names the days drawn, as its compared days
-  // are those days shifted.
-  const complete = response.meta.complete_through;
-  const drawnTo = complete < range.to && complete >= range.from ? complete : range.to;
   const compareLabels = response.compare_rows?.map((r) => periodLabel(r, ctx.locale));
   // A module taller than a row grows its charts to fill it, on a wide screen.
   const tall = (module.height ?? 1) > 1;
@@ -673,7 +686,7 @@ function Chart({
               ) : null}
               <ChartLegend
                 kind={kind}
-                shown={formatDays(range.from, drawnTo, ctx.locale)}
+                shown={shown}
                 compared={
                   response.meta.compare_range
                     ? formatDays(
@@ -692,7 +705,7 @@ function Chart({
                   tall && "sm:h-auto sm:min-h-56 sm:flex-1 sm:[contain:size]",
                 )}
                 kind={kind}
-                label={`${m.label}, ${title}.`}
+                label={`${m.label === title ? m.label : `${m.label}, ${title}`}, ${shown}.${inTable(ctx.paper)}`}
                 name={m.label}
                 approximate={isApproximate(key)}
                 labels={labels}
@@ -712,21 +725,10 @@ function Chart({
           );
         })}
       </div>
-      <DataTable
-        caption={`${title}, as a table`}
-        head={["Period", ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
-        rows={response.rows.map((r, i) => [
-          labels[i] ?? r.from,
-          ...module.metrics.map(
-            (k) =>
-              formatValue(r.values[k] ?? null, {
-                unit: metricInfo(k, undefined, ctx.metrics).unit,
-                currency: ctx.currency,
-                locale: ctx.locale,
-                approximate: isApproximate(k),
-              }) ?? emptyLabel(removedOf(response), r.to),
-          ),
-        ])}
+      <PeriodTable
+        metrics={module.metrics}
+        compared={module.metrics}
+        {...{ response, ctx, title, labels }}
       />
     </div>
   );
@@ -742,12 +744,15 @@ function Combo({
   ctx,
   title,
   labels,
+  shown,
 }: {
   module: ChartModule;
   response: QueryResponse;
   ctx: ViewContext;
   title: string;
   labels: string[];
+  /** The days it covers, in words. */
+  shown: string;
 }) {
   const { parts, left, axes } = comboParts(module, ctx.metrics);
   const compared = response.compare_rows;
@@ -785,7 +790,7 @@ function Combo({
           "h-56 w-full sm:h-64",
           tall && "sm:h-auto sm:min-h-64 sm:flex-1 sm:[contain:size]",
         )}
-        label={`${title}: ${describe}.`}
+        label={`${title}: ${describe}. ${shown}.${inTable(ctx.paper)}`}
         labels={labels}
         compareLabels={compared?.map((r) => periodLabel(r, ctx.locale))}
         series={series}
@@ -798,66 +803,61 @@ function Combo({
           chart has at most two units, one per axis. The table has every metric.
         </p>
       ) : null}
-      <DataTable
-        caption={`${title}, as a table`}
-        head={["Period", ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
-        rows={response.rows.map((r, i) => [
-          labels[i] ?? r.from,
-          ...module.metrics.map(
-            (k) =>
-              formatValue(r.values[k] ?? null, {
-                unit: metricInfo(k, undefined, ctx.metrics).unit,
-                currency: ctx.currency,
-                locale: ctx.locale,
-                approximate: isApproximate(k),
-              }) ?? emptyLabel(removedOf(response), r.to),
-          ),
-        ])}
+      <PeriodTable
+        metrics={module.metrics}
+        compared={parts.filter((p) => p.draw === "line").map((p) => p.key)}
+        {...{ response, ctx, title, labels }}
       />
     </div>
   );
 }
 
-/** The chart's numbers for screen readers and anyone who wants them: a table, folded away. */
-function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: string[][] }) {
+/**
+ * A chart over time as a table: every metric by period, and beside each the compared period's
+ * number when the chart draws it too (`compared`).
+ */
+function PeriodTable({
+  metrics,
+  compared,
+  response,
+  ctx,
+  title,
+  labels,
+}: {
+  metrics: readonly string[];
+  compared: readonly string[];
+  response: QueryResponse;
+  ctx: ViewContext;
+  title: string;
+  labels: readonly string[];
+}) {
+  const range = response.meta.compare_range;
+  const before = range && response.compare_rows ? formatDays(range.from, range.to, ctx.locale) : "";
+  const cell = (k: string, r: QueryResponse["rows"][number] | undefined) =>
+    formatValue(r?.values[k] ?? null, {
+      unit: metricInfo(k, undefined, ctx.metrics).unit,
+      currency: ctx.currency,
+      locale: ctx.locale,
+      approximate: isApproximate(k),
+    }) ?? (r ? emptyLabel(removedOf(response), r.to) : "No data");
+  const withCompared = (k: string) => before !== "" && compared.includes(k);
   return (
-    <details className="text-xs text-text-2 print:hidden">
-      <summary className="cursor-pointer py-1">Show as a table</summary>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={caption}>
-        <table className="w-full text-left">
-          <thead>
-            <tr>
-              {head.map((h, i) => (
-                <th
-                  key={h}
-                  scope="col"
-                  className={cn("py-1 font-medium", i > 0 && "pl-2 text-right")}
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r[0]} className="border-t border-sunken">
-                {r.map((cell, i) =>
-                  i === 0 ? (
-                    <th key={i} scope="row" className="py-1 font-normal">
-                      {cell}
-                    </th>
-                  ) : (
-                    <td key={i} className="tabular py-1 pl-2 text-right font-mono">
-                      {cell}
-                    </td>
-                  ),
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
+    <ChartTable
+      caption={`${title}, as a table`}
+      head={[
+        "Period",
+        ...metrics.flatMap((k) => {
+          const { label } = metricInfo(k, undefined, ctx.metrics);
+          return withCompared(k) ? [label, `${label}, ${before}`] : [label];
+        }),
+      ]}
+      rows={response.rows.map((r, i) => [
+        labels[i] ?? r.from,
+        ...metrics.flatMap((k) =>
+          withCompared(k) ? [cell(k, r), cell(k, response.compare_rows?.[i])] : [cell(k, r)],
+        ),
+      ])}
+    />
   );
 }
 
@@ -926,7 +926,7 @@ function BreakdownBars({
                 height: `${Math.max(160, rows.length * (parts.length > 1 && !stacked ? 30 : 24) + 40)}px`,
               }
         }
-        label={`${title}: ${parts.map((p) => p.label).join(" and ")} by ${by.toLowerCase()}${stacked ? ", stacked" : ""}, largest first.`}
+        label={`${title}: ${parts.map((p) => p.label).join(" and ")} by ${by.toLowerCase()}${stacked ? ", stacked" : ""}, largest first.${inTable(ctx.paper)}`}
         categories={rows.map((r) => r.label)}
         series={parts.map((p) => ({
           name: p.label,
@@ -955,7 +955,7 @@ function BreakdownBars({
       {noChange !== undefined && response.compare_rows !== undefined ? (
         <p className="text-xs text-muted">{noChange}</p>
       ) : null}
-      <DataTable
+      <ChartTable
         caption={`${title}, as a table`}
         head={[by, ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={rows.map((r) => [
@@ -1020,11 +1020,11 @@ function PlaceMap({
       <MapChart
         className="aspect-[8/5] w-full max-h-96"
         map={byRegion ? US_STATES : WORLD}
-        label={`${title}: ${metric.label} by ${byRegion ? "US state" : "country"}. ${
+        label={`${title}: ${metric.label} by ${byRegion ? "US state" : "country"}.${
           top.length > 0
-            ? `Most: ${top.map((p) => `${p.label} ${formatValue(p.amount, opts) ?? ""}`).join(", ")}.`
+            ? ` Most: ${top.map((p) => `${p.label} ${formatValue(p.amount, opts) ?? ""}`).join(", ")}.`
             : ""
-        }`}
+        }${inTable(ctx.paper)}`}
         areas={places.map((p) => ({
           key: p.value,
           label: p.label,
@@ -1065,12 +1065,12 @@ function PlaceMap({
       {noChange !== undefined && places.some((p) => p.previous !== undefined) ? (
         <p className="text-xs text-muted">{noChange}</p>
       ) : null}
-      <DataTable
+      <ChartTable
         caption={`${title}, as a table`}
         head={[byRegion ? "State" : "Country", metric.label]}
         rows={[...places, ...(unplaced ? [unplaced] : [])].map((p) => [
           p.label,
-          formatValue(p.amount, opts) ?? "",
+          [formatValue(p.amount, opts) ?? "No data", change(p)].filter(Boolean).join(", "),
         ])}
       />
     </div>

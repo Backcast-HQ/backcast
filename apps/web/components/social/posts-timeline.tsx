@@ -15,6 +15,7 @@ import {
 import type { QueryFlag } from "@backcast/core";
 import { useCallback, useState } from "react";
 import type { PostView } from "../../lib/social-posts.ts";
+import { ChartTable, inTable } from "../chart-table.tsx";
 import { FlagRow, type ChartNotes } from "../flags/flag-row.tsx";
 import { PostNumbers } from "./post-numbers.tsx";
 
@@ -148,6 +149,9 @@ export function PostsTimeline(props: TimelineProps) {
     },
     [days, posts],
   );
+  const name = `${account?.label ?? "Posts"} by day`;
+  const value = (v: string | null | undefined, unit: ValueUnit) =>
+    formatValue(v ?? null, { unit, currency, locale }) ?? "No data";
   const labelOf = (day: string) => labels[days.indexOf(day)] ?? day;
   const listed = picked ? (byDay[picked] ?? []) : [];
   return (
@@ -175,7 +179,7 @@ export function PostsTimeline(props: TimelineProps) {
       </ul>
       <EChart
         option={option}
-        label={`${account?.label ?? "Posts"} by day, with the days posts went out`}
+        label={`${name}, with the days posts went out, ${labels[0] ?? ""} to ${labels.at(-1) ?? ""}.${inTable()}`}
         className="h-56 w-full sm:h-72"
         onPointClick={onPointClick}
         onLayout={onLayout}
@@ -188,7 +192,17 @@ export function PostsTimeline(props: TimelineProps) {
         place="posts"
         sourceNames={props.sourceNames}
         notes={props.notes}
-        chart={`${account?.label ?? "Posts"} by day`}
+        chart={name}
+      />
+      <ChartTable
+        caption={`${name}, as a table`}
+        head={["Day", ...(account ? [account.label] : []), "Posts", ...(site ? [site.label] : [])]}
+        rows={days.map((_, i) => [
+          labels[i] ?? "",
+          ...(account ? [value(account.values[i], account.unit)] : []),
+          String(posts[i] ?? 0),
+          ...(site ? [value(site.values[i], "count")] : []),
+        ])}
       />
       {postDays.length === 0 ? (
         <p className="text-sm text-text-2">No posts went out in this period.</p>

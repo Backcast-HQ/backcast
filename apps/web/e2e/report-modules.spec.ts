@@ -136,7 +136,14 @@ test("a combo draws spend as bars and ROAS as a line, on two axes", async ({ pag
   await expect(chart.locator("svg text", { hasText: "%" }).first()).toBeAttached();
   await page.getByText("Show as a table").click();
   const table = page.getByRole("region", { name: "Spend and ROAS, as a table" });
-  await expect(table.getByRole("columnheader", { name: "Click-through rate" })).toBeVisible();
+  await expect(
+    table.getByRole("columnheader", { name: "Click-through rate · Meta Ads", exact: true }),
+  ).toBeVisible();
+  // The line's compared days are on the chart, so they're in the table; the bars' aren't drawn.
+  await expect(
+    table.getByRole("columnheader", { name: "Click-through rate · Meta Ads, Oct 1 – 31, 2026" }),
+  ).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: /^Spend/ })).toHaveCount(1);
 });
 
 test("the editor picks a combo's lines, and refuses a third unit", async ({ page }, info) => {
