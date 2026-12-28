@@ -125,17 +125,21 @@ export async function loadCustomMetrics(
   const records = await listCustomMetrics(tx, brandId, { archived: true });
   const offered = await reportMetricOptions(tx, brandId);
   const own = records.filter((m) => m.archivedAt === null);
+  const ownKeys = new Set(own.map((m) => m.queryKey));
   const keys = [...offered.map((o) => o.key), ...records.map((m) => m.queryKey)];
   const sources = await metricKeySources(tx, brandId, keys);
   const nameOf = (s: string) => sourceName(s) ?? opts.connections?.get(s) ?? s;
   const options: MetricOption[] = [
-    ...offered.map((o) => ({
-      key: o.key,
-      label: o.label,
-      group: o.group ?? "",
-      unit: o.unit ?? "count",
-      sources: sources.get(o.key) ?? [],
-    })),
+    // The reports' list has the team's own as well, and they come last here.
+    ...offered
+      .filter((o) => !ownKeys.has(o.key))
+      .map((o) => ({
+        key: o.key,
+        label: o.label,
+        group: o.group ?? "",
+        unit: o.unit ?? "count",
+        sources: sources.get(o.key) ?? [],
+      })),
     ...own.map((m) => ({
       key: m.queryKey,
       label: m.source === null ? m.label : `${m.label} · ${nameOf(m.source)}`,
