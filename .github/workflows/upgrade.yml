@@ -18,6 +18,12 @@ concurrency:
   group: upgrade-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # A download that stalls gives up after 30 seconds, and actions/checkout tries it again. Without
+  # this, git waits until the job's time limit.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
   upgrade:
     name: Upgrade from the previous release
