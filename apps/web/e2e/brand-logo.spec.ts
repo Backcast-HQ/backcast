@@ -10,7 +10,7 @@ import {
   seedBrandLink,
   seedReportLink,
 } from "./fixtures.ts";
-import { appMenu, expectAccessible, toast, useTheme } from "./support.ts";
+import { appMenu, expectAccessible, expectFocusKept, toast, useTheme } from "./support.ts";
 
 // A brand's logo (ADR 0029). Every test changes the demo brand's logo, which the phone and desktop
 // projects share, so the file runs in the desktop project only, one test at a time, and the
@@ -144,6 +144,7 @@ test("an admin uploads a logo, which the menu, brands list and share links show"
   await page.goto(SETTINGS);
   await page.getByRole("button", { name: "Remove logo" }).click();
   await expect(toast(page)).toContainText("Logo removed.");
+  await expectFocusKept(page);
   await expect(page.getByText("No logo yet")).toBeVisible();
   expect((await page.request.get(src)).status()).toBe(404);
 });

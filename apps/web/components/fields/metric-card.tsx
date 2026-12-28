@@ -1,6 +1,16 @@
 "use client";
 
-import { Alert, Badge, Button, Card, cn, formatValue, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  cn,
+  Confirm,
+  formatValue,
+  useSwapFocus,
+  useToast,
+} from "@backcast/ui";
 import { useState, useTransition, type ReactNode } from "react";
 import {
   archiveMetric,
@@ -38,6 +48,7 @@ export function MetricCard({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  const confirm = useSwapFocus(confirming);
   const toast = useToast();
   const setArchived = (archived: boolean) => {
     setError(null);
@@ -167,19 +178,24 @@ export function MetricCard({
               {metric.readers.length === 1 ? "reads" : "read"} it; archive it instead.
             </p>
           ) : confirming ? (
-            <>
-              <span className="text-sm">
-                Delete {metric.label} and its change log? Nothing reads it.
-              </span>
+            <Confirm
+              ref={confirm.panel}
+              question={`Delete ${metric.label} and its change log? Nothing reads it.`}
+            >
               <Button variant="danger" size="sm" pending={pending} onClick={remove}>
                 Delete
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
                 Keep it
               </Button>
-            </>
+            </Confirm>
           ) : (
-            <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
+            <Button
+              ref={confirm.opener}
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirming(true)}
+            >
               Delete metric
             </Button>
           )}

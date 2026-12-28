@@ -34,8 +34,11 @@ those names, never raw hex, so dark mode follows.
   it looks turned off, keeps focus and refuses every press, Enter in its form's fields included. A
   refused form's button then moves focus to the first field marked `aria-invalid`, or the form's
   `role="alert"`, so mark the field, and give the alert its role; a form that finds its own problems
-  before sending calls `focusProblemNext`. A plain `<button>` that can turn off is `PendingButton`.
-  `expectFocusKept` checks it: `e2e/focus.spec.ts`.
+  before sending calls `focusProblemNext`. Something opened in place of its button uses
+  `useSwapFocus`, and a question there is a `Confirm`, which takes focus itself so a key held on
+  Delete can't answer it. A plain `<button>` that can turn off is `PendingButton`. Under all of
+  them, `FocusKeeper` in the root layout moves focus to the next row, or the section's heading, when
+  the focused control is taken off the page. `expectFocusKept` checks it: `e2e/focus.spec.ts`.
 - Every select is `Select` from `@backcast/ui`: still a native `<select>` (phones keep their own
   picker, forms post it as ever), with the browser's arrow off and the kit's chevron drawn 12 px
   from the right edge, room left for it (`pr-9`), and `Input`'s focus ring, red border under

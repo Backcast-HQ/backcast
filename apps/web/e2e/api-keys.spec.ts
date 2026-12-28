@@ -5,7 +5,14 @@ import {
   fixtureKeyPrefix,
   makeDemoAdmin,
 } from "./fixtures.ts";
-import { expectAccessible, openMenu, screenshot, useTheme, type Theme } from "./support.ts";
+import {
+  expectAccessible,
+  expectFocusKept,
+  openMenu,
+  screenshot,
+  type Theme,
+  useTheme,
+} from "./support.ts";
 
 // The demo workspace's API keys, as an admin. Every key a spec makes is named with its project's
 // prefix and deleted before and after, so runs never pile keys up or clear each other's.
@@ -208,6 +215,7 @@ test("revoking a key asks first, then stops it", async ({ page }, info) => {
   await expect(listed).toContainText("Anything using it stops working at once.");
   await listed.getByRole("button", { name: "Revoke key" }).click();
   await expect(listed.getByRole("button", { name: "Revoke key" })).toHaveCount(0);
+  await expectFocusKept(page);
   await expect(listed).toContainText("Revoked");
   await expect(listed).not.toContainText("Active");
   await expectAccessible(page);

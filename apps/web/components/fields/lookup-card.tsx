@@ -1,6 +1,18 @@
 "use client";
 
-import { Alert, Badge, Button, Card, cn, Icon, Input, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  cn,
+  Confirm,
+  focusProblemNext,
+  Icon,
+  Input,
+  useSwapFocus,
+  useToast,
+} from "@backcast/ui";
 import {
   LookupKey,
   matchKey,
@@ -108,6 +120,8 @@ export function LookupCard({
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const confirm = useSwapFocus(confirming);
+  const card = useRef<HTMLDivElement>(null);
   const [pending, startTransition] = useTransition();
   // A workspace lookup the brand inherits is read here; it's changed by a copy for the brand.
   const own = !lookup.template;
@@ -171,7 +185,7 @@ export function LookupCard({
   const save = () => {
     setTouched(true);
     setError(null);
-    if (blocked) return;
+    if (blocked) return focusProblemNext(card.current);
     startTransition(async () => {
       const result = await saveLookup(target.slug, target.brandId, lookup.id, {
         label: label.trim(),
@@ -188,7 +202,8 @@ export function LookupCard({
   const accept = () => {
     setTouched(true);
     setError(null);
-    if (!active || blocked || unvouched) return;
+    if (!active) return;
+    if (blocked || unvouched) return focusProblemNext(card.current);
     startTransition(async () => {
       const result = await active
         .accept({
@@ -250,6 +265,7 @@ export function LookupCard({
   if (gone) return null;
   return (
     <Card
+      ref={card}
       aria-labelledby={headingId}
       className={cn("flex flex-col gap-4 p-4 sm:p-5", lookup.archived && "bg-sunken")}
       role="region"
@@ -697,11 +713,10 @@ export function LookupCard({
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {lookup.overridesTemplate ? (
             confirming ? (
-              <>
-                <span className="text-sm">
-                  Reset {lookup.label} to the workspace&apos;s? This brand&apos;s entries and change
-                  log go.
-                </span>
+              <Confirm
+                ref={confirm.panel}
+                question={`Reset ${lookup.label} to the workspace's? This brand's entries and change log go.`}
+              >
                 <Button
                   variant="danger"
                   size="sm"
@@ -718,9 +733,14 @@ export function LookupCard({
                 <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
                   Keep it
                 </Button>
-              </>
+              </Confirm>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
+              <Button
+                ref={confirm.opener}
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirming(true)}
+              >
                 Reset to the workspace&apos;s
               </Button>
             )
@@ -730,19 +750,24 @@ export function LookupCard({
               {lookup.readers.length === 1 ? "reads" : "read"} it; archive it instead.
             </p>
           ) : confirming ? (
-            <>
-              <span className="text-sm">
-                Delete {lookup.label}, its entries and its change log? Nothing reads it.
-              </span>
+            <Confirm
+              ref={confirm.panel}
+              question={`Delete ${lookup.label}, its entries and its change log? Nothing reads it.`}
+            >
               <Button variant="danger" size="sm" pending={pending} onClick={remove}>
                 Delete
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
                 Keep it
               </Button>
-            </>
+            </Confirm>
           ) : (
-            <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
+            <Button
+              ref={confirm.opener}
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirming(true)}
+            >
               Delete lookup
             </Button>
           )}

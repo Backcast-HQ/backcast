@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, expectFocusKept, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting CallRail (ADR 0049): pasting a user's API key and picking the brand's company from
 // every company the key reaches, against the stand-in in lib/e2e-google.ts. Nothing reaches
@@ -18,7 +18,9 @@ async function paste(page: Page, key: string): Promise<void> {
 }
 
 async function remove(page: Page, name: string): Promise<void> {
-  await page.goto(CONNECTIONS);
+  // Loaded wholly: sent before the page has its scripts, the form removes it by loading the page
+  // again, where focus starts at the top, as on any page.
+  await page.goto(CONNECTIONS, { waitUntil: "networkidle" });
   const card = page.getByRole("list", { name: "Connections" }).locator("> li").filter({
     hasText: name,
   });
@@ -26,6 +28,7 @@ async function remove(page: Page, name: string): Promise<void> {
   await card.getByText("Remove…").click();
   await card.getByRole("button", { name: "Remove connection and its data" }).click();
   await expect(page.getByText(name)).toHaveCount(0);
+  await expectFocusKept(page);
 }
 
 test.beforeAll(async ({ request }) => {

@@ -32,7 +32,11 @@ export function RevokeShareLink({
     {},
   );
   useEffect(() => {
-    if (state.revoked !== undefined) document.getElementById(headingId)?.focus();
+    if (state.revoked === undefined) return;
+    const heading = document.getElementById(headingId);
+    heading?.focus();
+    // FocusKeeper may have put focus there already, and focusing it again doesn't scroll.
+    heading?.scrollIntoView({ block: "nearest" });
   }, [state, headingId]);
   const said = state.error
     ? state.error

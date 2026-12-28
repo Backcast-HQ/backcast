@@ -1040,6 +1040,9 @@ test("a page saved as a template starts a report and a tab, and can be edited an
     .getByRole("button", { name: "Delete template" })
     .click();
   await expect(page.getByText(`${template} renamed`)).toHaveCount(0);
+  // Focus moved to what's left beside it. After a click the page isn't scrolled there, so it can be
+  // off the screen.
+  await expect(page.locator("body")).not.toBeFocused();
 });
 
 // A report from a locked host template. No plugin runs in the tests, so the report is linked in the

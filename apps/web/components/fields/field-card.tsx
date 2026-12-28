@@ -1,6 +1,16 @@
 "use client";
 
-import { Alert, Badge, Button, Card, cn, PendingButton, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  cn,
+  Confirm,
+  PendingButton,
+  useSwapFocus,
+  useToast,
+} from "@backcast/ui";
 import { useState, useTransition } from "react";
 import {
   removeField,
@@ -31,6 +41,8 @@ export function FieldCard({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"remove" | "share" | null>(null);
+  const removing = useSwapFocus(confirming === "remove");
+  const sharing = useSwapFocus(confirming === "share");
   const [pending, startTransition] = useTransition();
   const labels = new Map([
     ...context.dimensions.labels,
@@ -149,12 +161,14 @@ export function FieldCard({
       {editable && field.source === "brand" ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {confirming === "remove" ? (
-            <>
-              <span className="text-sm">
-                {field.overridesTemplate
+            <Confirm
+              ref={removing.panel}
+              question={
+                field.overridesTemplate
                   ? "Go back to the workspace's rules for this field?"
-                  : `Remove ${field.label}? Reports grouped by it stop working.`}
-              </span>
+                  : `Remove ${field.label}? Reports grouped by it stop working.`
+              }
+            >
               <Button
                 variant="danger"
                 size="sm"
@@ -166,13 +180,12 @@ export function FieldCard({
               <Button variant="secondary" size="sm" onClick={() => setConfirming(null)}>
                 Keep it
               </Button>
-            </>
+            </Confirm>
           ) : confirming === "share" ? (
-            <>
-              <span className="text-sm">
-                Make these rules the workspace&apos;s {field.label}? Every brand without its own
-                gets them, and new brands start with them.
-              </span>
+            <Confirm
+              ref={sharing.panel}
+              question={`Make these rules the workspace's ${field.label}? Every brand without its own gets them, and new brands start with them.`}
+            >
               <Button
                 size="sm"
                 pending={pending}
@@ -188,13 +201,23 @@ export function FieldCard({
               <Button variant="secondary" size="sm" onClick={() => setConfirming(null)}>
                 Not now
               </Button>
-            </>
+            </Confirm>
           ) : (
             <>
-              <Button variant="ghost" size="sm" onClick={() => setConfirming("remove")}>
+              <Button
+                ref={removing.opener}
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirming("remove")}
+              >
                 {field.overridesTemplate ? "Reset to the workspace's" : "Remove field"}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirming("share")}>
+              <Button
+                ref={sharing.opener}
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirming("share")}
+              >
                 Use for every brand
               </Button>
             </>
