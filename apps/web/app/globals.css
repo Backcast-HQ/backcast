@@ -42,3 +42,59 @@ html:has([data-assistant-launcher]) {
     scroll-padding-bottom: 6rem;
   }
 }
+
+/*
+ * Below 1024px a bar with the menu button sticks to the top (components/app-shell.tsx). Scrolling
+ * something into view stops below it, so moving focus back up the page never leaves it under there.
+ */
+@media (width < 64rem) {
+  html:has([data-top-bar]) {
+    scroll-padding-top: 4.5rem;
+  }
+}
+
+/*
+ * The assistant's open panel never hides what keyboard focus is on (WCAG 2.4.11). From 1280px the
+ * page makes room for it, side by side. From 640px to there, where a page beside it would be too
+ * narrow, it floats over the corner, a little shorter on a low screen: a control scrolled into view
+ * stops above it, with room at the foot of the page so the last one can. On a phone it's modal,
+ * with nothing to reach behind it.
+ */
+@media (width >= 80rem) {
+  html:has([data-assistant-panel][open]) :has(> #main) {
+    padding-right: calc(400px + 1.5rem);
+  }
+}
+@media (40rem <= width < 80rem) {
+  html:has([data-assistant-panel][open]) {
+    --assistant-height: min(640px, 100dvh - 12rem);
+    scroll-padding-bottom: calc(var(--assistant-height) + 6rem);
+  }
+  html:has([data-assistant-panel][open]) #main {
+    padding-bottom: calc(var(--assistant-height) + 6rem);
+  }
+  [data-assistant-panel][open] {
+    height: var(--assistant-height);
+  }
+}
+/*
+ * The report builder's settings sit beside its canvas, or in a sheet over it, which the open
+ * assistant would squeeze or cover: until there's width for all three, they go under the canvas.
+ */
+@media (40rem <= width < 96rem) {
+  html:has([data-assistant-panel][open]) {
+    [data-builder-head] {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    [data-builder-body] {
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: 0;
+    }
+    [data-builder-settings] {
+      position: static;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+}
