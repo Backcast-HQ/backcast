@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signInProviders } from "../../../lib/auth.ts";
 import { safeNext, socialErrorMessage } from "../../../lib/auth-messages.ts";
+import { afterSignIn } from "../../../lib/handoff.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { AuthForm } from "../auth-form.tsx";
 import { SocialButtons } from "../social-buttons.tsx";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const { next, error, confirmed } = await searchParams;
   const target = safeNext(next);
-  if (await currentUser()) redirect(target);
+  if (await currentUser()) redirect(await afterSignIn(target));
   const refused = socialErrorMessage(error);
   // From an emailed confirmation link that worked (BACKCAST_EMAIL_VERIFICATION).
   const justConfirmed = !refused && confirmed === "1";

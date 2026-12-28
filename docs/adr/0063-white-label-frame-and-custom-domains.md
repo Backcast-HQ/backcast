@@ -200,3 +200,17 @@ the workspace's layout for a client (ADR 0060). Members see the app as it is.
   and whoever holds a domain could let it lapse or drop what's posted there; an opt-out has to work.
 - `?print=1` opens a custom domain's own links there. The exception that leaves out
   `upgrade-insecure-requests` for a renderer inside the network doesn't apply: the domain is public.
+- A page or an action on the domain can't set the state cookie before it leaves, so it goes to the
+  shared host's `/auth/start` without a state, which sends the browser to the domain's own
+  `/sign-in` for one. It's always the shared host's full address: Next follows a redirect to a path
+  itself, server side, and would have shown the shared host's sign-in form under the domain's
+  address. For the same reason a sign-in form on the shared host goes next to the domain's address,
+  not to the path of `/auth/start`.
+- The token is spent in a transaction of its own, before the session is started in another. A crash
+  between the two costs the person another try; the other way round, a failure would give the token
+  back.
+- Another tab that asked at the same time shares the state, and once the first has signed in, goes on
+  as signed in.
+- `customHost` was checked on a production build as well as in `next dev`: the proxy has the matcher
+  that `instrumentation.ts` made. If it ever didn't, the domain would be served the shared site, so
+  check that again when Next changes how it runs the proxy.

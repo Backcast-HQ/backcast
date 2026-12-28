@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   connect,
   hashToken,
+  listAuditEvents,
   loadMigrations,
   newToken,
   removeMember,
@@ -72,6 +73,7 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
 
   beforeEach(async () => {
     await admin.query("delete from sessions");
+    await admin.query("delete from memberships");
     await admin.query(
       `insert into memberships (workspace_id, user_id, role)
        values ($1, $3, 'member'), ($2, $3, 'owner'), ($2, $4, 'owner') on conflict do nothing`,
@@ -213,21 +215,166 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
     }
   });
 
+  describe("handed over from the shared host", () => {
+    const state = newToken();
+    const client = { ip: "203.0.113.9", userAgent: "Mozilla/5.0 (test)" };
+    const store = () => system.workspaceSessions;
+    const handOff = async (over = {}, signInId?: string) =>
+      store().handOff(
+        {
+          userId: ada,
+          workspaceId: A,
+          host: HOST,
+          signInId: signInId ?? (await signIn()),
+          ...over,
+        },
+        hashToken(state),
+        "/b/1?x=1",
+      );
+    const redeem = (token: string | null, over = {}, held = state, log = false) =>
+      store().redeem(token ?? "", held, { ...at, ...over }, { client, log });
+    const unspent = async () => (await admin.query("select 1 from session_handoffs")).rowCount;
+
+    it("starts one session, in the browser that asked, and says where to go", async () => {
+      const token = await handOff();
+      const done = await redeem(token);
+      expect(done).toEqual({ token: expect.any(String), returnPath: "/b/1?x=1" });
+      // The cookie's token isn't the one that was in the address.
+      expect(done?.token).not.toBe(token);
+      expect(await store().active(done?.token ?? "", at)).toMatchObject({ user: { id: ada } });
+      expect(await store().active(token ?? "", at)).toBeNull();
+      // Once.
+      expect(await redeem(token)).toBeNull();
+      expect(await rows()).toBe(1);
+    });
+
+    it("keeps only hashes", async () => {
+      const token = (await handOff()) ?? "";
+      const { rows: saved } = await admin.query("select * from session_handoffs");
+      expect(JSON.stringify(saved)).not.toContain(token);
+      expect(JSON.stringify(saved)).not.toContain(state);
+    });
+
+    it("lets one of two at once through", async () => {
+      const token = await handOff();
+      const both = await Promise.all([redeem(token), redeem(token)]);
+      expect(both.filter(Boolean)).toHaveLength(1);
+    });
+
+    it("is spent by a wrong try: another browser's state, host or workspace", async () => {
+      for (const wrong of [
+        (t: string | null) => redeem(t, {}, newToken()),
+        (t: string | null) => redeem(t, {}, ""),
+        (t: string | null) => redeem(t, {}, hashToken(state)),
+        (t: string | null) => redeem(t, { host: "reports.other.example" }),
+        (t: string | null) => redeem(t, { workspaceId: B }),
+      ]) {
+        const token = await handOff();
+        expect(await wrong(token)).toBeNull();
+        expect(await redeem(token)).toBeNull();
+      }
+      expect(await rows()).toBe(0);
+      expect(await unspent()).toBe(0);
+      expect(await redeem(newToken())).toBeNull();
+      expect(await redeem("x")).toBeNull();
+    });
+
+    it("lasts two minutes, and no longer than the sign-in or the membership", async () => {
+      const late = await handOff();
+      await admin.query(
+        `update session_handoffs set created_at = created_at - interval '2 minutes',
+           expires_at = expires_at - interval '2 minutes'`,
+      );
+      expect(await redeem(late)).toBeNull();
+
+      const signInId = await signIn();
+      const signedOut = await handOff({}, signInId);
+      await admin.query("delete from sessions where id = $1", [signInId]);
+      expect(await redeem(signedOut)).toBeNull();
+
+      const expiring = await signIn();
+      const expired = await handOff({}, expiring);
+      await admin.query("update sessions set expires_at = now() where id = $1", [expiring]);
+      expect(await redeem(expired)).toBeNull();
+
+      const removed = await handOff();
+      await admin.query("delete from memberships where workspace_id = $1 and user_id = $2", [
+        A,
+        ada,
+      ]);
+      expect(await redeem(removed)).toBeNull();
+      expect(await rows()).toBe(0);
+    });
+
+    it("isn't made for someone who isn't a member, or from someone else's sign-in", async () => {
+      expect(await handOff({ userId: bo }, await signIn(bo))).toBeNull();
+      expect(await handOff({ userId: ada }, await signIn(bo))).toBeNull();
+      expect(await handOff({}, randomUUID())).toBeNull();
+      expect(await unspent()).toBe(0);
+    });
+
+    it("clears away the person's own that ran out", async () => {
+      await handOff();
+      await admin.query(
+        `update session_handoffs set created_at = created_at - interval '3 minutes',
+           expires_at = expires_at - interval '3 minutes'`,
+      );
+      await handOff();
+      expect(await unspent()).toBe(1);
+    });
+
+    it("holds a path and nothing else to go to, whoever writes it", async () => {
+      const signInId = await signIn();
+      const make = (path: string) =>
+        store().handOff(
+          { userId: ada, workspaceId: A, host: HOST, signInId },
+          hashToken(state),
+          path,
+        );
+      for (const path of ["//evil.example", "/\\evil.example", "https://evil.example", "", "x"]) {
+        await expect(make(path), path).rejects.toThrow();
+      }
+      for (const path of ["/", "/b/1", "/?x=//y"]) expect(await make(path), path).not.toBeNull();
+    });
+
+    it("goes in that workspace's audit log alone, and only when it keeps one", async () => {
+      const events = async (id: string) =>
+        (await conn.tenant.withWorkspace(id, (tx) => listAuditEvents(tx))).events;
+      await redeem(await handOff());
+      expect(await events(A)).toEqual([]);
+      const token = await handOff();
+      const done = await redeem(token, {}, state, true);
+      expect(await redeem(await handOff(), {}, newToken(), true)).toBeNull();
+      const [event, ...more] = await events(A);
+      expect(more).toEqual([]);
+      expect(event).toMatchObject({
+        action: "auth.handed_off",
+        actor: { kind: "user", userId: ada, name: "Ada", email: "ada@example.com" },
+        summary: "Signed in on the workspace's own domain.",
+        ...client,
+      });
+      for (const secret of [token, done?.token, state]) {
+        expect(JSON.stringify(event)).not.toContain(secret);
+      }
+      expect(await events(B)).toEqual([]);
+    });
+  });
+
   it("is out of the app role's reach, whatever workspace it sets", async () => {
     await start(await signIn());
     const app = new pg.Client({ connectionString: db.appUrl });
     await app.connect();
     try {
       await app.query("select set_config('app.workspace_id', $1, false)", [A]);
-      await expect(app.query("select 1 from workspace_sessions")).rejects.toMatchObject({
-        code: "42501",
-      });
+      for (const table of ["workspace_sessions", "session_handoffs"]) {
+        await expect(app.query(`select 1 from ${table}`)).rejects.toMatchObject({ code: "42501" });
+      }
     } finally {
       await app.end();
     }
   });
 
-  it("goes with its workspace, and its migration goes up and down", async () => {
+  it("goes with its workspace, and its migrations go up and down", async () => {
     const [C] = [randomUUID()];
     await admin.query("insert into workspaces (id, name, slug) values ($1, 'C', 'ws-c')", [C]);
     await admin.query(
@@ -238,14 +385,20 @@ describe.runIf(adminUrl)("sessions held to one workspace", () => {
     await admin.query("delete from workspaces where id = $1", [C]);
     expect(await rows()).toBe(0);
 
-    const migration = loadMigrations().find((m) => m.id === "0125_workspace_sessions");
-    if (!migration) throw new Error("0125_workspace_sessions is missing");
-    await admin.query("begin");
-    await admin.query(migration.down);
-    const table = "select to_regclass('public.workspace_sessions')::text as name";
-    expect((await admin.query(table)).rows).toEqual([{ name: null }]);
-    await admin.query(migration.up);
-    expect((await admin.query(table)).rows).toEqual([{ name: "workspace_sessions" }]);
-    await admin.query("rollback");
+    for (const [id, table] of [
+      ["0125_workspace_sessions", "workspace_sessions"],
+      ["0126_session_handoffs", "session_handoffs"],
+    ]) {
+      const migration = loadMigrations().find((m) => m.id === id);
+      if (!migration) throw new Error(`${id} is missing`);
+      const name = async () =>
+        (await admin.query("select to_regclass($1)::text as name", [`public.${table}`])).rows;
+      await admin.query("begin");
+      await admin.query(migration.down);
+      expect(await name()).toEqual([{ name: null }]);
+      await admin.query(migration.up);
+      expect(await name()).toEqual([{ name: table }]);
+      await admin.query("rollback");
+    }
   });
 });

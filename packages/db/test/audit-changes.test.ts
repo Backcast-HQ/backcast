@@ -570,6 +570,8 @@ const ELSEWHERE: AuditAction[] = [
   // Written by the web app's sign-in and the operate-as store.
   "auth.signed_in",
   "auth.signed_out",
+  // workspace-sessions.test.ts
+  "auth.handed_off",
   "auth.sign_in_failed",
   "operate_as.started",
   "operate_as.opened",

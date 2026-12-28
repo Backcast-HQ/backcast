@@ -49,6 +49,9 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/(app)/w/[slug]/b/[brandId]/logo/[sha256]/route.ts":
     "a brand's logo for its team: reads only, which read-only workspaces keep",
   "app/r/[token]/logo/route.ts": "a brand's logo for a share link's page: reads only",
+  "app/auth/start/route.ts":
+    "a sign-in on its way to a custom domain, which a read-only workspace keeps",
+  "app/auth/handoff/finish/route.ts": "signing in on a custom domain, the same",
   "app/r/[token]/frame-logo/route.ts": "a host's logo for a share link's page: reads only",
   "app/(app)/w/[slug]/frame-logo/route.ts": "a host's logo for a client: reads only",
 };

@@ -76,7 +76,11 @@ const slug = { a: `wsa-${A.slice(0, 8)}`, b: `wsb-${B.slice(0, 8)}` };
 const ada = randomUUID();
 const HOST = "reports.agency.example";
 const domain: CustomHost = { host: HOST, origin: `https://${HOST}`, workspaceId: A, slug: slug.a };
+// Over https, as custom domains are.
+process.env.BACKCAST_BASE_URL = "https://app.example.com";
 const COOKIE = workspaceSessionCookieName();
+/** The shared host's full address, so the browser really goes there. */
+const AWAY = `redirect:https://app.example.com/auth/start?host=${HOST}&next=`;
 
 describe.runIf(adminUrl)("a session held to one workspace", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -221,15 +225,15 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
     const form = new FormData();
     form.set("email", "ada@example.com");
     form.set("password", "correct horse battery staple");
-    await expect(signIn({}, form)).rejects.toThrow("redirect:/sign-in");
-    await expect(signUp({}, form)).rejects.toThrow("redirect:/sign-in");
-    await expect(signInWith("google", form)).rejects.toThrow("redirect:/sign-in");
+    await expect(signIn({}, form)).rejects.toThrow(`${AWAY}%2F`);
+    await expect(signUp({}, form)).rejects.toThrow(`${AWAY}%2F`);
+    await expect(signInWith("google", form)).rejects.toThrow(`${AWAY}%2F`);
   });
 
-  it("sends someone signed out to the domain's own sign-in, with a path to come back to", async () => {
+  it("sends someone signed out to the shared host, with a path to come back to", async () => {
     request.path = "/brands/new?x=1";
     await expect(requireUser("https://elsewhere.example/")).rejects.toThrow(
-      "redirect:/sign-in?next=%2Fbrands%2Fnew%3Fx%3D1",
+      `${AWAY}%2Fbrands%2Fnew%3Fx%3D1`,
     );
   });
 
@@ -237,14 +241,14 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
     const token = await start();
     const elsewhere = await start();
     request.jar.set(COOKIE, token);
-    await expect(signOut()).rejects.toThrow("redirect:/sign-in");
+    await expect(signOut()).rejects.toThrow(`${AWAY}%2F`);
     expect(request.jar.has(COOKIE)).toBe(false);
     expect(await system.workspaceSessions.active(token, domain)).toBeNull();
     expect(await system.workspaceSessions.active(elsewhere, domain)).not.toBeNull();
     // A cookie that isn't this domain's signs nobody out.
     serves = { ...domain, workspaceId: B, slug: slug.b };
     request.jar.set(COOKIE, elsewhere);
-    await expect(signOut()).rejects.toThrow("redirect:/sign-in");
+    await expect(signOut()).rejects.toThrow(`${AWAY}%2F`);
     expect(await system.workspaceSessions.active(elsewhere, domain)).not.toBeNull();
   });
 });

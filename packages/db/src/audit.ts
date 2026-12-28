@@ -116,6 +116,7 @@ const EVENTS = {
   "workspace.deletion_canceled": "Canceled the workspace's deletion.",
   "auth.signed_in": "Signed in.",
   "auth.signed_out": "Signed out.",
+  "auth.handed_off": "Signed in on the workspace's own domain.",
   "auth.sign_in_failed": {
     failed: "A sign-in to a member's account failed.",
     last: "A sign-in to a member's account failed. Later failures this hour aren't listed.",

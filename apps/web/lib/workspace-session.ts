@@ -7,6 +7,7 @@ import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { matchCustomHost, type CustomHost } from "./custom-host.ts";
 import { getSystemDb } from "./db.ts";
+import { leaveUrl } from "./handoff-paths.ts";
 import { workspaceSessionCookieName } from "./workspace-session-cookie.ts";
 
 export type { HeldSession };
@@ -27,6 +28,11 @@ export const heldSession = cache(async (): Promise<HeldSession | null> => {
   if (!token) return null;
   return getSystemDb().workspaceSessions.active(token, at);
 });
+
+/** Where someone signed out on a custom domain goes to sign in, and then back to `next` on it. */
+export function leaveCustomHost(at: CustomHost, next: string): string {
+  return leaveUrl(process.env.BACKCAST_BASE_URL ?? "", at.host, next);
+}
 
 /**
  * Signs out on a custom domain: ends the session the cookie names and the sign-in it came from, on
