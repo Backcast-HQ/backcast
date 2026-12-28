@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import {
   appMenu,
+  clickUntilShown,
   expectAccessible,
   openMenu,
   openPaste,
@@ -210,6 +211,97 @@ test.describe("the assistant launcher", () => {
       });
       expect(covered, path).toEqual([]);
     }
+  });
+
+  test("the phone's top bar never covers a control focus moves back up to", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "phone", "the bar shows below 1024px");
+    for (const path of [`${BRAND}/connections`, `${BRAND}/engagements`, `${BRAND}/conversions`]) {
+      await page.goto(path);
+      const covered = await page.evaluate(() => {
+        const bar = document.querySelector("[data-top-bar]")?.getBoundingClientRect().bottom ?? 0;
+        const found = bar > 0 ? [] : ["no top bar"];
+        const controls = [
+          ...document.querySelectorAll<HTMLElement>(
+            "main a[href], main button, main input:not([type=hidden]), main select, main summary",
+          ),
+        ].reverse();
+        window.scrollTo(0, document.body.scrollHeight);
+        for (const el of controls) {
+          if (el.closest("dialog") || el.getClientRects().length === 0) continue;
+          el.focus();
+          if (document.activeElement !== el) continue;
+          if (el.getBoundingClientRect().top < bar) found.push((el.textContent ?? "").slice(0, 40));
+        }
+        return found;
+      });
+      expect(covered, path).toEqual([]);
+    }
+  });
+
+  test("its open panel never covers a focused control", async ({ page }, info) => {
+    test.setTimeout(180_000);
+    // On a phone the panel is modal, so the rest is one width's work: beside the page, then over it.
+    test.skip(info.project.name !== "desktop", "sizes the window itself");
+
+    await page.goto(`${BRAND}/reports`);
+    const report = page.locator(`main a[href*="/reports/"]`).first();
+    const paths = [
+      BRAND,
+      `${BRAND}/social`,
+      `${BRAND}/connections`,
+      `${(await report.getAttribute("href")) ?? ""}/edit`,
+    ];
+    for (const size of [
+      { width: 1280, height: 900 },
+      { width: 1280, height: 720 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+    ]) {
+      await page.setViewportSize(size);
+      for (const path of paths) {
+        await page.goto(path);
+        const panel = page.getByRole("dialog", { name: "Assistant" });
+        await clickUntilShown(page.getByRole("button", { name: "Assistant", exact: true }), panel);
+        const covered = await page.evaluate(() => {
+          const found: string[] = [];
+          let checked = 0;
+          const controls = document.querySelectorAll<HTMLElement>(
+            "main a[href], main button, main input:not([type=hidden]), main select, main textarea, main summary",
+          );
+          for (const el of controls) {
+            if (el.closest("dialog") || el.getClientRects().length === 0) continue;
+            el.focus();
+            if (document.activeElement !== el) continue;
+            checked += 1;
+            const r = el.getBoundingClientRect();
+            const seen = [0.02, 0.25, 0.5, 0.75, 0.98].some((across) =>
+              [0.1, 0.5, 0.9].some((down) => {
+                const at = document.elementFromPoint(
+                  r.left + r.width * across,
+                  r.top + r.height * down,
+                );
+                return at !== null && (el.contains(at) || at.contains(el));
+              }),
+            );
+            if (!seen) {
+              found.push(
+                `${el.tagName} "${(el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 40)}"`,
+              );
+            }
+          }
+          return checked > 5 ? found : [`only ${checked} controls`];
+        });
+        expect(covered, `${path} at ${size.width} x ${size.height}`).toEqual([]);
+      }
+    }
+    // The page is as wide as before once it's closed.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const wide = async () => (await page.locator("#main").boundingBox())?.width ?? 0;
+    const beside = await wide();
+    await page.getByRole("button", { name: "Close the assistant" }).first().click();
+    await expect.poll(wide).toBeGreaterThan(beside + 400);
   });
 
   for (const theme of ["light", "dark"] satisfies Theme[]) {

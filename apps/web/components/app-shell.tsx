@@ -58,7 +58,10 @@ export function AppShell({
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 flex h-14 print:hidden items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden">
+      <header
+        data-top-bar
+        className="sticky top-0 z-30 flex h-14 print:hidden items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden"
+      >
         <Link href={home} aria-label={homeLabel} className="min-w-0">
           {mark ? mark.node : <Logo markSize={26} className="text-[22px]" />}
         </Link>

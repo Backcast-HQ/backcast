@@ -160,6 +160,7 @@ export function AssistantLauncher({
       <dialog
         ref={dialog}
         id={panelId}
+        data-assistant-panel
         aria-labelledby={titleId}
         onKeyDown={(e) => {
           // Escape closes the floating panel as it does the phone's modal one; not when it's

@@ -526,7 +526,8 @@ export function ReportBuilder({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      {/* The data-builder parts make way for the open assistant (globals.css). */}
+      <div data-builder-head className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex-1">
           <Field id="report-name" label="Report name">
             <Input
@@ -894,6 +895,7 @@ export function ReportBuilder({
 
       {tab ? (
         <div
+          data-builder-body
           className={cn(
             "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start",
             // Room under the canvas for the phone's settings sheet.
@@ -985,6 +987,7 @@ export function ReportBuilder({
             )}
           </section>
           <aside
+            data-builder-settings
             aria-labelledby="panel-heading"
             className={cn(
               "flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4",
