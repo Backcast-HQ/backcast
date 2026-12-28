@@ -84,6 +84,13 @@ export async function register(): Promise<void> {
         ...templateReportServices(getDb().tenant, plugin.name, (id) => auditLog().system(id)),
         // Published reports (ADR 0059), under RLS.
         published: (workspaceId, brandId) => publishedReports(getDb().tenant, workspaceId, brandId),
+        // Loaded on first use: it brings the report's own code.
+        run: async (request) =>
+          (await import("@backcast/report-run")).runPublishedReport(
+            getDb().tenant,
+            request,
+            appNow(),
+          ),
       },
       // Links to published reports, recorded as this plugin's (ADR 0059).
       shareLinks: pluginShareLinkServices(

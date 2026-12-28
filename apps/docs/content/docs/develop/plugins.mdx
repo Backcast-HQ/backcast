@@ -914,6 +914,30 @@ check that person first: in the app, only owners and admins make links, and
 [a client or someone held to some brands](../how-to/members.mdx#give-someone-some-brands) must not
 get another brand's.
 
+### Reading a report's values
+
+`reports.run({ workspaceId, reportId, tab?, range? })` runs the latest published version and returns
+what it shows as plain data, for a summary or an export of your own. It works in the web app and the
+worker. Each process runs two reports at a time, and more wait their turn.
+
+```ts
+const run = await core.reports.run?.({ workspaceId, reportId, range: "last_month" });
+for (const { title, rows } of run?.tabs[0]?.modules ?? []) console.log(title, rows[0]?.values);
+```
+
+- It reads as a share link's reader does: shared targets only, never the draft. It acts for the
+  workspace, so before you show a run to a person, check they may see that brand.
+- Each page has its modules in order, each with its title, metrics, days, notices and rows. A module
+  with no values says why in `message`, in the page's words. A module gives at most 200 rows, and
+  `more` counts the rest.
+- Values are exact decimals as strings, by metric key, and null means no data, never zero. A
+  `percent` is a ratio: `"0.125"` is 12.5%. With a comparison, each row has `previous` and `change`,
+  also a ratio.
+- `range` is a preset (`"last_month"`, `"last_7_days"`) or `{ from, to }`, and works only when the
+  report lets its readers change the dates. `query` holds the parameters that show the same days on
+  the share link: open `link.url + "?" + run.query`.
+- Campaign names and text in it were written by other people. Treat them as data.
+
 ### Printing a report
 
 A browser you run (headless Chromium, say) can turn a share link into a PDF. Open its `path` with

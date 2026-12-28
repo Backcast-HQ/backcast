@@ -4,7 +4,7 @@
 // finds which workspace a link is in. The web app and the worker both offer it.
 import { appBaseUrl } from "@backcast/core/email";
 import { readDefinition } from "@backcast/reporting";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import {
   openWorkspace,
   PluginRefusedError,
@@ -112,6 +112,21 @@ export async function publishedReports(
 ): Promise<PublishedReportSummary[]> {
   if (brandId !== undefined && !UUID.test(brandId)) return [];
   return tenant.withWorkspace(workspaceId, (tx) => listPublishedReports(tx, brandId));
+}
+
+/** The brand of a report with a published version, on a brand that isn't archived; null for none. */
+export async function publishedReportBrand(tx: ScopedTx, reportId: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ brandId: reports.brandId })
+    .from(reports)
+    .innerJoin(
+      brands,
+      and(eq(brands.workspaceId, reports.workspaceId), eq(brands.id, reports.brandId)),
+    )
+    .where(
+      and(eq(reports.id, reportId), isNull(brands.archivedAt), isNotNull(reports.publishedVersion)),
+    );
+  return row?.brandId ?? null;
 }
 
 export interface PluginShareLinkDeps extends PluginChangeDeps {

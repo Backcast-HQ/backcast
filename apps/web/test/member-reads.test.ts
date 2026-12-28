@@ -36,6 +36,7 @@ const PACKAGES_WHOLE_WORKSPACE: Record<string, string> = {
   "db/src/plugin-mail.ts": "a plugin's email: whether the workspace takes changes",
   "db/src/plugin-shares.ts": "a plugin's list of published reports, and the links it makes",
   "db/src/reports.ts": "a host's plugin and the reports made from its templates",
+  "report-run/src/published.ts": "a plugin's run of a published report, as a share link shows it",
   "db/src/secrets/credentials.ts": "a sync's credentials",
   "db/src/sync-runs.ts": "a sync's record",
   "db/src/tenant.ts": "defines it",
@@ -71,7 +72,7 @@ describe("reads for a signed-in member", () => {
   it("are never made through what a plugin does for the whole workspace", () => {
     // ADR 0059's services ask nothing about a person, so only the plugins get them, at startup.
     const naming = files(WEB).filter((path) =>
-      /\b(publishedReports|pluginShareLinkServices|pluginMailServices)\b/.test(
+      /\b(publishedReports|runPublishedReport|pluginShareLinkServices|pluginMailServices)\b/.test(
         readFileSync(join(WEB, path), "utf8"),
       ),
     );
