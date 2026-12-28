@@ -29,6 +29,13 @@ those names, never raw hex, so dark mode follows.
   screen for six seconds (longer while the pointer is on it) in a polite live region. Forms in a
   `<details>` use `useDone` (`lib/use-done.ts`): on success it shows the toast, closes the
   disclosure and puts focus back on its summary. Errors stay in the form, as a danger `Alert`.
+- Keyboard focus is never left on `<body>` (WCAG 2.4.3). A browser takes focus from a button that
+  becomes `disabled`, so a button waiting on its answer takes `pending`, never `disabled={pending}`:
+  it looks turned off, keeps focus and refuses every press, Enter in its form's fields included. A
+  refused form's button then moves focus to the first field marked `aria-invalid`, or the form's
+  `role="alert"`, so mark the field, and give the alert its role; a form that finds its own problems
+  before sending calls `focusProblemNext`. A plain `<button>` that can turn off is `PendingButton`.
+  `expectFocusKept` checks it: `e2e/focus.spec.ts`.
 - Every select is `Select` from `@backcast/ui`: still a native `<select>` (phones keep their own
   picker, forms post it as ever), with the browser's arrow off and the kit's chevron drawn 12 px
   from the right edge, room left for it (`pr-9`), and `Input`'s focus ring, red border under

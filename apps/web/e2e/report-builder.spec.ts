@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
+import {
+  clickUntilShown,
+  expectAccessible,
+  expectFocusKept,
+  screenshot,
+  useTheme,
+} from "./support.ts";
 
 // The report builder. Each test makes its own report, named for the spec, the project and the run,
 // so parallel phone and desktop runs never share one.
@@ -805,6 +811,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Move Trend earlier" }).click();
     await expect(inside.locator(":scope > [role=listitem]").first()).toContainText("Trend");
     await expect(page.getByRole("button", { name: "Move Trend earlier" })).toBeDisabled();
+    // It turned off under the press that got it there, and keeps focus.
+    await expectFocusKept(page, page.getByRole("button", { name: "Move Trend earlier" }));
     await closePanel(page);
 
     // A click on a module in the column opens its settings, not the column's.

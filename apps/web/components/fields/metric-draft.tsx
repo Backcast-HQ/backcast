@@ -95,7 +95,7 @@ export function MetricDraftPanel({
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <Button
           variant="secondary"
-          disabled={pending}
+          pending={pending}
           onClick={() =>
             startTransition(async () => {
               setError(null);

@@ -111,7 +111,7 @@ export function SheetWizard(target: Target) {
         <Button
           type="submit"
           variant={read ? "secondary" : "primary"}
-          disabled={pending}
+          pending={pending}
           className="sm:self-start"
         >
           {pending ? "Reading…" : read ? "Read the columns again" : "Read columns"}
@@ -359,7 +359,8 @@ function SheetMapping({
       </p>
       <Button
         type="submit"
-        disabled={pending || blocked}
+        disabled={blocked}
+        pending={pending}
         aria-describedby={general.length > 0 ? "mapping-problems" : undefined}
         className="sm:self-start"
       >

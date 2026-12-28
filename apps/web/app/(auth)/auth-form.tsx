@@ -136,7 +136,7 @@ export function AuthForm({
           {...invalid("password", mode === "sign-up" ? "password-help" : undefined)}
         />
       </Field>
-      <Button type="submit" size="lg" disabled={pending} className="mt-1 w-full">
+      <Button type="submit" size="lg" pending={pending} className="mt-1 w-full">
         {mode === "sign-in"
           ? pending
             ? "Signing in…"

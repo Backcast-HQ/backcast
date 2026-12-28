@@ -102,7 +102,7 @@ function ConfirmForm({
         />
       </Field>
       <ModalButtons onCancel={onCancel} busy={pending}>
-        <Button type="submit" variant="danger" disabled={!ready || pending}>
+        <Button type="submit" variant="danger" disabled={!ready} pending={pending}>
           {pending ? "Scheduling…" : "Delete workspace"}
         </Button>
       </ModalButtons>
@@ -124,7 +124,7 @@ function SignInAgain({ slug, onCancel }: { slug: string; onCancel: () => void })
         </Alert>
       ) : null}
       <ModalButtons onCancel={onCancel} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Signing out…" : "Sign in again"}
         </Button>
       </ModalButtons>

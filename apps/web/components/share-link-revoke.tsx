@@ -63,7 +63,7 @@ export function RevokeShareLink({
                 type="submit"
                 variant="danger"
                 size="sm"
-                disabled={pending}
+                pending={pending}
                 aria-describedby={describedBy}
               >
                 {pending ? "Revoking…" : "Revoke link"}

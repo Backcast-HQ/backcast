@@ -146,7 +146,7 @@ export function ModalButtons({
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       {onCancel ? (
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+        <Button variant="secondary" onClick={onCancel} pending={busy}>
           {cancelLabel}
         </Button>
       ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { FieldOutput, FieldRule } from "@backcast/core/fields";
-import { Alert, Button, Field, Icon, Input } from "@backcast/ui";
+import { Alert, Button, Field, focusProblemNext, Icon, Input } from "@backcast/ui";
 import { useMemo, useRef, useState, useTransition } from "react";
 import type {
   FieldActionResult,
@@ -167,6 +167,7 @@ export function FieldEditor({
           onSubmit={(e) => {
             e.preventDefault();
             submit();
+            focusProblemNext(e.currentTarget);
           }}
         >
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
@@ -295,7 +296,7 @@ export function FieldEditor({
             <Button variant="secondary" onClick={() => dialog.current?.close()}>
               Cancel
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" pending={pending}>
               {pending ? "Saving…" : drafted ? "Accept" : "Save field"}
             </Button>
           </footer>

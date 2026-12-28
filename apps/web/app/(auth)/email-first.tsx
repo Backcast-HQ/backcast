@@ -46,7 +46,7 @@ export function EmailFirst({ next }: { next?: string }) {
             aria-describedby={state.field === "email" ? "form-error" : undefined}
           />
         </Field>
-        <Button type="submit" size="lg" disabled={pending} className="mt-1 w-full">
+        <Button type="submit" size="lg" pending={pending} className="mt-1 w-full">
           {pending ? "One moment…" : "Continue"}
         </Button>
       </form>

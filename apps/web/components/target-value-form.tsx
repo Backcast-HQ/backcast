@@ -48,7 +48,7 @@ export function TargetValueForm({
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="secondary" disabled={pending} className="w-fit">
+        <Button type="submit" variant="secondary" pending={pending} className="w-fit">
           Change value
         </Button>
       </div>

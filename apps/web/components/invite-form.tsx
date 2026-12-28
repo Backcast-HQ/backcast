@@ -156,7 +156,7 @@ function InviteForm({
         </Field>
       )}
       <ModalButtons onCancel={onCancel} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {emails
             ? pending
               ? "Sending…"

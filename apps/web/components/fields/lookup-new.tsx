@@ -1,6 +1,16 @@
 "use client";
 
-import { Alert, Button, Field, Input, Modal, ModalButtons, Select, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Button,
+  Field,
+  focusProblemNext,
+  Input,
+  Modal,
+  ModalButtons,
+  Select,
+  useToast,
+} from "@backcast/ui";
 import type { LookupFallback } from "@backcast/core/lookups";
 import { useId, useState, useTransition } from "react";
 import type { LookupActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/lookup-actions.ts";
@@ -154,6 +164,7 @@ function NewForm({
       onSubmit={(e) => {
         e.preventDefault();
         submit();
+        focusProblemNext(e.currentTarget);
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -243,7 +254,7 @@ function NewForm({
         </Alert>
       ) : null}
       <ModalButtons onCancel={close} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {copyOf ? "Copy lookup" : "Make lookup"}
         </Button>
       </ModalButtons>

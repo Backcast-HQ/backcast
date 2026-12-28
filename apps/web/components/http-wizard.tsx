@@ -618,7 +618,7 @@ export function HttpWizard({
         <Button
           type="button"
           onClick={run}
-          disabled={pending}
+          pending={pending}
           variant={test ? "secondary" : "primary"}
           className="sm:self-start"
         >
@@ -971,7 +971,8 @@ function HttpMapping({
         <Button
           type="button"
           variant="secondary"
-          disabled={rowsPending || blocked}
+          disabled={blocked}
+          pending={rowsPending}
           className="sm:self-start"
           onClick={() => startTransition(() => rowsAction(post(target, payload())))}
         >
@@ -1005,7 +1006,8 @@ function HttpMapping({
       </p>
       <Button
         type="button"
-        disabled={connecting || blocked}
+        disabled={blocked}
+        pending={connecting}
         aria-describedby={general.length > 0 ? "http-mapping-problems" : undefined}
         className="sm:self-start"
         onClick={() => startTransition(() => connect(post(target, payload())))}

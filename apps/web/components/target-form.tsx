@@ -199,7 +199,7 @@ export function TargetForm({
         Primary: the main target here (one per engagement or effort)
       </Choice>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {draft ? (pending ? "Accepting…" : "Accept") : pending ? "Adding…" : "Add target"}
         </Button>
       </div>

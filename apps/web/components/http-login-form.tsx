@@ -250,7 +250,7 @@ export function HttpLoginForm({
             ) : null}
           </fieldset>
         ) : null}
-        <Button type="submit" disabled={pending} className="sm:self-start">
+        <Button type="submit" pending={pending} className="sm:self-start">
           {pending ? "Saving…" : "Save and continue"}
         </Button>
       </form>

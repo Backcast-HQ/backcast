@@ -222,7 +222,7 @@ export function AssistantChat({
         />
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted">Enter sends; Shift+Enter adds a line.</p>
-          <Button type="submit" disabled={asking !== null}>
+          <Button type="submit" pending={asking !== null}>
             {asking ? "Asking…" : "Ask"}
           </Button>
         </div>
@@ -360,7 +360,7 @@ function DraftCard({
           <Button
             variant="secondary"
             size="sm"
-            disabled={pending}
+            pending={pending}
             onClick={() =>
               startTransition(async () => {
                 setError(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Badge, Button, Card, cn, useToast } from "@backcast/ui";
+import { Alert, Badge, Button, Card, cn, PendingButton, useToast } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import {
   removeField,
@@ -71,12 +71,12 @@ export function FieldCard({
         </div>
         {editable ? (
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <PendingButton
               type="button"
               role="switch"
               aria-checked={field.enabled}
               aria-label={`Use ${field.label} in reports`}
-              disabled={pending}
+              pending={pending}
               onClick={() =>
                 run(() => setFieldEnabled(target.slug, target.brandId, field.key, !field.enabled))
               }
@@ -93,7 +93,7 @@ export function FieldCard({
                 <span className="size-5 rounded-full bg-surface shadow-sm" />
               </span>
               {field.enabled ? "On" : "Off"}
-            </button>
+            </PendingButton>
             <FieldEditor
               field={field}
               context={context}
@@ -158,7 +158,7 @@ export function FieldCard({
               <Button
                 variant="danger"
                 size="sm"
-                disabled={pending}
+                pending={pending}
                 onClick={() => run(() => removeField(target.slug, target.brandId, field.key))}
               >
                 {field.overridesTemplate ? "Reset" : "Remove"}
@@ -175,7 +175,7 @@ export function FieldCard({
               </span>
               <Button
                 size="sm"
-                disabled={pending}
+                pending={pending}
                 onClick={() =>
                   run(
                     () => shareField(target.slug, target.brandId, field.key),

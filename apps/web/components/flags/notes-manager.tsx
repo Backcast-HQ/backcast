@@ -3,7 +3,7 @@
 // The Notes list (ADR 0053): add a note, edit or delete one (its change log keeps what it said), and
 // accept or discard the assistant's draft of one. Note text is data, shown as text.
 import type { AiDraftFlag } from "@backcast/core";
-import { Alert, Badge, Button } from "@backcast/ui";
+import { Alert, Badge, Button, PendingButton } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import { discardDraftAction } from "../../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
@@ -217,9 +217,9 @@ export function DeleteNote({
   return (
     <span className="flex flex-wrap items-center gap-2">
       <span>Delete this note?</span>
-      <button
+      <PendingButton
         type="button"
-        disabled={pending}
+        pending={pending}
         className="font-semibold text-danger underline underline-offset-2"
         onClick={() =>
           start(async () => {
@@ -230,7 +230,7 @@ export function DeleteNote({
         }
       >
         Delete it
-      </button>
+      </PendingButton>
       <button type="button" className="text-text-2 underline" onClick={() => setSure(false)}>
         Keep it
       </button>
@@ -254,7 +254,7 @@ function DiscardDraft({
         type="button"
         size="sm"
         variant="ghost"
-        disabled={pending}
+        pending={pending}
         onClick={() =>
           start(async () => {
             const result = await discard();

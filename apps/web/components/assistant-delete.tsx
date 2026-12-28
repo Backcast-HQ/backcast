@@ -39,7 +39,7 @@ export function DeleteConversation({
           <ModalButtons onCancel={close} busy={busy}>
             <Button
               variant="danger"
-              disabled={busy}
+              pending={busy}
               onClick={() =>
                 start(async () => {
                   const form = new FormData();

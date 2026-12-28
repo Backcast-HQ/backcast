@@ -86,7 +86,7 @@ export function SeoSettingsForm({
         </Alert>
       ) : null}
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Saving…" : "Save SEO settings"}
         </Button>
       </div>

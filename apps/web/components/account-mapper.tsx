@@ -105,7 +105,7 @@ export function AccountMapper({
           );
         })}
       </ul>
-      <Button type="submit" disabled={pending} className="sm:self-start">
+      <Button type="submit" pending={pending} className="sm:self-start">
         {pending ? "Connecting…" : "Map accounts"}
       </Button>
     </form>

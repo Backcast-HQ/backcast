@@ -72,7 +72,7 @@ export function CopyShareLink({
           variant="secondary"
           size="sm"
           onClick={copy}
-          disabled={pending}
+          pending={pending}
           aria-label={`Copy link: ${label}`}
         >
           {pending ? "Copying…" : "Copy link"}

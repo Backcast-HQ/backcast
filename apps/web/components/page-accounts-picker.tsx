@@ -185,7 +185,7 @@ export function PageAccountsPicker({
       <p aria-live="polite" className="text-xs text-muted">
         {selected.size} of {open.length} ticked
       </p>
-      <Button type="submit" disabled={pending} className="sm:self-start">
+      <Button type="submit" pending={pending} className="sm:self-start">
         {pending
           ? `Connecting ${selected.size} ${plural(selected.size)}…`
           : selected.size > 0

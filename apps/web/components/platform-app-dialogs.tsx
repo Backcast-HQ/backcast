@@ -169,7 +169,7 @@ function AddForm({
         </Field>
       ) : null}
       <ModalButtons onCancel={onCancel}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Adding…" : `Add ${copy.noun}`}
         </Button>
       </ModalButtons>
@@ -292,7 +292,7 @@ function EditForm({
         </Field>
       ) : null}
       <ModalButtons onCancel={onCancel}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Saving…" : "Save"}
         </Button>
       </ModalButtons>

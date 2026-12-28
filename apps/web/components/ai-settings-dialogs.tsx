@@ -256,12 +256,12 @@ function SettingsForm({
           type="button"
           variant="secondary"
           onClick={() => send("test", runTest)}
-          disabled={busy}
+          pending={busy}
         >
           {testing ? "Testing…" : "Test connection"}
         </Button>
         <ModalButtons onCancel={onCancel} busy={saving}>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" pending={busy}>
             {saving ? "Saving…" : "Save"}
           </Button>
         </ModalButtons>

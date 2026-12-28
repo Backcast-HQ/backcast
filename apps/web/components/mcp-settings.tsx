@@ -185,7 +185,7 @@ function TurnOnForm({
         </span>
       </label>
       <ModalButtons onCancel={close} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Turning on…" : "Turn on and make key"}
         </Button>
       </ModalButtons>
@@ -222,7 +222,7 @@ function RegenerateForm({
         The new key reads the same brands and targets.
       </p>
       <ModalButtons onCancel={close} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Making key…" : "Make new key"}
         </Button>
       </ModalButtons>

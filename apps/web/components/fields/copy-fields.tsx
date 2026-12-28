@@ -111,7 +111,7 @@ function CopyForm({
         </Alert>
       ) : null}
       <ModalButtons onCancel={close} busy={pending}>
-        <Button type="submit" disabled={pending || from === ""}>
+        <Button type="submit" disabled={from === ""} pending={pending}>
           {pending ? "Copying…" : "Copy fields"}
         </Button>
       </ModalButtons>

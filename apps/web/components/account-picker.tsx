@@ -228,7 +228,8 @@ export function AccountPicker({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <Button
           type="submit"
-          disabled={pending || hint !== null}
+          disabled={hint !== null}
+          pending={pending}
           aria-describedby={hint ? "connect-hint" : undefined}
           className="sm:self-start"
         >
@@ -294,7 +295,7 @@ export function TypedAccountForm({
             aria-describedby={failed ? "typed-id-error" : "typed-id-help"}
           />
         </Field>
-        <Button type="submit" variant="secondary" disabled={pending} className="sm:self-start">
+        <Button type="submit" variant="secondary" pending={pending} className="sm:self-start">
           {pending ? "Checking…" : "Check and connect"}
         </Button>
       </form>

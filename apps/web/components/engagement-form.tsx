@@ -68,7 +68,7 @@ export function EngagementForm({
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {engagement ? (pending ? "Saving…" : "Save") : pending ? "Adding…" : "Add engagement"}
         </Button>
       </div>

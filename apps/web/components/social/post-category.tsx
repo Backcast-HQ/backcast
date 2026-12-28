@@ -65,7 +65,7 @@ export function PostCategory({
           <option key={c} value={c} />
         ))}
       </datalist>
-      <Button type="submit" size="sm" variant="secondary" disabled={pending}>
+      <Button type="submit" size="sm" variant="secondary" pending={pending}>
         Set
       </Button>
       {handSet ? (
@@ -73,7 +73,7 @@ export function PostCategory({
           type="button"
           size="sm"
           variant="ghost"
-          disabled={pending}
+          pending={pending}
           onClick={() => {
             setValue("");
             save(null);

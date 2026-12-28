@@ -75,7 +75,7 @@ export function EffortBulkBar({
             <option value="none">No engagement</option>
           </Select>
         </div>
-        <Button type="submit" name="intent" value="assign" disabled={pending}>
+        <Button type="submit" name="intent" value="assign" pending={pending}>
           Assign
         </Button>
         <Button
@@ -83,7 +83,7 @@ export function EffortBulkBar({
           name="intent"
           value={archived ? "restore" : "archive"}
           variant="secondary"
-          disabled={pending}
+          pending={pending}
         >
           {archived ? "Restore" : "Archive"}
         </Button>

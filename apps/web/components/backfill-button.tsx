@@ -154,7 +154,7 @@ function BackfillForm({
         </Alert>
       ) : null}
       <ModalButtons onCancel={onCancel} busy={pending}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Queuing…" : "Queue backfill"}
         </Button>
       </ModalButtons>

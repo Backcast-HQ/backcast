@@ -24,7 +24,7 @@ export function EngagementStatusButton({
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="engagementId" value={engagementId} />
       <input type="hidden" name="status" value={archived ? "active" : "archived"} />
-      <Button type="submit" variant="secondary" disabled={pending} className="w-fit">
+      <Button type="submit" variant="secondary" pending={pending} className="w-fit">
         {archived ? "Restore engagement" : "Archive engagement"}
       </Button>
       {state.error ? (

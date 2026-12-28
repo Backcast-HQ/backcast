@@ -297,7 +297,7 @@ export function LookupCard({
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={pending}
+                  pending={pending}
                   onClick={() =>
                     run(
                       () => shareLookup(slug, brandId, lookup.id),
@@ -314,7 +314,7 @@ export function LookupCard({
             <Button
               variant="secondary"
               size="sm"
-              disabled={pending}
+              pending={pending}
               onClick={() => setArchived(!lookup.archived)}
             >
               {lookup.archived ? "Restore" : "Archive"}
@@ -324,7 +324,7 @@ export function LookupCard({
             <Button
               variant="secondary"
               size="sm"
-              disabled={pending}
+              pending={pending}
               onClick={() =>
                 run(
                   () => overrideLookupTemplate(slug, brandId, lookup.id),
@@ -602,10 +602,10 @@ export function LookupCard({
                     : "Nothing changes until you accept it. Reports read the list as last saved."}
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button variant="secondary" disabled={pending} onClick={discardDraft}>
+              <Button variant="secondary" pending={pending} onClick={discardDraft}>
                 Discard draft
               </Button>
-              <Button disabled={pending} onClick={accept}>
+              <Button pending={pending} onClick={accept}>
                 {pending ? "Accepting…" : "Accept"}
               </Button>
             </div>
@@ -619,10 +619,10 @@ export function LookupCard({
               : "Unsaved changes. Reports read the list as last saved."}
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button variant="secondary" disabled={pending} onClick={discard}>
+            <Button variant="secondary" pending={pending} onClick={discard}>
               Discard
             </Button>
-            <Button disabled={pending} onClick={save}>
+            <Button pending={pending} onClick={save}>
               Save lookup
             </Button>
           </div>
@@ -676,7 +676,7 @@ export function LookupCard({
                   variant="ghost"
                   size="sm"
                   className="self-start"
-                  disabled={pending}
+                  pending={pending}
                   aria-label={`Undo the change of ${c.atText}`}
                   onClick={() =>
                     run(
@@ -705,7 +705,7 @@ export function LookupCard({
                 <Button
                   variant="danger"
                   size="sm"
-                  disabled={pending}
+                  pending={pending}
                   onClick={() =>
                     run(
                       () => resetLookupToTemplate(slug, brandId, lookup.id),
@@ -734,7 +734,7 @@ export function LookupCard({
               <span className="text-sm">
                 Delete {lookup.label}, its entries and its change log? Nothing reads it.
               </span>
-              <Button variant="danger" size="sm" disabled={pending} onClick={remove}>
+              <Button variant="danger" size="sm" pending={pending} onClick={remove}>
                 Delete
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>

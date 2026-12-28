@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@backcast/ui";
+import { cn, PendingButton } from "@backcast/ui";
 import { useId, type ReactNode } from "react";
 import type { ThumbKind, Thumbnail } from "../../lib/report-thumbnail.ts";
 
@@ -194,16 +194,16 @@ function TemplateCard({
     >
       <TemplateThumbnail thumbnail={c.thumbnail} />
       <div className="flex flex-col gap-0.5">
-        <button
+        <PendingButton
           type="submit"
           name="start"
           value={c.key}
-          disabled={pending}
+          pending={pending}
           aria-describedby={`${id}-help`}
-          className="text-left text-sm font-medium text-text after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none disabled:cursor-default"
+          className="text-left text-sm font-medium text-text after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none aria-disabled:cursor-default"
         >
           {sending ? verb : c.name}
-        </button>
+        </PendingButton>
         <p id={`${id}-help`} className="flex flex-col gap-0.5 text-xs text-muted">
           <span>{c.description}</span>
           {pages > 1 ? <span>{pages} tabs</span> : null}

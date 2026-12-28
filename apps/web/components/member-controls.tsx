@@ -35,7 +35,7 @@ export function RoleForm({
             </option>
           ))}
         </Select>
-        <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+        <Button type="submit" variant="secondary" size="sm" pending={pending}>
           Change role
         </Button>
       </div>
@@ -94,7 +94,7 @@ export function AccessForm({
           brands={brands}
           picked={picked}
           roleLabel={`Role for ${name}`}
-          {...(state.error ? { invalid: true, errorId: `${id}-access-error` } : {})}
+          {...(state.field === "brands" ? { invalid: true, errorId: `${id}-access-error` } : {})}
         />
         {warns ? <p className="text-sm text-text-2">{warns}</p> : null}
         {state.error ? (
@@ -103,7 +103,7 @@ export function AccessForm({
           </Alert>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+          <Button type="submit" variant="secondary" size="sm" pending={pending}>
             Save access
           </Button>
           <span role="status" className="text-sm text-text-2">
@@ -156,7 +156,7 @@ export function RemoveForm({
             type="submit"
             variant="danger"
             size="sm"
-            disabled={pending}
+            pending={pending}
             aria-describedby={`${id}-remove`}
           >
             {self ? "Leave workspace" : `Remove ${name}`}

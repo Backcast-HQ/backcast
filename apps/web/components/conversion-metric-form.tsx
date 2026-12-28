@@ -80,7 +80,7 @@ export function ConversionMetricForm({
         </Alert>
       ) : null}
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" pending={pending}>
           {pending ? "Saving…" : "Save conversion metric"}
         </Button>
       </div>

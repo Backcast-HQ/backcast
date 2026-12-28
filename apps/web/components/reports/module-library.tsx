@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@backcast/ui";
 import { MODULE_TYPES, type ModuleType } from "@backcast/reporting";
 import { useId, useRef, type ReactNode } from "react";
 
@@ -173,8 +174,7 @@ export function ModuleLibrary({
         const helpId = `${baseId}-help-${item.replaceAll(" ", "-")}`;
         return (
           <li key={item} className="flex">
-            <button
-              type="button"
+            <PendingButton
               disabled={disabled}
               aria-describedby={helpId}
               onClick={() => onAdd(item)}
@@ -199,7 +199,7 @@ export function ModuleLibrary({
                 held.current = null;
                 onDragEnd();
               }}
-              className="flex w-full flex-col gap-1.5 rounded-md border border-border-strong bg-surface p-2 text-left hover:bg-secondary-hover disabled:opacity-50 sm:enabled:cursor-grab"
+              className="flex w-full flex-col gap-1.5 rounded-md border border-border-strong bg-surface p-2 text-left hover:bg-secondary-hover disabled:opacity-50 aria-disabled:opacity-50 sm:enabled:cursor-grab"
             >
               <span className="block rounded-sm border border-border bg-sunken px-1 py-0.5">
                 <LibraryDrawing item={item} />
@@ -211,7 +211,7 @@ export function ModuleLibrary({
               <span id={helpId} aria-hidden="true" className="text-xs text-text-2">
                 {help}
               </span>
-            </button>
+            </PendingButton>
           </li>
         );
       })}
