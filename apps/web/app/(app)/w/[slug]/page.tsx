@@ -10,13 +10,18 @@ import { LinkList, LinkListItem } from "../../../../components/list.tsx";
 import { frameTitle } from "../../../../lib/frame-title.ts";
 import { isClient } from "../../../../lib/clients.ts";
 import { canAddBrands } from "../../../../lib/tenancy-forms.ts";
+import { ownTitle } from "../../../../lib/page-title.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../lib/workspace-hosts.ts";
 
-/** Named here in a host's frame: the layout's template covers only the pages under this one. */
 export async function generateMetadata({ params }: PageProps<"/w/[slug]">): Promise<Metadata> {
-  const name = await frameTitle((await params).slug);
-  return { title: name ? { absolute: `Brands · ${name}` } : "Brands" };
+  const { slug } = await params;
+  const ctx = await requireWorkspace(slug).catch(() => null);
+  if (!ctx) return { title: "Brands" };
+  const frame = await frameTitle(slug);
+  return {
+    title: frame ? ownTitle("Brands", frame, null) : ownTitle("Brands", ctx.workspace.name),
+  };
 }
 
 /** The workspace's brands: name, reporting currency and time zone. */

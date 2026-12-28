@@ -1,3 +1,5 @@
+import { launcherFor } from "../../../../../../lib/assistant/panel.ts";
+import { ownTitle } from "../../../../../../lib/page-title.ts";
 import { listBrandConnections } from "@backcast/db";
 import { Alert, Button } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -11,6 +13,7 @@ import { SavedReportBody } from "../../../../../../components/reports/saved-repo
 import { isClient, pageReader } from "../../../../../../lib/clients.ts";
 import { appNow } from "../../../../../../lib/clock.ts";
 import { downConnections } from "../../../../../../lib/connections.ts";
+import { frameTitle } from "../../../../../../lib/frame-title.ts";
 import { loadDashboard } from "../../../../../../lib/dashboard.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
 import { readOnly } from "../../../../../../lib/workspace-access.ts";
@@ -19,7 +22,15 @@ import { canAddBrands } from "../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 import { canShareNotes } from "../../../../../../lib/notes.ts";
 
-export const metadata: Metadata = { title: "Overview" };
+export async function generateMetadata({
+  params,
+}: PageProps<"/w/[slug]/b/[brandId]">): Promise<Metadata> {
+  const { slug, brandId } = await params;
+  const launcher = await launcherFor(slug, brandId).catch(() => null);
+  if (!launcher) return { title: "Overview" };
+  const frame = (await frameTitle(slug)) ?? undefined;
+  return { title: ownTitle("Overview", launcher.brand.name, frame) };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);

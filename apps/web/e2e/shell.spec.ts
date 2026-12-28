@@ -4,6 +4,7 @@ import {
   appMenu,
   clickUntilShown,
   expectAccessible,
+  followMenuLink,
   openMenu,
   openPaste,
   screenshot,
@@ -315,4 +316,26 @@ test.describe("the assistant launcher", () => {
       await screenshot(page, info, `assistant-launcher-${theme}`, { fullPage: false });
     });
   }
+});
+
+// Tabs for two brands must differ (WCAG 2.4.2): a brand's pages name the brand, a workspace's the
+// workspace, and moving between them inside the app changes it.
+test("the tab names the brand or workspace it's on", async ({ page }) => {
+  // Wholly loaded first: a link followed while the page still streams can wait on it for long.
+  await page.goto(BRAND, { waitUntil: "networkidle" });
+  await expect(page).toHaveTitle("Overview · Fernhill Coffee Roasters (demo) · Backcast");
+  await followMenuLink(page, "Reports");
+  // As long as a first visit to a page takes to compile, on a busy machine.
+  await expect(page).toHaveTitle("Reports · Fernhill Coffee Roasters (demo) · Backcast", {
+    timeout: 60_000,
+  });
+  await page.goto("/w/demo");
+  await expect(page).toHaveTitle("Brands · Demo · Backcast");
+  await page.goto("/w/demo/health");
+  await expect(page).toHaveTitle("Health · Demo · Backcast");
+  await page.goto("/w/demo/settings/members");
+  await expect(page).toHaveTitle("Members · Demo · Backcast");
+  // A brand that isn't there says nothing of itself.
+  await page.goto(`/w/demo/b/${DEMO_BRAND_ID.slice(0, -3)}999`);
+  await expect(page).toHaveTitle("Page not found · Backcast");
 });

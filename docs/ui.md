@@ -129,7 +129,10 @@ The menu has three parts, the same in the sidebar and the phone panel:
 
 The brand open is the one in the URL; nothing else remembers it, so any link to a brand's page
 shows that brand. A brand page's heading carries the brand's name over the page's, so the page
-says where you are without the menu open. There are no breadcrumbs. Screens:
+says where you are without the menu open, and the tab does too: "Overview · <brand> · Backcast",
+or the workspace's name on its own pages, from the layouts' `namedTitle` (`lib/page-title.ts`), so a
+page's `metadata.title` is only its own name (Brands and Overview, in the layouts' own folders, use
+`ownTitle`). There are no breadcrumbs. Screens:
 `docs/screenshots/brand-menu-*` and `brand-switcher-*`.
 
 A page header's buttons (`PageHeader`'s `actions`) are the kit's small `Button` (`size="sm"`, 32

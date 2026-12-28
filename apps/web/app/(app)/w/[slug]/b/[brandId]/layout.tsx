@@ -1,13 +1,24 @@
+import type { Metadata } from "next";
 import { AssistantLauncher } from "../../../../../../components/assistant-launcher.tsx";
 import { BrandTheme } from "../../../../../../components/brand-theme.tsx";
 import { canManageAi } from "../../../../../../lib/ai-forms.ts";
 import { isClient } from "../../../../../../lib/clients.ts";
-import { loadAssistantLauncher } from "../../../../../../lib/assistant/panel.ts";
+import { frameTitle } from "../../../../../../lib/frame-title.ts";
+import { launcherFor } from "../../../../../../lib/assistant/panel.ts";
+import { namedTitle } from "../../../../../../lib/page-title.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
-import { requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { deleteConversationAction } from "./assistant/actions.ts";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A brand's pages name it in the tab, "Overview · Acme · Backcast", so two brands' tabs differ. */
+export async function generateMetadata({
+  params,
+}: LayoutProps<"/w/[slug]/b/[brandId]">): Promise<Metadata> {
+  const { slug, brandId } = await params;
+  // Not theirs, or not there: the page says it's not found.
+  const launcher = await launcherFor(slug, brandId).catch(() => null);
+  if (!launcher) return {};
+  return { title: namedTitle(launcher.brand.name, (await frameTitle(slug)) ?? undefined) };
+}
 
 /**
  * Every page of a brand wears its theme (ADR 0029), the menu included, while it's open; the
@@ -24,9 +35,7 @@ export default async function BrandLayout({
   params,
 }: LayoutProps<"/w/[slug]/b/[brandId]">) {
   const { slug, brandId } = await params;
-  const launcher = UUID.test(brandId)
-    ? await loadAssistantLauncher(await requireWorkspace(slug), brandId)
-    : null;
+  const launcher = await launcherFor(slug, brandId);
   const assistant = launcher && !isClient(launcher.role) ? launcher : null;
   return (
     <>

@@ -137,6 +137,16 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
   await expect(them.getByRole("heading", { name: "No social accounts yet" })).toBeVisible();
   await expect(them.getByRole("link", { name: "Add a connection" })).toHaveCount(0);
 
+  await expect(them).toHaveTitle("Social posts · Acorn Tea · Backcast");
+
+  // A title is named only once the brand is theirs to open: another's reads as one that never was.
+  const titled = async (at: string) =>
+    /<title>(.*?)<\/title>/.exec((await (await them.request.get(at)).text()) ?? "")?.[1];
+  const stranger = birch.replace(/[0-9a-f]{4}$/, "0000");
+  const theirTitle = await titled(path(birch, "/reports"));
+  expect(theirTitle).toBeTruthy();
+  expect(theirTitle).toBe(await titled(path(stranger, "/reports")));
+
   // Everything else is as if it weren't there: the other brand, and every page of the team's. They
   // read word for word as an address that never was, and nothing sent names the other brand.
   await them.goto(`/w/${slug}/no-such-page`);
@@ -176,6 +186,7 @@ test("an owner invites a client to one brand, who sees that brand and nothing el
   await them.goto(`/w/${slug}/settings/members`);
   await expect(them.getByRole("heading", { level: 1, name: "Your access" })).toBeVisible();
   await expect(them.getByRole("list", { name: "Your brands" })).toHaveText("Acorn Tea");
+  await expect(them).toHaveTitle("Your access · Orchard Agency · Backcast");
   await expect(them.getByRole("main")).not.toContainText("e2e-owner");
   await expectAccessible(them);
   await useTheme(them, "light");
