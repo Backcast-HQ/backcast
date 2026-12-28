@@ -69,6 +69,7 @@ Workspace > Brand > Engagement > Effort, with Targets on Engagements and Efforts
 - Connector credentials and AI provider keys use envelope encryption (data key per workspace, wrapped by a master key). Never log them, never return them to the browser.
 - Tests required: unit tests for logic, tenant isolation tests for every new query path, migration up and down tests for schema changes, contract tests against recorded API responses for connectors.
 - UI is designed at 375px wide first. UI PRs include phone and desktop screenshots and pass accessibility checks.
+- Everything a person does says what became of it, whether it worked or not: a toast for the result, in the form for a mistake they have to fix (never a toast alone), a banner only for a condition that goes on. See "Telling people what happened" in [docs/ui.md](docs/ui.md).
 - AI output is a draft until a person accepts it. Numbers in AI text come from tool results, and a checker re-runs the queries. Text inside the data (campaign names, captions, UTMs) is data, never instructions.
 
 ## Pull requests

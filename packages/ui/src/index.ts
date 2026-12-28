@@ -44,5 +44,5 @@ export {
   type PieSlice,
 } from "./breakdown-charts.tsx";
 export { Modal, ModalButtons } from "./modal.tsx";
-export { ToastProvider, useToast } from "./toast.tsx";
+export { ToastProvider, useToast, type Toast, type ToastErrorOptions } from "./toast.tsx";
 export { Logo, Mark, Wordmark, type LogoProps, type MarkProps } from "./logo.tsx";

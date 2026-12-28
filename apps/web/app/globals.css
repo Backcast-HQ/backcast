@@ -54,6 +54,28 @@ html:has([data-assistant-launcher]) {
 }
 
 /*
+ * Toasts (packages/ui/src/toast.tsx) stay clear of the assistant: above the launcher's bar below
+ * 1024px (from there the button is off to the side), at the top of the screen while the panel
+ * floats over the corner, and beside the panel where the page makes room for it.
+ */
+@media (width < 64rem) {
+  html:has([data-assistant-launcher]) [data-toast-list][data-side="bottom"] {
+    bottom: 5rem;
+  }
+}
+@media (40rem <= width < 80rem) {
+  html:has([data-assistant-panel][open]) [data-toast-list] {
+    top: 1rem;
+    bottom: auto;
+  }
+}
+@media (width >= 80rem) {
+  html:has([data-assistant-panel][open]) [data-toast-list] {
+    right: calc(400px + 3rem);
+  }
+}
+
+/*
  * The assistant's open panel never hides what keyboard focus is on (WCAG 2.4.11). From 1280px the
  * page makes room for it, side by side. From 640px to there, where a page beside it would be too
  * narrow, it floats over the corner, a little shorter on a low screen: a control scrolled into view

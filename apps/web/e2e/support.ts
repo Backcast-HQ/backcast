@@ -183,9 +183,9 @@ export async function closeFirstWalkthrough(page: Page, close: () => Promise<voi
   await noted;
 }
 
-/** The toast that says something was done (`useToast`). */
+/** The newest toast, which says what became of something (`useToast`). */
 export function toast(page: Page): Locator {
-  return page.getByTestId("toast");
+  return page.getByTestId("toast").last();
 }
 
 /**
