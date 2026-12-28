@@ -19,6 +19,7 @@ import {
   handoffStartUrl,
   handoffState,
 } from "./lib/handoff-paths.ts";
+import { targetAgrees } from "./lib/request-target.ts";
 import { contentSecurityPolicy, NONCE_HEADER, newNonce } from "./lib/security-headers.ts";
 import { workspaceSessionCookieName } from "./lib/workspace-session-cookie.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
@@ -149,6 +150,7 @@ function signUpPage(request: NextRequest, forwarded: Headers) {
  * Every answer carries the Content-Security-Policy, with its own nonce (lib/security-headers.ts).
  */
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
+  if (!targetAgrees(new URL(request.url), request.headers.get("host"))) return misdirected();
   const hosts = customHosts();
   if (!hosts || request.nextUrl.pathname === HEALTH) return respond(request, null);
   // Only the Host header says where a request is: never X-Forwarded-Host, which a client can send.
@@ -361,6 +363,14 @@ function leaveToSignIn(request: NextRequest, at: CustomHost, next: string) {
   });
   res.headers.set("cache-control", "no-store");
   return res;
+}
+
+/** Its request line names one host and its Host header another: nobody's page (RFC 9110, 421). */
+function misdirected() {
+  return new NextResponse("Misdirected request", {
+    status: 421,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 /** Whose domain this is couldn't be told: nobody's page, and worth trying again soon. */

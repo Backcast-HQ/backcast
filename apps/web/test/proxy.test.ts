@@ -645,3 +645,54 @@ describe("on a custom domain", () => {
     expect(passed(await visit("/api/health"))).toBe(true);
   });
 });
+
+describe("a request line that names a host of its own", () => {
+  const at = (url: string, host: string, method = "GET") =>
+    proxy(
+      new NextRequest(url, {
+        method,
+        headers: { host, cookie: "backcast-workspace=x; backcast-shared.session_token=x.y" },
+      }),
+    );
+  function server(origin: string) {
+    vi.stubEnv("__NEXT_PRIVATE_ORIGIN", origin);
+    vi.stubEnv("BACKCAST_BASE_URL", "http://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+  }
+
+  it("is refused when that isn't the Host header's, and never fetched from", () => {
+    server("http://localhost:3000");
+    for (const url of [
+      "http://169.254.169.254/latest",
+      "http://app.example.com/w/x",
+      "http://beta.example.com/",
+      "https://evil.example/r/abc",
+    ]) {
+      for (const method of ["GET", "POST"]) {
+        const res = at(url, "acme.example.com", method);
+        expect(res.status, url).toBe(421);
+        expect(rewrite(res)).toBeNull();
+        expect(location(res)).toBeNull();
+      }
+    }
+  });
+
+  it("changes nothing for a request as every browser sends it, however the server is bound", () => {
+    for (const [origin, url] of [
+      ["http://localhost:3000", "http://localhost:3000/health"],
+      ["http://0.0.0.0:3000", "http://localhost:3000/health"],
+      ["http://10.0.0.7:3000", "http://10.0.0.7:3000/health"],
+      ["http://[::]:3000", "http://[::1]:3000/health"],
+      // And where Next says nothing of its own address, there's nothing to go by.
+      ["", "http://web-7f9c:3000/health"],
+    ] as const) {
+      server(origin);
+      const res = at(url, "acme.example.com");
+      // Next writes every loopback address as localhost.
+      const own = url.replace("[::1]", "localhost");
+      expect(rewrite(res), url).toBe(own.replace("/health", "/w/acme/health"));
+    }
+    server("http://localhost:3000");
+    expect(at("http://acme.example.com/health", "acme.example.com").status).toBe(200);
+  });
+});

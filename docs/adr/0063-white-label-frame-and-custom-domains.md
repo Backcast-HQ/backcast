@@ -214,3 +214,19 @@ the workspace's layout for a client (ADR 0060). Members see the app as it is.
 - `customHost` was checked on a production build as well as in `next dev`: the proxy has the matcher
   that `instrumentation.ts` made. If it ever didn't, the domain would be served the shared site, so
   check that again when Next changes how it runs the proxy.
+- **A request line that names a host.** `GET http://other.example/ HTTP/1.1` gives a request a second
+  host beside its `Host` header. Next 16.5 answers any line with `//` in it with a 308, before the
+  proxy runs, and puts its own bound address in the URL the proxy sees. Our rule doesn't rest on
+  that: the proxy refuses, with a 421, a request whose URL is neither the server's own nor the `Host`
+  header's, since a rewrite to another host would make the server fetch from it. The server's own is
+  what Next records as it starts, under a private name (`__NEXT_PRIVATE_ORIGIN`); without it the check
+  does nothing. So a test starts the installed Next and fails if it stops recording that, and another
+  sends such lines over a raw socket.
+- **Changing a password.** Nothing in Backcast changes one today: there's no page for it, no reset by
+  email, and Better Auth's routes for it are off or refuse. So nothing ends sign-ins because of one,
+  and a password changed directly in the database leaves every sign-in as it was, on a domain or not.
+  What does end a domain's session is the end of the sign-in it came from, however that ends: signing
+  out, `/api/auth/revoke-sessions`, `/revoke-other-sessions` or `/revoke-session`. **Whoever adds a
+  way to change a password must delete that person's other rows in `sessions`**, which takes the
+  domains' sessions along. `packages/auth/test/password-and-sessions.test.ts` holds all of this, and
+  fails when a password can be changed.
