@@ -358,14 +358,23 @@ describe.runIf(adminUrl)("share links", () => {
     }
   });
 
-  it("lets the system role find links but not change them", async () => {
+  it("lets the system role find links and revoke them, and change nothing else", async () => {
     const sys = new pg.Client({ connectionString: db.systemUrl });
     await sys.connect();
     try {
       expect((await sys.query("select 1 from share_links")).rows.length).toBeGreaterThan(0);
-      expect((await failure(sys.query("update share_links set revoked_at = null")))?.code).toBe(
-        "42501",
-      );
+      // For an address's owner taking over the account that made them (ADR 0065).
+      await sys.query("begin");
+      await sys.query("update share_links set revoked_at = now() where revoked_at is null");
+      await sys.query("rollback");
+      for (const change of [
+        "update share_links set secret_hash = repeat('0', 64)",
+        "update share_links set expires_at = null",
+        "update share_links set view_id = brand_id",
+        "delete from share_links",
+      ]) {
+        expect((await failure(sys.query(change)))?.code, change).toBe("42501");
+      }
     } finally {
       await sys.end();
     }
