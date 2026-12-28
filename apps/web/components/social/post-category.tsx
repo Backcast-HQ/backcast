@@ -3,8 +3,9 @@
 // A post's category, set by hand from Top posts (ADR 0052): typed or picked from the field's
 // categories, saved as an entry in the field's lookup on post.id, which wins over its rules.
 import { Button } from "@backcast/ui";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { setCategory } from "../../app/(app)/w/[slug]/b/[brandId]/social/actions.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 export function PostCategory({
   slug,
@@ -28,18 +29,12 @@ export function PostCategory({
   const id = useId();
   const [value, setValue] = useState(category ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const save = (next: string | null) =>
-    start(async () => {
-      const result = await setCategory(slug, {
-        brandId,
-        connectionId,
-        field: field.key,
-        postId,
-        category: next,
-      });
-      setError(result.error ?? null);
-    });
+  const [act, pending] = useAct();
+  const save = (next: string | null) => {
+    setError(null);
+    const input = { brandId, connectionId, field: field.key, postId, category: next };
+    act(() => setCategory(slug, input), { onError: setError, repeatable: true });
+  };
   return (
     <form
       className="flex flex-wrap items-center gap-2"

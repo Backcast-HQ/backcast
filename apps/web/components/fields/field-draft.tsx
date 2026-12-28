@@ -12,6 +12,7 @@ import type {
 import { flagRuns, flagWords } from "../../lib/assistant/chat.ts";
 import { outputText, ruleText, type FieldView } from "../../lib/fields.ts";
 import { FieldEditor, type EditorContext, type FieldStart } from "./field-editor.tsx";
+import type { ActionResult } from "../../lib/action-result.ts";
 
 /** What the panel shows of the person's open field draft. */
 export interface FieldDraftProps {
@@ -44,7 +45,7 @@ export function FieldDraftPanel({
   draft: FieldDraftProps;
   context: EditorContext;
   accept: (field: FieldDraft) => Promise<FieldActionResult>;
-  discard: () => Promise<{ error?: string }>;
+  discard: () => Promise<ActionResult>;
 }) {
   const toast = useToast();
   const router = useRouter();

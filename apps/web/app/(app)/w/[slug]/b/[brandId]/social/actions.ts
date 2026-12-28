@@ -10,10 +10,7 @@ import { z } from "zod";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-
-export interface CategoryResult {
-  error?: string;
-}
+import { quoted, type ActionResult } from "../../../../../../../lib/action-result.ts";
 
 const Input = z.object({
   brandId: z.guid(),
@@ -26,7 +23,7 @@ const Input = z.object({
 /** Sets one post's category in a field by hand, or clears it (an empty or null category). */
 export const setCategory = workspaceAction(
   asError,
-  async function setCategory(slug: string, input: unknown): Promise<CategoryResult> {
+  async function setCategory(slug: string, input: unknown): Promise<ActionResult> {
     const parsed = Input.safeParse(input);
     if (!parsed.success) return { error: "That category can't be saved. Reload the page." };
     const { brandId, connectionId, field, postId } = parsed.data;
@@ -59,7 +56,12 @@ export const setCategory = workspaceAction(
       throw error;
     }
     revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-    return {};
+    return {
+      done:
+        category === null
+          ? "The post's category follows the rules again."
+          : `The post's category set to ${quoted(category)}.`,
+    };
   },
   { operateAs: "write" },
 );

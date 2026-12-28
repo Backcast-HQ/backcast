@@ -4,7 +4,7 @@
 // accept or discard the assistant's draft of one. Note text is data, shown as text.
 import type { AiDraftFlag } from "@backcast/core";
 import { Alert, Badge, Button, Confirm, PendingButton, useSwapFocus } from "@backcast/ui";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { discardDraftAction } from "../../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
   acceptNoteDraft,
@@ -13,6 +13,8 @@ import {
   editNote,
 } from "../../app/(app)/w/[slug]/b/[brandId]/notes/actions.ts";
 import { NoteForm, type NoteFormValues } from "./note-form.tsx";
+import type { ActionResult } from "../../lib/action-result.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 export interface NoteRow {
   id: string;
@@ -56,15 +58,9 @@ export function NotesManager({
 }) {
   const [adding, setAdding] = useState(false);
   const add = useSwapFocus(adding);
-  const [done, setDone] = useState<string | null>(null);
   const [draftOpen, setDraftOpen] = useState(draft !== null);
   return (
     <div className="flex flex-col gap-4">
-      {done ? (
-        <p role="status" className="text-sm text-text-2">
-          {done}
-        </p>
-      ) : null}
       {draft === "gone" ? (
         <Alert tone="info">That draft is gone: it was accepted, discarded or expired.</Alert>
       ) : draft && draftOpen && canWrite ? (
@@ -91,17 +87,11 @@ export function NotesManager({
             canShare={canShare}
             submitLabel="Add this note"
             save={(input) => acceptNoteDraft(slug, brandId, draft.id, input)}
-            onDone={(message) => {
-              setDraftOpen(false);
-              setDone(message);
-            }}
+            onDone={() => setDraftOpen(false)}
           />
           <DiscardDraft
             discard={() => discardDraftAction(slug, brandId, draft.id)}
-            onDone={() => {
-              setDraftOpen(false);
-              setDone("Draft discarded.");
-            }}
+            onDone={() => setDraftOpen(false)}
           />
         </section>
       ) : null}
@@ -117,10 +107,7 @@ export function NotesManager({
               connections={connections}
               canShare={canShare}
               save={(input) => addNote(slug, brandId, input)}
-              onDone={(message) => {
-                setAdding(false);
-                setDone(message);
-              }}
+              onDone={() => setAdding(false)}
               onCancel={() => setAdding(false)}
             />
           </section>
@@ -148,7 +135,6 @@ export function NotesManager({
               connections={connections}
               canWrite={canWrite}
               canShare={canShare}
-              onDone={setDone}
             />
           ))}
         </ul>
@@ -165,7 +151,6 @@ function NoteItem({
   connections,
   canWrite,
   canShare,
-  onDone,
 }: {
   note: NoteRow;
   slug: string;
@@ -173,7 +158,6 @@ function NoteItem({
   connections: readonly { id: string; label: string }[];
   canWrite: boolean;
   canShare: boolean;
-  onDone: (message: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const edit = useSwapFocus<HTMLButtonElement, HTMLLIElement>(editing);
@@ -186,10 +170,7 @@ function NoteItem({
           canShare={canShare}
           submitLabel="Save note"
           save={(input) => editNote(slug, brandId, n.id, input)}
-          onDone={(message) => {
-            setEditing(false);
-            onDone(message);
-          }}
+          onDone={() => setEditing(false)}
           onCancel={() => setEditing(false)}
         />
       ) : (
@@ -214,7 +195,7 @@ function NoteItem({
               >
                 Edit
               </button>
-              <DeleteNote remove={() => deleteNote(slug, brandId, n.id)} onDone={onDone} />
+              <DeleteNote remove={() => deleteNote(slug, brandId, n.id)} />
             </div>
           ) : null}
         </>
@@ -228,13 +209,12 @@ export function DeleteNote({
   remove,
   onDone,
 }: {
-  remove: () => Promise<{ error?: string; done?: string }>;
-  onDone: (message: string) => void;
+  remove: () => Promise<ActionResult>;
+  onDone?: () => void;
 }) {
   const [sure, setSure] = useState(false);
   const confirm = useSwapFocus(sure);
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [act, pending] = useAct();
   if (!sure) {
     return (
       <button
@@ -252,24 +232,13 @@ export function DeleteNote({
       <PendingButton
         pending={pending}
         className="font-semibold text-danger underline underline-offset-2"
-        onClick={() =>
-          start(async () => {
-            const result = await remove();
-            if (result.error) setError(result.error);
-            else onDone(result.done ?? "Note deleted.");
-          })
-        }
+        onClick={() => act(remove, { onDone, repeatable: true })}
       >
         Delete it
       </PendingButton>
       <button type="button" className="text-text-2 underline" onClick={() => setSure(false)}>
         Keep it
       </button>
-      {error ? (
-        <span role="alert" className="text-danger">
-          {error}
-        </span>
-      ) : null}
     </Confirm>
   );
 }
@@ -278,33 +247,20 @@ function DiscardDraft({
   discard,
   onDone,
 }: {
-  discard: () => Promise<{ error?: string }>;
+  discard: () => Promise<ActionResult>;
   onDone: () => void;
 }) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [act, pending] = useAct();
   return (
-    <div className="flex items-center gap-2">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        pending={pending}
-        onClick={() =>
-          start(async () => {
-            const result = await discard();
-            if (result.error) setError(result.error);
-            else onDone();
-          })
-        }
-      >
-        Discard draft
-      </Button>
-      {error ? (
-        <span role="alert" className="text-xs text-danger">
-          {error}
-        </span>
-      ) : null}
-    </div>
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      pending={pending}
+      onClick={() => act(discard, { onDone, repeatable: true })}
+      className="self-start"
+    >
+      Discard draft
+    </Button>
   );
 }

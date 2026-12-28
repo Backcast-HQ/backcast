@@ -2,15 +2,7 @@
 
 import { Alert, Button, cn } from "@backcast/ui";
 import Link from "next/link";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { discardDraftAction } from "../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
   checkSummary,
@@ -23,6 +15,7 @@ import {
   type ChatEvent,
   type ChatMessage,
 } from "../lib/assistant/chat.ts";
+import { useAct } from "../lib/use-action.ts";
 
 /**
  * A brand's chat with the assistant (ADR 0024). The question goes to /api/assistant with the
@@ -322,8 +315,7 @@ function DraftCard({
   onLeave?: () => void;
 }) {
   const [state, setState] = useState<"open" | "discarded">("open");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [act, pending] = useAct();
   return (
     <section
       aria-label={`AI draft: ${draft.label}`}
@@ -341,15 +333,8 @@ function DraftCard({
             : `${draft.flagged} numbers in it couldn't be checked.`}
         </p>
       ) : null}
-      {error ? (
-        <p role="alert" className="text-xs text-danger">
-          {error}
-        </p>
-      ) : null}
       {state === "discarded" ? (
-        <p role="status" className="text-xs text-muted">
-          Discarded.
-        </p>
+        <p className="text-xs text-muted">Discarded.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm">
@@ -362,15 +347,9 @@ function DraftCard({
             size="sm"
             pending={pending}
             onClick={() =>
-              startTransition(async () => {
-                setError(null);
-                const result = await discardDraftAction(
-                  target.slug,
-                  target.brandId,
-                  draft.id,
-                ).catch(() => ({ error: "It wasn't discarded. Try again." }));
-                if (result.error) setError(result.error);
-                else setState("discarded");
+              act(() => discardDraftAction(target.slug, target.brandId, draft.id), {
+                onDone: () => setState("discarded"),
+                repeatable: true,
               })
             }
           >

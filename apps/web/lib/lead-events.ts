@@ -6,13 +6,6 @@
 export const EVENT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 export const MAX_LEAD_EVENTS = 50;
 
-/** What saving the lead events form answers. */
-export interface LeadEventsState {
-  error?: string;
-  /** What a successful save says, shown as a toast. */
-  done?: string;
-}
-
 export type ParsedLeadEvents = { ok: true; events: string[] } | { ok: false; error: string };
 
 /** Ticked names plus typed ones (commas, spaces or new lines between), sorted, once each. */

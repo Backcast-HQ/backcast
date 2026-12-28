@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, screenshot, useTheme, toast } from "./support.ts";
 
 // Timeline flags (ADR 0053) on the demo brand: a note added from the Posts tab's timeline shows as a
 // marker under it, tapping the marker lists it, and the Notes list edits and deletes it. Each
@@ -38,7 +38,7 @@ test("adds a note from a chart, lists it under its marker, and edits and deletes
   await page.getByRole("button", { name: "Add a note", exact: true }).click();
   await page.getByLabel("Note", { exact: true }).fill(text(info.project.name));
   await page.getByRole("button", { name: "Add note" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note added." })).toBeVisible();
+  await expect(toast(page)).toHaveText("Note added.");
 
   // The note is a marker under its day, the last: tapping it lists it. The row redraws with it
   // once the page has the note, so the tap is tried until the list shows it.
@@ -66,7 +66,7 @@ test("adds a note from a chart, lists it under its marker, and edits and deletes
   await page.getByLabel("Note", { exact: true }).fill(`${text(info.project.name)}, edited`);
   await page.getByLabel(/^Shared/).check();
   await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note saved." })).toBeVisible();
+  await expect(toast(page)).toHaveText("Note saved.");
   const edited = page
     .getByRole("listitem")
     .filter({ hasText: `${text(info.project.name)}, edited` });
@@ -75,7 +75,7 @@ test("adds a note from a chart, lists it under its marker, and edits and deletes
   await screenshot(page, info, "timeline-flags-notes");
   await edited.getByRole("button", { name: "Delete" }).click();
   await edited.getByRole("button", { name: "Delete it" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note deleted." })).toBeVisible();
+  await expect(toast(page)).toHaveText("Note deleted.");
   await expect(page.getByText(`${text(info.project.name)}, edited`)).toHaveCount(0);
 });
 
@@ -158,7 +158,7 @@ test("edits and deletes a note from the chart, keeping where it's shown", async 
   await expectAccessible(page);
   await screenshot(page, info, "timeline-flags-edit");
   await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note saved." })).toBeVisible();
+  await expect(toast(page)).toHaveText("Note saved.");
   // Saved shared, still on its own account's charts only.
   let after: { id: string; connection_id: string | null; shared: boolean }[] = [];
   await inDemo(async (db) => {
@@ -180,6 +180,6 @@ test("edits and deletes a note from the chart, keeping where it's shown", async 
   await expect(edited.getByText(/^Note · .+ · Shared$/)).toBeVisible();
   await edited.getByRole("button", { name: "Delete" }).click();
   await edited.getByRole("button", { name: "Delete it" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note deleted." })).toBeVisible();
+  await expect(toast(page)).toHaveText("Note deleted.");
   await expect(list.getByText(`${said}, edited`)).toHaveCount(0);
 });

@@ -68,7 +68,6 @@ export function FlagRow(props: FlagRowProps) {
   const [adding, setAdding] = useState<string | null>(null);
   // The note being edited, from the open marker's list.
   const [editing, setEditing] = useState<QueryFlag | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   // The form opens under the row, from either Add button or a note's Edit: focus goes to it, and
   // back to what opened it.
   const form = useSwapFocus<HTMLButtonElement, HTMLDivElement>(adding !== null || editing !== null);
@@ -184,10 +183,7 @@ export function FlagRow(props: FlagRowProps) {
                           setAdding(null);
                           setEditing(f);
                         }}
-                        onDone={(message) => {
-                          closeList();
-                          setDone(message);
-                        }}
+                        onDone={closeList}
                       />
                     ) : null}
                   </div>
@@ -211,11 +207,6 @@ export function FlagRow(props: FlagRowProps) {
         </section>
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs">
-        {done ? (
-          <span role="status" className="text-text-2">
-            {done}
-          </span>
-        ) : null}
         {notes && adding === null && editing === null ? (
           <button
             ref={openerFrom("row")}
@@ -260,10 +251,7 @@ export function FlagRow(props: FlagRowProps) {
             initial={{ date: adding }}
             canShare={notes.canShare}
             save={(input) => addNote(notes.slug, notes.brandId, input)}
-            onDone={(message) => {
-              setAdding(null);
-              setDone(message);
-            }}
+            onDone={() => setAdding(null)}
             onCancel={() => setAdding(null)}
           />
         </div>
@@ -282,10 +270,9 @@ export function FlagRow(props: FlagRowProps) {
             submitLabel="Save note"
             canShare={notes.canShare}
             save={(input) => editNote(notes.slug, notes.brandId, editing.note?.id ?? "", input)}
-            onDone={(message) => {
+            onDone={() => {
               setEditing(null);
               closeList();
-              setDone(message);
             }}
             onCancel={() => setEditing(null)}
           />
@@ -305,7 +292,7 @@ function NoteActions({
   flag: QueryFlag;
   notes: ChartNotes;
   onEdit: (button: HTMLButtonElement) => void;
-  onDone: (message: string) => void;
+  onDone: () => void;
 }) {
   const id = flag.note?.id ?? "";
   return (

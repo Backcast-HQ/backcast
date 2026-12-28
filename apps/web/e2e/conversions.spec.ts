@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { clearDemoPurchaseActions, DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme, toast } from "./support.ts";
 
 // The demo year ends 2026-11-30 and the app's today is 2026-12-15, so the default is November.
 const CONVERSIONS = `/w/demo/b/${DEMO_BRAND_ID}/conversions`;
@@ -99,7 +99,7 @@ test("an admin chooses the purchase actions, and hears when two count the same p
     await meta.getByText("Other types Meta reports (2)").click();
     await meta.getByRole("checkbox", { name: "Count as a purchase: Purchase (pixel)" }).check();
     await page.getByRole("button", { name: "Save purchase actions" }).click();
-    await expect(page.getByRole("status")).toContainText("Saved.");
+    await expect(toast(page)).toContainText("Purchase actions saved.");
 
     await expect(purchases).toContainText("Some chosen actions count the same purchases twice");
     await expect(purchases).toContainText(

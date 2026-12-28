@@ -5,8 +5,9 @@
 // marks it shared.
 import type { NoteInput } from "@backcast/core";
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import type { NoteResult } from "../../app/(app)/w/[slug]/b/[brandId]/notes/actions.ts";
+import { useAct } from "../../lib/use-action.ts";
 
 export interface NoteFormValues {
   date: string;
@@ -32,12 +33,13 @@ export function NoteForm({
   canShare: boolean;
   save: (input: NoteInput) => Promise<NoteResult>;
   submitLabel?: string;
-  onDone?: ((done: string) => void) | undefined;
+  /** Once it's saved, which a toast says. */
+  onDone?: (() => void) | undefined;
   onCancel?: (() => void) | undefined;
 }) {
   const id = useId();
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [act, pending] = useAct();
   const [text, setText] = useState(initial.text ?? "");
   return (
     <form
@@ -52,14 +54,8 @@ export function NoteForm({
           shared: form.get("shared") === "yes",
           connection_id: String(form.get("connection_id") ?? "") || null,
         };
-        start(async () => {
-          const result = await save(input);
-          if (result.error) setError(result.error);
-          else {
-            setError(null);
-            onDone?.(result.done ?? "Saved.");
-          }
-        });
+        setError(null);
+        act(() => save(input), { onError: setError, onDone });
       }}
     >
       <div className="grid grid-cols-2 gap-3">
