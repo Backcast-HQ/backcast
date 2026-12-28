@@ -94,6 +94,30 @@ test("shows the rest of the posts on request, and moves focus to the first one r
   await expectAccessible(page);
 });
 
+test("shows the rest of the posts before the page's scripts have loaded", async ({ page }) => {
+  // What a slow connection does, and a busy machine: the button is there, its script isn't yet.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(`${PAGE}?range=90&rank=engagements`, { waitUntil: "commit" });
+  const list = page.getByRole("list", { name: "Top posts" });
+  const more = page.getByRole("button", { name: /^Show all \d+ posts$/ });
+  const total = Number(/\d+/.exec((await more.textContent()) ?? "")?.[0]);
+  await more.click();
+  await expect(list.getByRole("listitem")).toHaveCount(total);
+  await expect(list.getByRole("listitem").nth(10)).toBeFocused();
+  // The view is as it was, and stays so once the scripts are in.
+  expect(new URL(page.url()).searchParams.get("rank")).toBe("engagements");
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(more).toHaveCount(0);
+  await expect(list.getByRole("listitem")).toHaveCount(total);
+  await expect(list.getByRole("listitem").nth(10)).toBeFocused();
+});
+
 test("sets a post's category by hand, which wins over the field's rules", async ({
   page,
 }, info) => {

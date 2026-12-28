@@ -101,6 +101,7 @@ export default async function SocialPostsPage({
       {tab.source ? (
         <PostsBody
           tab={tab}
+          query={query}
           locale={locale}
           slug={ctx.workspace.slug}
           base={base}
@@ -134,6 +135,7 @@ export default async function SocialPostsPage({
 
 function PostsBody({
   tab,
+  query,
   locale,
   slug,
   base,
@@ -143,6 +145,8 @@ function PostsBody({
   client,
 }: {
   tab: PostsTab;
+  /** The page's own address, as asked for. */
+  query: Readonly<Record<string, string | undefined>>;
   locale: string | undefined;
   slug: string;
   base: string;
@@ -306,10 +310,19 @@ function PostsBody({
         {tab.top.length === 0 ? (
           <p className="text-sm text-text-2">No posts in this period.</p>
         ) : (
-          <ShowFirst first={TOP_POSTS} noun="posts" listLabel="Top posts">
+          <ShowFirst
+            first={TOP_POSTS}
+            noun="posts"
+            listLabel="Top posts"
+            param="posts"
+            kept={query}
+            startAll={query.posts === "all"}
+            moreId="more-posts"
+          >
             {tab.top.map((p, i) => (
               <li
                 key={p.id}
+                {...(i === TOP_POSTS ? { id: "more-posts", tabIndex: -1 } : {})}
                 className="flex flex-col gap-2 py-3 sm:grid sm:grid-cols-[2rem_1fr_minmax(0,22rem)] sm:gap-4"
               >
                 <span className="hidden font-mono text-sm text-text-2 sm:block">{i + 1}</span>
