@@ -21,6 +21,18 @@ export {
   type LockedAccount,
   type Revoked,
 } from "./account-ways.ts";
+export {
+  followHeldLink,
+  HELD_SIGN_IN_SECONDS,
+  HELD_SIGN_IN_TRIES,
+  heldSignIn,
+  heldSignInLink,
+  holdSignIn,
+  spendHeldSignIn,
+  tryHeldPassword,
+  type HeldSignIn,
+  type SocialWay,
+} from "./held-sign-ins.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export {
   finishSyncRun,

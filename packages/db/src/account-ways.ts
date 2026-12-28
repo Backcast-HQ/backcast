@@ -18,6 +18,7 @@ import {
 } from "./audit.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { accounts, sessions } from "./schema/auth.ts";
+import { heldSignIns } from "./schema/held-sign-ins.ts";
 import { invitations } from "./schema/invitations.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
@@ -249,6 +250,7 @@ export async function takeOver(
       label: invitations.email,
     });
   await tx.delete(accounts).where(eq(accounts.userId, userId));
+  await tx.delete(heldSignIns).where(eq(heldSignIns.email, account.email));
   await endSignIns(tx, userId);
   await confirmAddress(tx, userId);
   const claimed = "auth.account_claimed";
