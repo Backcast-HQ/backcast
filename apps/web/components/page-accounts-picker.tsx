@@ -1,12 +1,13 @@
 "use client";
 
 import { Alert, Badge, Button } from "@backcast/ui";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import {
   connectPageAccountsAction,
   type PickFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
 import type { PickableAccount } from "./account-picker.tsx";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** A Facebook Page the login reaches, with the Instagram professional account linked to it. */
 export interface PageWithInstagram {
@@ -86,10 +87,7 @@ export function PageAccountsPicker({
   instagramLoginId: string;
   pages: readonly PageWithInstagram[];
 }) {
-  const [state, action, pending] = useActionState<PickFormState, FormData>(
-    connectPageAccountsAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<PickFormState>(connectPageAccountsAction);
   const open = pages.flatMap((p) => [
     ...(p.page.connected !== "login" ? [`${pageLoginId}:${p.page.id}`] : []),
     ...(p.instagram && p.instagram.connected !== "login"
@@ -117,7 +115,7 @@ export function PageAccountsPicker({
     });
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error ? (
         <Alert tone="danger" role="alert">
           {state.error}

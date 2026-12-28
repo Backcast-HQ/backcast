@@ -847,7 +847,8 @@ platform it runs, loading data, and a working login that isn't backing off after
 same singleton key and workspace group, so it never piles up or runs twice at once. The web app
 holds a small pg-boss brand for sending only (`lib/jobs.ts`, kept on `globalThis`), and creates
 the queue with the worker's options (`createSyncQueue`) so a sync can wait for a worker that hasn't
-started yet. A failure to queue is logged and said plainly.
+started yet. A toast says it's queued, not that it's done; a failure to queue is logged, said plainly
+and offers **Try again**.
 
 **Backfill…** sits under Sync now, offered to the same people in the same cases, here and on
 Health. It opens the kit's `Modal`: four
@@ -1095,9 +1096,7 @@ it a row's actions can't be reached on Health; every one of them is also on the 
 Connections page, which works without it. Owners and admins get **Load new
 data** (the same switch and server action as Connections, which revalidates both pages), **Sync
 now** and **Backfill…** where the worker would sync it; everyone gets **Open connection**, to
-`connections#connection-<id>` on the brand's page. A queued sync is said in a toast there, as
-Backfill's is, since the actions can be closed before the answer arrives; an error stays beside
-the button. Pages are 25 rows, linked by
+`connections#connection-<id>` on the brand's page. Pages are 25 rows, linked by
 `healthHref`, which keeps the filter and leaves out `page=1`. Signal's warehouse page showed
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.

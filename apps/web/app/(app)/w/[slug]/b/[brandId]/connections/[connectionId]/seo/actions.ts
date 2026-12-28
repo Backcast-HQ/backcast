@@ -10,9 +10,9 @@ import { parseCompetitors } from "../../../../../../../../../lib/seo-settings.ts
 import { asError, workspaceAction } from "../../../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
+import { type ActionResult } from "../../../../../../../../../lib/action-result.ts";
 
-export interface SeoSettingsState {
-  error?: string;
+export interface SeoSettingsState extends ActionResult {
   /** What was typed, kept so a refused save loses nothing. */
   competitors?: string;
 }

@@ -24,10 +24,11 @@ export interface FormActionOptions<S extends ActionResult> {
   /** Runs once it was done: closes the form's dialog, say. */
   onDone?: ((result: S) => void) | undefined;
   /**
-   * "toast" for a form that is only a button or a switch, with nowhere to put an error. Left out,
-   * the form shows `state.error` itself, and it's a toast only once the form isn't there to show it.
+   * "toast" for a form that is only a button or a switch, with nowhere to put an error. "page" for a
+   * component that shows `state.error` itself without putting `form` on a `<form>`. Left out, the
+   * form shows it. Either way it's a toast once there's nothing left to show it.
    */
-  errors?: "toast" | undefined;
+  errors?: "toast" | "page" | undefined;
   /**
    * Doing it twice comes to the same as doing it once, so **Try again** can be offered. Never for
    * adding, sending or anything that may have half happened.
@@ -49,6 +50,18 @@ export interface FormAction<S> {
   };
   /** Sends the form's values by hand, for a form with checks of its own before it's sent. */
   send: (form: FormData) => void;
+}
+
+/** Whether the component is still on the page. */
+function useMounted(): RefObject<boolean> {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
 }
 
 /** Whether a form is on the page with its fields showing: not in a closed `<details>`. */
@@ -80,6 +93,7 @@ export function useFormAction<S extends ActionResult>(
 ): FormAction<S> {
   const toast = useToast();
   const ref = useRef<HTMLFormElement>(null);
+  const mounted = useMounted();
   const initial = {} as S;
   // What the last render was given, for an answer that lands after it.
   const latest = useRef(options);
@@ -112,7 +126,9 @@ export function useFormAction<S extends ActionResult>(
             : (_message, _result, answered) => {
                 if (answered) clearSecrets(ref.current);
               },
-        shown: () => showing(ref.current),
+        shown: () => (latest.current.errors === "page" ? mounted.current : showing(ref.current)),
+        // With no answer, what the last one left on the page stays: a step's preview, say.
+        kept: prev,
         // A form that has gone can't send again itself.
         repeat: latest.current.repeatable
           ? () => {
@@ -143,12 +159,12 @@ export function useFormAction<S extends ActionResult>(
     const form = ref.current;
     if (!state.error) {
       if (state.done) toast(state.done);
-    } else if (options.errors === "toast" || !form) {
+    } else if (options.errors === "toast") {
       toast.error(state.error);
     } else {
-      const details = form.closest("details");
+      const details = form?.closest("details");
       if (details) details.open = true;
-      focusProblem(form);
+      if (form) focusProblem(form);
     }
     // Once, on arrival; every later answer is told as it lands.
   }, []);
@@ -189,13 +205,7 @@ export type Act = <R extends ActionResult>(call: () => Promise<R>, options?: Act
 export function useAct(): [act: Act, pending: boolean] {
   const toast = useToast();
   const [pending, start] = useTransition();
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const asked = useRef(0);
   const act = useCallback<Act>(
     (call, options = {}) => {

@@ -10,10 +10,7 @@ import { metricChoices } from "../../../../../../../../../lib/klaviyo-metrics.ts
 import { asError, workspaceAction } from "../../../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
-
-export interface ConversionMetricState {
-  error?: string;
-}
+import { type ActionResult } from "../../../../../../../../../lib/action-result.ts";
 
 const form = z.object({
   slug: z.string().min(1),
@@ -34,9 +31,9 @@ const NOT_FOUND = "That Klaviyo connection wasn't found.";
 export const setConversionMetricAction = workspaceAction(
   asError,
   async function setConversionMetricAction(
-    _prev: ConversionMetricState,
+    _prev: ActionResult,
     data: FormData,
-  ): Promise<ConversionMetricState> {
+  ): Promise<ActionResult> {
     const parsed = form.safeParse(Object.fromEntries(data));
     if (!parsed.success) return { error: NOT_FOUND };
     const { slug, brandId, connectionId, metricId } = parsed.data;

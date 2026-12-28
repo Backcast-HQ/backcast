@@ -1,6 +1,6 @@
 "use server";
 
-import { asError, asMessage, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import {
   getBrand,
   listBrandConnections,
@@ -71,12 +71,6 @@ export const setSwitch = workspaceAction(
   { operateAs: "write" },
 );
 
-export interface SyncNowState {
-  /** True once a sync is queued, or one already was: the message is news, not an error. */
-  queued?: boolean;
-  message?: string;
-}
-
 const log = createLogger({ fields: { service: "web", task: "sync-now" } });
 
 const syncForm = z.object({ slug: z.string().min(1), brandId: z.uuid(), connectionId: z.uuid() });
@@ -87,43 +81,39 @@ const syncForm = z.object({ slug: z.string().min(1), brandId: z.uuid(), connecti
  * runs, loading data, with a working login that isn't backing off.
  */
 export const syncNow = workspaceAction(
-  asMessage,
-  async function syncNow(_prev: SyncNowState, form: FormData): Promise<SyncNowState> {
+  asError,
+  async function syncNow(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = syncForm.safeParse(Object.fromEntries(form));
-    if (!parsed.success) return { message: "That connection wasn't found." };
+    if (!parsed.success) return { error: "That connection wasn't found." };
     const { slug, brandId, connectionId } = parsed.data;
     const ctx = await requireWorkspace(slug);
     const found = await inWorkspace(ctx, async (tx, role) => {
       if (!canManageConnections(role)) return "forbidden" as const;
       return (await listBrandConnections(tx, brandId)).find((c) => c.id === connectionId) ?? null;
     });
-    if (found === "forbidden") return { message: "Only owners and admins can start a sync." };
-    if (!found) return { message: "That connection wasn't found." };
+    if (found === "forbidden") return { error: "Only owners and admins can start a sync." };
+    if (!found) return { error: "That connection wasn't found." };
     const why = syncBlocked(found, WORKER_PROVIDERS);
-    if (why) return { message: why };
+    if (why) return { error: why };
     try {
       const id = await queueSync(
         await getJobQueue(),
         { workspaceId: ctx.workspace.id, connectionId },
         await syncConcurrency(ctx.workspace),
       );
+      const name = quoted(found.name);
       return {
-        queued: true,
-        message: id ? "Sync queued. It starts when a worker is free." : "A sync is already queued.",
+        done: id
+          ? `Sync queued for ${name}. It starts when a worker is free.`
+          : `A sync is already queued for ${name}.`,
       };
     } catch (error) {
       log.warn("sync now: couldn't queue", { connectionId, error });
-      return { message: "Couldn't queue a sync. Try again shortly." };
+      return { error: "Couldn't queue a sync. Try again shortly.", again: true };
     }
   },
   { operateAs: "write" },
 );
-
-export interface BackfillState {
-  /** True once the backfill is queued. */
-  queued?: boolean;
-  message?: string;
-}
 
 /**
  * Queues a backfill of the days asked for, on the connection's sync queue: it never runs beside
@@ -132,10 +122,10 @@ export interface BackfillState {
  * action can be called directly; the worker then keeps each stream to its own limits.
  */
 export const backfillAction = workspaceAction(
-  asMessage,
-  async function backfillAction(_prev: BackfillState, form: FormData): Promise<BackfillState> {
+  asError,
+  async function backfillAction(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = backfillForm.safeParse(Object.fromEntries(form));
-    if (!parsed.success) return { message: "Pick a first and a last day." };
+    if (!parsed.success) return { error: "Pick a first and a last day." };
     const { slug, brandId, connectionId, from, to } = parsed.data;
     const ctx = await requireWorkspace(slug);
     const found = await inWorkspace(ctx, async (tx, role) => {
@@ -147,12 +137,12 @@ export const backfillAction = workspaceAction(
       );
       return connection ? { connection, zone: brand.reportingTimeZone } : null;
     });
-    if (found === "forbidden") return { message: "Only owners and admins can start a backfill." };
-    if (!found) return { message: "That connection wasn't found." };
+    if (found === "forbidden") return { error: "Only owners and admins can start a backfill." };
+    if (!found) return { error: "That connection wasn't found." };
     const why = syncBlocked(found.connection, WORKER_PROVIDERS);
-    if (why) return { message: why };
+    if (why) return { error: why };
     const problem = backfillProblem(from, to, todayIn(found.zone, appNow()));
-    if (problem) return { message: problem };
+    if (problem) return { error: problem };
     try {
       const id = await queueBackfill(
         await getJobQueue(),
@@ -160,20 +150,16 @@ export const backfillAction = workspaceAction(
         await syncConcurrency(ctx.workspace),
       );
       if (!id) {
-        return { message: "A sync or backfill is already waiting. Try again once it has started." };
+        return { error: "A sync or backfill is already waiting. Try again once it has started." };
       }
-      return { queued: true, message: "Backfill queued. It starts when a worker is free." };
+      const name = quoted(found.connection.name);
+      return { done: `Backfill queued for ${name}. It starts when a worker is free.` };
     } catch (error) {
       log.warn("backfill: couldn't queue", { connectionId, error });
-      return { message: "Couldn't queue the backfill. Try again shortly." };
+      return { error: "Couldn't queue the backfill. Try again shortly.", again: true };
     }
   },
 );
-
-export interface AcceptDeletionsState {
-  accepted?: boolean;
-  message?: string;
-}
 
 const acceptForm = syncForm.extend({ listingId: z.uuid() });
 const acceptLog = createLogger({ fields: { service: "web", task: "accept-live-id-deletions" } });
@@ -186,13 +172,10 @@ const acceptLog = createLogger({ fields: { service: "web", task: "accept-live-id
  * wrapper.
  */
 export const acceptLiveIdDeletions = workspaceAction(
-  asMessage,
-  async function acceptLiveIdDeletions(
-    _prev: AcceptDeletionsState,
-    form: FormData,
-  ): Promise<AcceptDeletionsState> {
+  asError,
+  async function acceptLiveIdDeletions(_prev: ActionResult, form: FormData): Promise<ActionResult> {
     const parsed = acceptForm.safeParse(Object.fromEntries(form));
-    if (!parsed.success) return { message: "That check wasn't found." };
+    if (!parsed.success) return { error: "That check wasn't found." };
     const { slug, brandId, connectionId, listingId } = parsed.data;
     const ctx = await requireWorkspace(slug);
     const result = await inWorkspace(ctx, async (tx, role) => {
@@ -201,14 +184,20 @@ export const acceptLiveIdDeletions = workspaceAction(
         (c) => c.id === connectionId,
       );
       if (!connection) return { outcome: "missing" as const };
-      return releaseLiveIdHold(tx, { connectionId, listingId, userId: ctx.user.id, now: appNow() });
+      const released = await releaseLiveIdHold(tx, {
+        connectionId,
+        listingId,
+        userId: ctx.user.id,
+        now: appNow(),
+      });
+      return { ...released, name: connection.name };
     });
     if (result === "forbidden") {
-      return { message: "Only owners and admins can accept these deletions." };
+      return { error: "Only owners and admins can accept these deletions." };
     }
-    if (result.outcome === "missing") return { message: "That check wasn't found." };
+    if (result.outcome === "missing") return { error: "That check wasn't found." };
     if (result.outcome === "stale") {
-      return { message: "This check is over a week old. The next weekly check will be used." };
+      return { error: "This check is over a week old. The next weekly check will be used." };
     }
     acceptLog.info("live-id deletions accepted", {
       workspaceId: ctx.workspace.id,
@@ -228,13 +217,11 @@ export const acceptLiveIdDeletions = workspaceAction(
       // Recorded: the connection's next scheduled sync runs it.
       acceptLog.warn("accept deletions: couldn't queue a sync", { connectionId, error });
     }
-    return { accepted: true, message: "Accepted. They're removed on the connection's next sync." };
+    return {
+      done: `Deletions accepted for ${quoted(result.name)}. They're removed on its next sync.`,
+    };
   },
 );
-
-export interface RemoveConnectionState {
-  error?: string;
-}
 
 const removeForm = syncForm.extend({ removeLogins: z.literal("on").optional() });
 
@@ -258,9 +245,9 @@ const removeLog = createLogger({ fields: { service: "web", task: "remove-connect
 export const removeConnectionAction = workspaceAction(
   asError,
   async function removeConnectionAction(
-    _prev: RemoveConnectionState,
+    _prev: ActionResult,
     form: FormData,
-  ): Promise<RemoveConnectionState> {
+  ): Promise<ActionResult> {
     const parsed = removeForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "That connection wasn't found." };
     const { slug, brandId, connectionId, removeLogins } = parsed.data;
@@ -268,12 +255,15 @@ export const removeConnectionAction = workspaceAction(
     const attempt = () =>
       inWorkspace(ctx, async (tx, role) => {
         if (!canManageConnections(role)) return "forbidden" as const;
+        const name = (await listBrandConnections(tx, brandId)).find(
+          (c) => c.id === connectionId,
+        )?.name;
         const removed = await removeConnection(tx, brandId, connectionId, {
           removeLogins: removeLogins === "on",
         });
         if (!removed) return null;
         const efforts = await settleRemovedEfforts(tx, brandId, removed.efforts);
-        return { efforts, logins: removed.logins };
+        return { name: name ?? "Connection", efforts, logins: removed.logins };
       });
     // A sync, discovery or merge on the same rows can deadlock with the removal, and Postgres then
     // aborts one of them. Nothing is half done: the transaction rolls back, so it's tried again.
@@ -285,7 +275,7 @@ export const removeConnectionAction = workspaceAction(
       } catch (error) {
         if (pgCode(error) === "40P01" && tries < 3) continue;
         removeLog.warn("remove connection failed", { connectionId, error });
-        return { error: "Couldn't remove the connection. Try again shortly." };
+        return { error: "Couldn't remove the connection. Try again shortly.", again: true };
       }
     }
     if (outcome === "forbidden")
@@ -295,7 +285,8 @@ export const removeConnectionAction = workspaceAction(
     removeLog.info("connection removed", {
       workspaceId: ctx.workspace.id,
       connectionId,
-      ...outcome,
+      efforts: outcome.efforts,
+      logins: outcome.logins,
     });
     // Its data goes in the background. A send that fails is sent again by the worker's sweep.
     try {
@@ -313,6 +304,6 @@ export const removeConnectionAction = workspaceAction(
       );
     }
     revalidatePath(`/w/${slug}/b/${brandId}`, "layout");
-    return {};
+    return { done: `${quoted(outcome.name)} removed. The data it synced is being deleted.` };
   },
 );

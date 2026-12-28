@@ -1,12 +1,10 @@
 "use client";
 
 import { Button } from "@backcast/ui";
-import { useActionState } from "react";
-import {
-  acceptLiveIdDeletions,
-  type AcceptDeletionsState,
-} from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
+import { acceptLiveIdDeletions } from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
 import { liveIdHoldMessage } from "../lib/live-id-hold.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * A held weekly check of a stream's records (ADR 0041): what it found, that nothing was removed,
@@ -41,12 +39,11 @@ export function LiveIdHold({
   stale: boolean;
   editable: boolean;
 }) {
-  const [state, action, pending] = useActionState<AcceptDeletionsState, FormData>(
-    acceptLiveIdDeletions,
-    {},
-  );
-  const id = `live-ids-${listingId}`;
-  const accepted = released || state.accepted === true;
+  const { state, pending, form } = useFormAction<ActionResult>(acceptLiveIdDeletions, {
+    errors: "toast",
+    repeatable: true,
+  });
+  const accepted = released || state.done !== undefined;
   const offered = !accepted && !stale && editable;
   return (
     <div className="mt-2 rounded-md border border-border bg-sunken p-2 text-xs text-text-2">
@@ -59,7 +56,7 @@ export function LiveIdHold({
       ) : stale ? (
         <p className="mt-1">This check is over a week old. The next weekly check will be used.</p>
       ) : offered ? (
-        <form action={action} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <form {...form} className="mt-2">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="connectionId" value={connectionId} />
@@ -70,13 +67,10 @@ export function LiveIdHold({
             size="sm"
             pending={pending}
             aria-label={`Accept these deletions: ${name}, ${stream}`}
-            aria-describedby={id}
           >
             {pending ? "Accepting…" : "Accept these deletions"}
           </Button>
-          <span id={id} role="status">
-            {state.message}
-          </span>
+          {state.error ? <noscript>{state.error}</noscript> : null}
         </form>
       ) : null}
     </div>

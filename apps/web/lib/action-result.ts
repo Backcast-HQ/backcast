@@ -78,6 +78,8 @@ export interface TellOptions<R extends ActionResult> {
   repeat?: (() => void) | undefined;
   /** What to say when the action was done and went on to another page. */
   moved?: string | undefined;
+  /** The answer before this one, whose own fields are kept when this one never comes. */
+  kept?: R | undefined;
 }
 
 /** How long after an error the place it was put is checked again: see `tellResult`. */
@@ -106,7 +108,7 @@ const isNotFound = (error: unknown) => {
  */
 export async function tellResult<R extends ActionResult>(
   call: () => Promise<R>,
-  { toast, onDone, onError, shown = () => true, superseded, repeat, moved }: TellOptions<R>,
+  { toast, onDone, onError, shown = () => true, superseded, repeat, moved, kept }: TellOptions<R>,
   next: { rethrow: (error: unknown) => void; isOutdated: (error: unknown) => boolean },
 ): Promise<R> {
   let result: R;
@@ -124,8 +126,11 @@ export async function tellResult<R extends ActionResult>(
     answered = false;
     const outdated = next.isOutdated(error);
     retry = outdated ? undefined : repeat;
-    // An answer made here can only have what every answer has.
     result = {
+      ...kept,
+      done: undefined,
+      field: undefined,
+      again: undefined,
       error: outdated ? NO_ANSWER.outdated : repeat ? NO_ANSWER.repeatable : NO_ANSWER.once,
     } as R;
   }

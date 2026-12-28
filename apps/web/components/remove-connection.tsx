@@ -1,11 +1,9 @@
 "use client";
 
 import { Alert, Button } from "@backcast/ui";
-import { useActionState, useState } from "react";
-import {
-  removeConnectionAction,
-  type RemoveConnectionState,
-} from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
+import { removeConnectionAction } from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 /**
  * Removes a connection and its data after a second, explicit click. The data can't stay without
@@ -23,13 +21,7 @@ export function RemoveConnection({
   /** The account's name, so the control says which connection it removes. */
   name: string;
 }) {
-  const [state, action, pending] = useActionState<RemoveConnectionState, FormData>(
-    removeConnectionAction,
-    {},
-  );
-  // Held in state: React resets a form after its action, and a failed try must not tick this
-  // again behind the person's back.
-  const [removeLogins, setRemoveLogins] = useState(true);
+  const { state, pending, form } = useFormAction<ActionResult>(removeConnectionAction);
   const id = `remove-${connectionId}`;
   return (
     <details className="group">
@@ -39,7 +31,7 @@ export function RemoveConnection({
         </span>
         <span className="hidden group-open:inline">Cancel</span>
       </summary>
-      <form action={action} className="mt-2 flex flex-col gap-2">
+      <form {...form} className="mt-2 flex flex-col gap-2">
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="brandId" value={brandId} />
         <input type="hidden" name="connectionId" value={connectionId} />
@@ -52,8 +44,7 @@ export function RemoveConnection({
           <input
             type="checkbox"
             name="removeLogins"
-            checked={removeLogins}
-            onChange={(e) => setRemoveLogins(e.target.checked)}
+            defaultChecked
             className="size-5 shrink-0 accent-(--action)"
           />
           <span>

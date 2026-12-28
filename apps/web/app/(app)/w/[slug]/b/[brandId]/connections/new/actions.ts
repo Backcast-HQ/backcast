@@ -43,9 +43,9 @@ import {
   type WorkspaceContext,
 } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
+import type { ActionResult } from "../../../../../../../../lib/action-result.ts";
 
-export interface ConnectFormState {
-  error?: string;
+export interface ConnectFormState extends ActionResult {
   /** What was typed in the fields that aren't secret, to fill them in again. Never a secret. */
   values?: Record<string, string>;
 }
@@ -115,8 +115,7 @@ export const addLoginAction = workspaceAction(
   },
 );
 
-export interface SheetFormState {
-  error?: string;
+export interface SheetFormState extends ActionResult {
   /** The link as typed, to fill it in again. */
   link?: string;
   /** The tab or file read, its columns and samples: the mapping step. */
@@ -214,8 +213,7 @@ export const connectSheetAction = workspaceAction(
   },
 );
 
-export interface PickFormState {
-  error?: string;
+export interface PickFormState extends ActionResult {
   /** How each account went, when some connected and some didn't. Names are shown as text. */
   results?: { accountId: string; name: string; ok: boolean; message?: string }[];
   /** The accounts to keep ticked: the ones that failed. */
@@ -397,8 +395,7 @@ export const connectPageAccountsAction = workspaceAction(
   },
 );
 
-export interface HttpLoginState {
-  error?: string;
+export interface HttpLoginState extends ActionResult {
   /** What was typed that isn't secret, to fill it in again. Never a secret. */
   values?: { origin: string; auth: string; token_url: string; scope: string; client_auth: string };
 }
@@ -444,8 +441,7 @@ export const addHttpLoginAction = workspaceAction(
   },
 );
 
-export interface HttpTestState {
-  error?: string;
+export interface HttpTestState extends ActionResult {
   test?: HttpTest;
   /** Whether the test showed a mapping's rows. */
   mapped?: boolean;
@@ -516,9 +512,7 @@ export const testHttpRequestAction = workspaceAction(
   },
 );
 
-export interface HttpConnectState {
-  error?: string;
-}
+export type HttpConnectState = ActionResult;
 
 /** The wizard's last step: the request and mapping saved as a connection, after a check. */
 export const connectHttpAction = workspaceAction(

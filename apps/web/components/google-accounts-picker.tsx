@@ -1,13 +1,14 @@
 "use client";
 
 import { Alert, Badge, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import {
   connectGoogleAccountsAction,
   type PickFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
 import { matchesAccount, SEARCH_FROM } from "../lib/account-search.ts";
 import type { PickableAccount } from "./account-picker.tsx";
+import { useFormAction } from "../lib/use-action.ts";
 
 /** One signed-in Google product and the accounts its login lists. */
 export interface GoogleProductAccounts {
@@ -33,10 +34,7 @@ export function GoogleAccountsPicker({
   brandId: string;
   products: readonly GoogleProductAccounts[];
 }) {
-  const [state, action, pending] = useActionState<PickFormState, FormData>(
-    connectGoogleAccountsAction,
-    {},
-  );
+  const { state, pending, form } = useFormAction<PickFormState>(connectGoogleAccountsAction);
   const [query, setQuery] = useState("");
   // A product that lists one account starts with it ticked.
   const [selected, setSelected] = useState<ReadonlySet<string>>(
@@ -65,7 +63,7 @@ export function GoogleAccountsPicker({
     });
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error ? (
         <Alert tone="danger" role="alert">
           {state.error}

@@ -350,8 +350,7 @@ function HealthRow({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
           <>
-            {/* The actions can close before the answer comes, so a toast says it. */}
-            <SyncNow {...target} name={c.name} announce="toast" />
+            <SyncNow {...target} name={c.name} />
             <BackfillButton {...target} name={c.name} today={todayIn(c.brandTimeZone, appNow())} />
           </>
         ) : null}

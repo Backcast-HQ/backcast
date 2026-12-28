@@ -1,12 +1,11 @@
 "use client";
 
-import { Alert, Button, Field, Icon, Input, Modal, ModalButtons, useToast } from "@backcast/ui";
-import { useActionState, useEffect, useId, useState } from "react";
-import {
-  backfillAction,
-  type BackfillState,
-} from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
+import { Alert, Button, Field, Icon, Input, Modal, ModalButtons } from "@backcast/ui";
+import { useEffect, useId, useState } from "react";
+import { backfillAction } from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
 import { BACKFILL_PRESETS, backfillBounds, presetRange } from "../lib/backfill.ts";
+import type { ActionResult } from "../lib/action-result.ts";
+import { useFormAction } from "../lib/use-action.ts";
 
 interface Target {
   slug: string;
@@ -24,7 +23,6 @@ interface Target {
  * button, and a toast says so.
  */
 export function BackfillButton(target: Target) {
-  const toast = useToast();
   const [sending, setSending] = useState(false);
   return (
     <Modal
@@ -45,17 +43,7 @@ export function BackfillButton(target: Target) {
         </Button>
       )}
     >
-      {(close) => (
-        <BackfillForm
-          {...target}
-          onQueued={(text) => {
-            toast(text);
-            close();
-          }}
-          onCancel={close}
-          onSending={setSending}
-        />
-      )}
+      {(close) => <BackfillForm {...target} close={close} onSending={setSending} />}
     </Modal>
   );
 }
@@ -66,15 +54,13 @@ function BackfillForm({
   connectionId,
   name,
   today,
-  onQueued,
-  onCancel,
+  close,
   onSending,
 }: Target & {
-  onQueued: (message: string) => void;
-  onCancel: () => void;
+  close: () => void;
   onSending: (sending: boolean) => void;
 }) {
-  const [state, action, pending] = useActionState<BackfillState, FormData>(backfillAction, {});
+  const { state, pending, form } = useFormAction<ActionResult>(backfillAction, { onDone: close });
   const bounds = backfillBounds(today);
   const first = presetRange(BACKFILL_PRESETS[0].days, today);
   const [from, setFrom] = useState(first.from);
@@ -83,12 +69,8 @@ function BackfillForm({
   useEffect(() => {
     onSending(pending);
   }, [pending]);
-  // Once per answer: the dialog closes on it.
-  useEffect(() => {
-    if (state.queued && state.message) onQueued(state.message);
-  }, [state]);
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="connectionId" value={connectionId} />
@@ -148,12 +130,12 @@ function BackfillForm({
           />
         </Field>
       </div>
-      {state.message && !state.queued ? (
+      {state.error ? (
         <Alert tone="danger" role="alert">
-          {state.message}
+          {state.error}
         </Alert>
       ) : null}
-      <ModalButtons onCancel={onCancel} busy={pending}>
+      <ModalButtons onCancel={close} busy={pending}>
         <Button type="submit" pending={pending}>
           {pending ? "Queuing…" : "Queue backfill"}
         </Button>

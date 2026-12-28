@@ -17,7 +17,7 @@ async function remove(page: Page, name: string): Promise<void> {
   if ((await card.count()) === 0) return;
   await card.getByText("Remove…").click();
   await card.getByRole("button", { name: "Remove connection and its data" }).click();
-  await expect(page.getByText(name)).toHaveCount(0);
+  await expect(page.getByRole("main").getByText(name)).toHaveCount(0);
 }
 
 async function pick(page: Page, title: string): Promise<void> {
