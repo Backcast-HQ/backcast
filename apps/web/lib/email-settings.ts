@@ -69,3 +69,106 @@ export function invitationEmail(input: {
 </body></html>`;
   return { to: input.to, subject, text, html };
 }
+
+/** A plain email with one button, in the layout the others here use. */
+function buttonEmail(input: {
+  to: string;
+  subject: string;
+  /** What happened, before the button. */
+  before: string;
+  button: string;
+  link: string;
+  /** What to know, after it. */
+  after: string;
+}): EmailMessage {
+  const { to, subject, before, button, link, after } = input;
+  const text = [before, "", `${button}: ${link}`, "", after].join("\n");
+  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
+<p>${escapeHtml(before)}</p>
+<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(button)}</a></p>
+<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(link)}</p>
+<p style="font-size:13px;color:#55635d">${escapeHtml(after)}</p>
+</body></html>`;
+  return { to, subject, text, html };
+}
+
+/** The email with a link that sets a new password (ADR 0065). */
+export function passwordResetEmail(input: {
+  to: string;
+  link: string;
+  minutes: number;
+}): EmailMessage {
+  return buttonEmail({
+    to: input.to,
+    subject: "Set a new Backcast password",
+    before:
+      "Someone, hopefully you, asked for a new password for the Backcast account at this address.",
+    button: "Set a new password",
+    link: input.link,
+    after: `The link works once, for ${input.minutes} minutes. If you didn't ask for it, ignore this email: nothing has changed. Don't pass the link on, since whoever has it can get into your account.`,
+  });
+}
+
+/** A change to how someone signs in, as the email about it says it. */
+export interface SignInChange {
+  type: "way_added" | "way_removed" | "password_changed" | "password_reset" | "taken_over";
+  way: "password" | "google" | "microsoft";
+  /** Ways in that went with the old password. */
+  removed?: readonly ("google" | "microsoft")[];
+  /** What a takeover ended. */
+  revoked?: { apiKeys: number; shareLinks: number; invitations: number };
+}
+
+const WAY_NAMES = { password: "a password", google: "Google", microsoft: "Microsoft" } as const;
+
+const CHANGED: Record<SignInChange["type"], (way: string) => string> = {
+  way_added: (way) => `You can now sign in to Backcast with ${way}.`,
+  way_removed: (way) => `You can no longer sign in to Backcast with ${way}.`,
+  password_changed: () =>
+    "Your Backcast password was changed, and you were signed out everywhere else.",
+  password_reset: () => "Your Backcast password was changed, and you were signed out everywhere.",
+  taken_over: (way) =>
+    `You signed in to Backcast with ${way} and took over the account at this address. Its old password stopped working, and everyone using it was signed out.`,
+};
+
+const LIST = new Intl.ListFormat("en-US");
+const count = (n: number, one: string, many: string) =>
+  n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
+
+/** What a takeover ended, as a sentence, or null for nothing: what the server did, not a promise. */
+export function endedSentence(revoked: SignInChange["revoked"]): string | null {
+  if (!revoked) return null;
+  const ended = [
+    ...count(revoked.apiKeys, "API key", "API keys"),
+    ...count(revoked.shareLinks, "share link", "share links"),
+    ...count(revoked.invitations, "invitation", "invitations"),
+  ];
+  return ended.length > 0 ? `${LIST.format(ended)} it had made stopped working.` : null;
+}
+
+/** What a new password took with it, as a sentence, or null for nothing. */
+export function removedSentence(removed: SignInChange["removed"] = []): string | null {
+  if (removed.length === 0) return null;
+  const names = LIST.format(removed.map((way) => WAY_NAMES[way]));
+  return `Signing in with ${names} was removed, because ${names} never confirmed that this email address is yours. You can add it again.`;
+}
+
+/** Tells an account's owner how they sign in has changed (ADR 0065). */
+export function signInChangedEmail(input: {
+  to: string;
+  change: SignInChange;
+  /** The page that asks for a reset, which is the way back if it wasn't them. */
+  resetLink: string;
+}): EmailMessage {
+  const { type, way, removed, revoked } = input.change;
+  const what = [CHANGED[type](WAY_NAMES[way]), removedSentence(removed), endedSentence(revoked)];
+  return buttonEmail({
+    to: input.to,
+    subject: "How you sign in to Backcast changed",
+    before: what.filter(Boolean).join(" "),
+    button: "It wasn't me",
+    link: input.resetLink,
+    after:
+      "If it was you, there's nothing to do. If it wasn't, set a new password, which signs everyone else out, then check the API keys, share links and people in your workspaces.",
+  });
+}
