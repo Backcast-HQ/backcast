@@ -21,6 +21,7 @@ export async function SignedInShell({
   context,
   sections,
   walkthrough,
+  feedback,
   frame,
   home,
   children,
@@ -29,6 +30,8 @@ export async function SignedInShell({
   context?: ReactNode;
   sections?: ReactNode;
   walkthrough?: { steps: readonly WalkthroughStep[]; firstVisit: boolean };
+  /** The menu's Send feedback, for whoever is offered it. */
+  feedback?: ReactNode;
   /** A host's frame (ADR 0063), for a client: its mark, name and footer in place of Backcast's. */
   frame?: (PageFrame & { src: string }) | null;
   /** Where the logo goes; the workspace list without one. */
@@ -42,7 +45,7 @@ export async function SignedInShell({
       nav={nav}
       context={context}
       sections={sections}
-      account={<AccountMenu user={user} />}
+      account={<AccountMenu user={user} feedback={feedback} />}
       {...(frame && (frame.logo || frame.name)
         ? {
             mark: {

@@ -104,6 +104,7 @@ and name both plugins.
 | `slugPolicy`          | Nothing: adds rules for workspace addresses            | web (create)    |
 | `brandAllowance`      | Nothing: may refuse a new brand                        | web (add brand) |
 | `workspaceLinks`      | Nothing: adds links to the workspace's menu            | web (menu)      |
+| `feedback`            | The public issue the menu's Send feedback opens        | web (menu)      |
 | `workspaceAccess`     | Nothing: may make a workspace read only                | web, worker     |
 | `reportTemplates`     | Nothing: adds report templates to the pickers          | web (reports)   |
 | `rateLimiter`         | The sign-in limits' counts in Postgres                 | web (sign-in)   |
@@ -255,6 +256,39 @@ definePlugin({
 
 Use `HOST_LINK_ICONS` to check an icon name that comes from your own settings before handing it
 over.
+
+### feedback
+
+A function given the workspace (`{ id, slug }`), the signed-in member (`{ userId, role }`) and where
+they were, returning `{ href }`, your own page for feedback, or a promise of it. Without it, **Send
+feedback** in the workspace's menu opens a new issue on Backcast's GitHub, with nothing filled in.
+
+```ts
+definePlugin({
+  name: "@example/feedback",
+  services: {
+    feedback: (workspace, member, { page, brandId, reportId, appVersion }) => {
+      const query = new URLSearchParams({ page, version: appVersion });
+      return { href: `https://host.example/feedback/${workspace.slug}?${query}` };
+    },
+  },
+});
+```
+
+| Field        | What it is                                                                               |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `page`       | The page's path inside the workspace, such as `/b/<brand id>/reports`; `/` for the first |
+| `brandId`    | The brand, on a brand's page                                                             |
+| `reportId`   | The report, on a report's page                                                           |
+| `appVersion` | The running release, or `dev`                                                            |
+
+That's all it gets: never a query string, a value on the page, or a name. The page is what the browser
+said it was, so check an id is the workspace's before you show anything by it.
+
+It's asked when someone chooses the link, which opens in a new tab, and not on each page. If it throws,
+takes longer than two seconds or gives a link that isn't a path or an `http(s)` URL, the tab says
+feedback can't be sent right now. A [client](../how-to/members.mdx#give-someone-some-brands) has no such
+link, nor does your staff in a [session as a member](#operate-as), nor anyone on a custom domain.
 
 ### workspaceAccess
 

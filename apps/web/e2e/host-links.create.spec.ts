@@ -35,7 +35,38 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     expect(await iconOf(link("Account"))).toBe(usual);
     expect(await iconOf(link("Status"))).toBe(usual);
 
+    // Send feedback is the host's too, in a tab of its own, told the page it was chosen on.
+    await page.goto(`/w/${slug}/health?private=1`);
+    const send = (await appMenu(page)).getByRole("link", { name: "Send feedback" });
+    const [tab] = await Promise.all([page.waitForEvent("popup"), send.click()]);
+    await tab.waitForURL(/\/geo\/feedback\?/);
+    expect(Object.fromEntries(new URL(tab.url()).searchParams)).toEqual({
+      workspace: slug,
+      role: "owner",
+      page: "/health",
+      appVersion: expect.any(String) as unknown,
+    });
+    await tab.close();
+
+    await page.goto(`/w/${slug}`);
+    await appMenu(page);
     await expectAccessible(page);
     await screenshot(page, info, `host-links-${theme}`, { fullPage: false });
   });
 }
+
+test("a host that can't say where feedback goes gets an answer, not a public issue", async ({
+  page,
+}, info) => {
+  const slug = `e2e-hostlinks-nofeedback-${info.project.name}-${Date.now().toString(36)}`;
+  await page.goto("/workspaces/new");
+  await page.getByLabel("Workspace name").fill("No feedback");
+  await page.getByLabel("Address").fill(slug);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
+  await page.goto(`/w/${slug}/send-feedback?from=%2Fhealth`);
+  await expect(page.getByRole("heading", { level: 1, name: "Send feedback" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "right now" })).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "send-feedback-failed", { fullPage: false });
+});
