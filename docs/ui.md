@@ -136,8 +136,9 @@ provider is only round the signed-in app. Sign-in, sign-up, invitations and unsu
 the page itself or by going to another, share links have nothing to change, and a signed-out page
 never says anything about an account in a toast.
 
-- A success is ink, with a check, for six seconds, or longer when there's more to read. The pointer
-  or keyboard focus on any toast holds them all (WCAG 2.2.1). An error is danger-toned, with an alert
+- A success is ink, with a check, for six seconds, or longer when there's more to read. Moving
+  the pointer onto any toast, or keyboard focus on it, holds them all (WCAG 2.2.1); one that comes up
+  under a still pointer isn't held. An error is danger-toned, with an alert
   icon, and doesn't go by itself. Each has **Close**; closing one gives focus to the next, or back to
   where it was.
 - Up to three show, the newest last. Past that the oldest successes go first; errors wait

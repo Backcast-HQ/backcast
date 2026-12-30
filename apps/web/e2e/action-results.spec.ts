@@ -84,6 +84,23 @@ test("an answer that lands on the way to another page is still told", async ({ p
   await expect(toast(page)).toBeVisible();
 });
 
+test("a toast that comes up under a still pointer goes by itself", async ({ page }, info) => {
+  const p = info.project.name;
+  const form = await fillApp(page, label(p, "still"), `e2e-still-${p}`);
+  const hold = await holdActions(page);
+  await form.getByRole("button", { name: "Add Meta app" }).click();
+  await expect(form.getByRole("button", { name: "Adding…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Left where the toast is about to be, as it is after a button at the foot of the screen.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.move(width / 2, height - 36);
+  hold.release();
+  await expect(toast(page)).toHaveText(`Added “${label(p, "still")}”.`);
+  expect(await toast(page).evaluate((el) => el.matches(":hover"))).toBe(true);
+  await expect(page.getByTestId("toast")).toHaveCount(0, { timeout: 12_000 });
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`an error stays in the form that asked, with what was typed, in ${theme} mode`, async ({
     page,
