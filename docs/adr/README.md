@@ -69,5 +69,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0062](0062-queries-across-brands.md)                   | Queries across brands for plugins                                       | Accepted |
 | [0063](0063-white-label-frame-and-custom-domains.md)    | A white-label frame and custom domains                                  | Accepted |
 | [0064](0064-saml-sign-in.md)                            | SAML sign-in through a workspace's identity provider                    | Accepted |
+| [0065](0065-sign-in-that-recognizes-you.md)             | Sign-in that recognizes you, password reset and ways to sign in         | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
