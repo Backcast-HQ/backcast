@@ -6,6 +6,8 @@
   a host may now put its own name, logo and footer on.
 - Amends: [0007](0007-auth.md): a second kind of session, held to one workspace, beside Better
   Auth's.
+- Amended by: [0065](0065-sign-in-that-recognizes-you.md): a new password ends every sign-in, on a
+  custom domain too.
 - Date: 2026-12-27
 
 ## Context

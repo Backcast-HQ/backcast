@@ -5,6 +5,8 @@
   service (`sso`); [0063](0063-white-label-frame-and-custom-domains.md), whose sessions held to one
   workspace are the only kind an identity provider can start.
 - Amends: [0007](0007-auth.md): a third way to sign in, which never makes a full sign-in.
+- Amended by: [0065](0065-sign-in-that-recognizes-you.md): an account a provider made can get a
+  sign-in of its own, on proof of its address, and a new password ends a provider's sessions too.
 - Date: 2026-12-27
 
 ## Context
