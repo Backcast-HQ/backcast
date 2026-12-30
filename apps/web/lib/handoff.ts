@@ -25,7 +25,7 @@ import {
   SSO_START_PATH,
 } from "./handoff-paths.ts";
 import { secureCookie } from "./operate-as-cookie.ts";
-import { placeAt, servesOne, type Place, type WorkspacePlace } from "./places.ts";
+import { placeAt, servesOne, sharedPlace, type Place, type WorkspacePlace } from "./places.ts";
 import { workspaceSessionCookieName } from "./workspace-session-cookie.ts";
 
 type Store = Pick<SystemDatabase, "workspaceSessions" | "workspaceIdBySlug">;
@@ -67,7 +67,10 @@ export async function afterSignIn(next: string): Promise<string> {
   return at ? enterAt({ ...at, custom: true }, returnPath(query.get("next"))) : next;
 }
 
-/** The host and path a sign-in form's `next` (safe already) leads to, for a provider's way back. */
+/**
+ * The host and path a sign-in form's `next` (safe already) leads to, for a provider's way back. A path
+ * is one on the shared host, where the form is, which may be a page of whoever runs this install.
+ */
 export function handoffTarget(next: string): { host: string | null; next: string } {
   if (next.startsWith(`${HANDOFF_START_PATH}?`)) {
     const query = new URLSearchParams(next.slice(HANDOFF_START_PATH.length));
@@ -76,7 +79,7 @@ export function handoffTarget(next: string): { host: string | null; next: string
   const url = next.startsWith("/") ? null : URL.parse(next);
   return url
     ? { host: url.hostname, next: returnPath(`${url.pathname}${url.search}`) }
-    : { host: null, next: returnPath(next) };
+    : { host: next === "/" ? null : (sharedPlace()?.host ?? null), next: returnPath(next) };
 }
 
 export interface StartDeps {

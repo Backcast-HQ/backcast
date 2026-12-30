@@ -18,6 +18,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptInvite } from "../app/(auth)/invite/[token]/actions.ts";
 import { signIn, signInWith, signOut, signUp } from "../app/(auth)/actions.ts";
+import { GET as whoIsSignedIn } from "../app/api/signed-in/route.ts";
 import { openDemo } from "../app/(app)/actions.ts";
 import { createWorkspaceAction } from "../app/(app)/create-actions.ts";
 import { setCustomHosts, type CustomHost } from "../lib/custom-host.ts";
@@ -268,6 +269,74 @@ describe.runIf(adminUrl)("a session held to one workspace", () => {
       expect(await currentUser()).toBeNull();
     } finally {
       setSsoOn(false);
+    }
+  });
+
+  it("is told to a host's own pages, with the one workspace it opens", async () => {
+    const answer = async () =>
+      (await whoIsSignedIn(new Request("https://app.example.com/api/signed-in"))).json();
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into sso_providers
+         (workspace_id, registered_by, entity_id, sso_url, certificate, default_role)
+       values ($1, 'p', 'e', 'https://idp.example/', 'c', 'member') returning id`,
+      [A],
+    );
+    const session = async (lasts: string) => {
+      const token = newToken();
+      await pool.query(
+        `insert into workspace_sessions
+           (token_hash, workspace_id, user_id, host, provider_id, created_at, expires_at)
+         values ($1, $2, $3, 'app.example.com', $4, now() - interval '1 day', now() + $5::interval)`,
+        [hashToken(token), A, ada, rows[0]?.id, lasts],
+      );
+      return token;
+    };
+    const token = await session("1 day");
+    const user = { id: ada, email: "ada@example.com", name: null };
+    const workspace = { id: A, slug: slug.a };
+    const full = (id: string, session: object = {}) => ({
+      user: { id, email: "ada@example.com", name: "" },
+      session: { id: randomUUID(), ...session },
+    });
+    request.host = "app.example.com";
+    setSsoOn(true);
+    try {
+      expect(await answer()).toBeNull();
+      // Asked inside the host's network too, by the app's address there.
+      request.jar.set(COOKIE, token);
+      for (const host of ["app.example.com", "web:3000"]) {
+        request.host = host;
+        expect(await answer()).toEqual({ user, onlyWorkspace: workspace, sso: workspace });
+      }
+      // A staff session's cookie beside it makes nobody the member it's for.
+      request.jar.set(operateAsCookieName(), "x");
+      expect(await answer()).toMatchObject({ user, onlyWorkspace: workspace });
+      request.jar.delete(operateAsCookieName());
+      // A full sign-in opens everything, and is still by the provider when it's the same person.
+      request.betterAuth = full(ada);
+      expect(await answer()).toEqual({ user, onlyWorkspace: null, sso: workspace });
+      const other = randomUUID();
+      request.betterAuth = full(other);
+      expect(await answer()).toMatchObject({ user: { id: other }, onlyWorkspace: null, sso: null });
+      request.betterAuth = full(ada, { impersonatedBy: other });
+      expect(await answer()).toBeNull();
+      request.betterAuth = null;
+      // Not where identity providers are off, nor one that was made for another host.
+      setSsoOn(false);
+      expect(await answer()).toBeNull();
+      setSsoOn(true);
+      request.jar.set(COOKIE, await start());
+      expect(await answer()).toBeNull();
+      request.jar.set(COOKIE, token);
+      expect(await answer()).not.toBeNull();
+      request.jar.set(COOKIE, await session("-1 second"));
+      expect(await answer()).toBeNull();
+      request.jar.set(COOKIE, token);
+      await pool.query("delete from sso_providers");
+      expect(await answer()).toBeNull();
+    } finally {
+      setSsoOn(false);
+      await pool.query("delete from sso_providers");
     }
   });
 

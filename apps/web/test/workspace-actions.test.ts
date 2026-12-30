@@ -46,6 +46,7 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
 /** API routes that make no change a member asks for in a workspace. Path: why. */
 const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: accounts and sessions, not a workspace",
+  "app/api/signed-in/route.ts": "who is signed in, for a host's own pages: nothing of a workspace",
   "app/api/health/route.ts": "reads nothing",
   "app/api/unsubscribe/[token]/route.ts":
     "a reader outside the workspace stops its email to them, which must always work",

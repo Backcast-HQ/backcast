@@ -29,7 +29,7 @@ import type { BackcastPlugin, HostSsoProvider } from "@backcast/plugin-api";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCustomHosts } from "../lib/custom-host.ts";
-import { finishHandoff, startHandoff } from "../lib/handoff.ts";
+import { finishHandoff, handoffTarget, startHandoff } from "../lib/handoff.ts";
 import { onwardUrl } from "../lib/handoff-paths.ts";
 import { setSsoOn } from "../lib/sso-on.ts";
 import { askProvider, ssoProviderFor, takeAnswer } from "../lib/sso.ts";
@@ -664,6 +664,28 @@ describe.runIf(adminUrl)("signing in through a provider", () => {
       expect(rows).toEqual([
         { return_path: "/auth/start?host=sso-b.example.com&next=%2Fb%2F1%3Fx%3D1" },
       ]);
+    });
+
+    it("goes to a page of the shared host's own when that's where it began, and nowhere unknown", async () => {
+      const leadsTo = async (back: { host: string | null; next: string }) => {
+        const id = await ask(provider, back);
+        const { rows } = await admin.query<{ return_path: string }>(
+          "select return_path from sso_requests where id = $1",
+          [id],
+        );
+        return rows[0]?.return_path;
+      };
+      const own = (next: string) =>
+        `/auth/start?host=sso-a.example.com&next=${encodeURIComponent(next)}`;
+      expect(await leadsTo({ host: "app.example.com", next: "/account/plan?x=1" })).toBe(
+        "/account/plan?x=1",
+      );
+      // A sign-in form's path is one of those.
+      expect(await leadsTo(handoffTarget("/account/plan"))).toBe("/account/plan");
+      // The front page is the workspace's, and so is a path nobody can place.
+      expect(await leadsTo(handoffTarget("/"))).toBe(own("/"));
+      expect(await leadsTo({ host: "app.example.com", next: "//evil.example" })).toBe(own("/"));
+      expect(await leadsTo({ host: "gone.example", next: "/b/1" })).toBe(own("/b/1"));
     });
 
     it("isn't handed to another workspace's host", async () => {

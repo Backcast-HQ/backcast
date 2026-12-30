@@ -354,6 +354,7 @@ describe("with workspace subdomains", () => {
       "/invite/abc",
       "/r/abc_def",
       "/api/auth/get-session",
+      "/api/signed-in",
       "/api/connect/start/ga4?slug=acme",
       "/v1/query",
       "/mcp",
@@ -566,6 +567,7 @@ describe("on a custom domain", () => {
       "/v1/query",
       "/mcp",
       "/api/auth/get-session",
+      "/api/signed-in",
       "/api/shopify/webhooks/a/b",
       "/api/connect/callback/google?code=x",
     ]) {

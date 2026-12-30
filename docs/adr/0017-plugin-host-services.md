@@ -47,6 +47,7 @@ checked, locked, counted or shown.
 | `auditLog` (2)                  | Before a change's transaction, once a minute per workspace.              | The last answer stands in, or yes with none; the change always goes ahead ([0061](0061-audit-log.md)). |
 | `syncConcurrency` (3)           | Worker: per workspace on each dispatch. Web: when someone starts a sync. | Two syncs at once, the default, and the error is logged ([0008](0008-jobs.md)).                        |
 | `GET /api/auth/get-session` (1) | By a host's own pages on the shared host.                                | Not a service: a core endpoint that stays enabled (below).                                             |
+| `GET /api/signed-in` (4)        | By a host's own pages on the shared host.                                | Not a service. A failure is a 5xx, never "signed out": the host lets nobody in.                        |
 
 - `masterKeyring` must settle within `KEYRING_TIMEOUT_MS` (30 seconds), or the attempt fails and
   a keyring that arrives later is dropped without being closed: the host bounds its own startup,
@@ -73,6 +74,9 @@ checked, locked, counted or shown.
 
 (3) Added with its fairness rules in ADR 0008, "Amended at build". Over 2 seconds
 (`SYNC_CONCURRENCY_TIMEOUT_MS`), or an answer that isn't a whole number of at least 1, is a failure.
+
+(4) Added after identity providers, [ADR 0064](0064-saml-sign-in.md), whose sessions `get-session`
+doesn't know.
 
 **What breaks a service.** Each of these is a breaking change:
 

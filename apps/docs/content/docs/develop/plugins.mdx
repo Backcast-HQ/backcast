@@ -1485,15 +1485,46 @@ event stays, with a user id that leads nowhere.
 ## Session check for a host's pages
 
 A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).
-To learn who is signed in, those pages call Better Auth's session endpoint with the browser's
-cookie:
+To learn who is signed in, those pages ask the app, with the browser's cookies passed on whole:
 
 ```http
-GET /api/auth/get-session
-Cookie: <the session cookie>
+GET /api/signed-in
+Cookie: <every cookie the browser sent>
 ```
 
-Signed in, it answers `200` with JSON that has at least `user.id` and `user.email`, plus a
-`session` object. Signed out, it answers `200` with `null`. This endpoint is a contract: the core
-keeps it enabled and keeps those fields, and a test pins them. It reads the session only. It says
-nothing about workspaces, so check membership through the API or your own records.
+It answers `200` with `null` for someone signed out, and otherwise with a `HostSignIn` (a type of
+`@backcast/plugin-api`):
+
+```json
+{
+  "user": { "id": "...", "email": "ada@example.com", "name": "Ada" },
+  "onlyWorkspace": { "id": "...", "slug": "acme" },
+  "sso": { "id": "...", "slug": "acme" }
+}
+```
+
+- `onlyWorkspace` is the one workspace this sign-in opens, for someone who came through its [identity
+  provider](#sso), and `null` for everyone else. **Refuse such a person anything of another workspace,
+  or of their account**: their organization vouched for them, and for nothing outside it.
+- `sso` is the workspace whose identity provider they came through, or `null`. With
+  [`requireSso`](#requiresso), check it on your pages too: anyone but an owner needs it.
+- It says nothing of what they may do. Check that they're a member, and their role, every time.
+- Your staff's sessions ([Operate as](#operate-as)) never count here, so a page of yours can't take
+  one of your staff for the customer.
+
+Any other status, or no answer, isn't "signed out": show an error, and let no one in.
+
+Your `workspaceLinks` show to them too, except on a custom domain, so those pages have to know them.
+
+Ask only for requests on the shared host. Someone on a workspace's own host or custom domain has a
+cookie for that host alone, and the shared host's beside it, so link to your page there and it knows
+them. When it doesn't, send them to sign in with your page's path to come back to:
+
+- `/sign-in?next=/your/page` asks for their address first, then goes to their provider or the password.
+- `/auth/sso/start?workspace=<slug>&host=<the shared host's name>&next=/your/page` goes straight to that
+  workspace's provider. It answers `404` to someone signed out when the workspace has none.
+
+`GET /api/auth/get-session`, Better Auth's own, still answers with at least `user.id` and `user.email`,
+or `null`. It knows only full sign-ins, never someone an identity provider signed in, so use
+`/api/signed-in` instead if you offer `sso`. Both are contracts: the core keeps them enabled and keeps
+these fields, and tests pin them.
