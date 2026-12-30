@@ -1,7 +1,7 @@
-import { createAuth, type Auth } from "@backcast/auth";
+import { createAuth, type Auth, type PasswordResets } from "@backcast/auth";
 import { createLogger } from "@backcast/core";
 import { nextCookies } from "better-auth/next-js";
-import { noteSignIn } from "./audit-sign-ins.ts";
+import { accountLog, noteSignIn } from "./audit-sign-ins.ts";
 import { verificationEmail } from "./email-settings.ts";
 import {
   emailVerificationOn,
@@ -39,6 +39,7 @@ function created(): ReturnType<typeof createAuth> {
     ...(hostServices().auditLog
       ? {
           onSession: ({ type, userId, headers }) => noteSignIn(`auth.${type}`, { userId }, headers),
+          accountLog,
         }
       : {}),
     ...(emailVerificationRequired()
@@ -169,6 +170,11 @@ export function emailVerificationRequired(): boolean {
 /** The auth server, created on first use so that `next build` needs no secrets. */
 export function getAuth(): Auth {
   return created().auth;
+}
+
+/** Links that set a new password (ADR 0065). Ask for one through lib/password-reset.ts. */
+export function passwordResets(): PasswordResets {
+  return created().resets;
 }
 
 /**
