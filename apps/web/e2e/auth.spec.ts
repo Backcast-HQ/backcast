@@ -188,6 +188,6 @@ test("a refused Google or Microsoft sign-in says why", async ({ page }, info) =>
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await expectAccessible(page);
   await screenshot(page, info, "sign-in-providers");
-  await page.goto("/sign-in?error=account_not_linked");
-  await expect(page.locator("#social-error")).toContainText("Sign in with your password");
+  await page.goto("/sign-in?error=email_not_found");
+  await expect(page.locator("#social-error")).toContainText("didn't give us an email address");
 });

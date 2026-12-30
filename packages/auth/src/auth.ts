@@ -105,6 +105,12 @@ export interface AuthConfig extends AccountHooks {
    * refused, with `error` on the way back.
    */
   heldSignInPath?: string;
+  /**
+   * A cookie to leave when Google or Microsoft was joined to an account as it signed in, so the page
+   * after can say so: its value is the provider, for a minute, readable by the page's own script. It
+   * decides nothing. `domain` as cookieDomain.
+   */
+  joinedCookie?: { name: string; domain?: string };
 }
 
 /** What happened to an account's session. */
@@ -303,6 +309,7 @@ export function createAuth(config: AuthConfig) {
     ...deps,
     heldURL: config.heldSignInPath ? `${base}${config.heldSignInPath}` : null,
     secure: config.baseURL.startsWith("https://"),
+    joinedCookie: config.joinedCookie ?? null,
   });
 
   const auth = betterAuth({

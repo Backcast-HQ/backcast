@@ -45,6 +45,8 @@ interface CallbackDeps extends AccountDeps {
   /** The page for a held sign-in, absolute. Null: a refusal goes back to sign-in, as it always has. */
   heldURL: string | null;
   secure: boolean;
+  /** Left when a sign-in joined a provider to the account (AuthConfig.joinedCookie). */
+  joinedCookie: { name: string; domain?: string } | null;
 }
 
 /** Where the callback sends someone whose sign-in has just stopped counting. */
@@ -160,6 +162,11 @@ export function callbackHook(deps: CallbackDeps) {
     }
     const added = trip.signedUp ? undefined : trip.added;
     if (added) await joined(added.userId, provider, ctx.headers ?? null);
+    if (added && fresh && deps.joinedCookie) {
+      const { name, domain } = deps.joinedCookie;
+      const rest = { sameSite: "lax", secure: deps.secure, path: "/", maxAge: 60 } as const;
+      ctx.setCookie(name, provider, domain ? { ...rest, domain } : rest);
+    }
     const userId = fresh?.user.id ?? added?.userId;
     if (vouched && userId) await vouchedFor(userId, provider, accountId, email);
     const error = errorIn(ctx.context.returned, ctx.context.baseURL);

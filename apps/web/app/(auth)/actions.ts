@@ -21,27 +21,13 @@ import {
 import { noteSignIn } from "../../lib/audit-sign-ins.ts";
 import { EmailField } from "../../lib/email-field.ts";
 import { endCurrentOperateAs } from "../../lib/operate-as.ts";
-import { secureCookie } from "../../lib/operate-as-cookie.ts";
-import { rateLimiter } from "../../lib/rate-limits.ts";
-import {
-  DEVICE_COOKIE_SECONDS,
-  deviceCookieName,
-  deviceId,
-  failedSignInKey,
-  newDeviceToken,
-} from "../../lib/sign-in-device.ts";
-import { refuseOnCustomHost, requestClient, tooMany } from "../../lib/sign-in-request.ts";
+import { beginAttempt, clientRefusal } from "../../lib/sign-in-attempt.ts";
+import { refuseOnCustomHost } from "../../lib/sign-in-request.ts";
 import { getSystemDb } from "../../lib/db.ts";
 import { afterSignIn, handoffTarget } from "../../lib/handoff.ts";
 import { holdState } from "../../lib/sso-state.ts";
 import { askProvider, ssoProviderFor } from "../../lib/sso.ts";
-import {
-  currentCustomHost,
-  endHeldSession,
-  forgetHeldSession,
-  heldSession,
-  leaveCustomHost,
-} from "../../lib/workspace-session.ts";
+import { currentCustomHost, endHeldSession, leaveCustomHost } from "../../lib/workspace-session.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password" | "setupCode";
@@ -71,27 +57,6 @@ const SignUp = z.object({
   password: z.string().min(12).max(128),
 });
 
-// Better Auth's own limiter can't tell callers apart with IP tracking off, so its HTTP sign-in and
-// sign-up routes are disabled in @backcast/auth. These forms are the only way in, and they count
-// attempts themselves. Every attempt counts against the client's address, when a trusted proxy gives one
-// (BACKCAST_TRUSTED_PROXY_HOPS); without one X-Forwarded-For is ignored, as the client could have
-// written it, and Next gives server actions no socket address. Only failed sign-ins count against an
-// account: per browser where the account signed in before (a device cookie), else per address where
-// there is one, else for the account alone. So someone guessing can't spend the owner's attempts and
-// lock them out, even with no address to tell them apart. Every web process shares the counts
-// (lib/rate-limits.ts).
-const WINDOW_MS = 15 * 60_000;
-const perClient = rateLimiter({ scope: "auth:client", limit: 50, windowMs: WINDOW_MS });
-const failedSignIns = rateLimiter({ scope: "auth:failed", limit: 10, windowMs: WINDOW_MS });
-
-/** Said when the attempt limits can't be counted: the attempt is refused, never let through. */
-const LIMITS_UNAVAILABLE = "Sign-in is unavailable for a moment. Try again shortly.";
-
-/** Logs a limit that couldn't be counted, by the error's class only. */
-function limitFailed(error: unknown): void {
-  console.warn("sign-in limit not counted:", error instanceof Error ? error.name : "unknown");
-}
-
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
@@ -106,23 +71,8 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   // The limiter's keys and the device cookie are made from the email alone, parsed on its own so
   // nothing derived from the password ever reaches them.
   const address = EmailField.parse(email);
-  const client = await requestClient();
-  // A browser where this account signed in before counts its failures apart (lib/sign-in-device.ts).
-  const jar = await cookies();
-  const secret = process.env.BACKCAST_AUTH_SECRET;
-  const deviceCookie = secret ? deviceCookieName(address, secret) : null;
-  const deviceToken = deviceCookie ? jar.get(deviceCookie)?.value : undefined;
-  const device = secret ? deviceId(deviceToken, address, secret) : null;
-  const account = failedSignInKey(address, { device, client });
-  let counts: [number, number];
-  try {
-    counts = await Promise.all([failedSignIns.wait(account), client ? perClient.hit(client) : 0]);
-  } catch (error) {
-    limitFailed(error);
-    return { error: LIMITS_UNAVAILABLE, email };
-  }
-  const wait = tooMany(Math.max(...counts));
-  if (wait) return { error: wait, email };
+  const attempt = await beginAttempt(address);
+  if ("refused" in attempt) return { error: attempt.refused, email };
   const next = safeNext(form.get("next"));
   try {
     // With verification on, an unconfirmed account's sign-in mails a fresh link, which lands back
@@ -132,34 +82,11 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
       : parsed.data;
     await getAuth().api.signInEmail({ body, headers: await headers() });
   } catch (error) {
-    // For the audit logs of the account's workspaces, if there's such an account: looked up after
-    // the answer, which is the same either way.
-    if (signInFailed(error)) {
-      noteSignIn("auth.sign_in_failed", { email: address }, await headers());
-    }
-    // A failure that can't be counted fails closed: the answer says nothing about the password.
-    try {
-      await failedSignIns.hit(account);
-    } catch (limitError) {
-      limitFailed(limitError);
-      return { error: LIMITS_UNAVAILABLE, email };
-    }
+    const refused = await attempt.failed(signInFailed(error));
+    if (refused) return { error: refused, email };
     return { error: authErrorMessage(error, "sign-in"), email };
   }
-  // A provider's session for someone else in this browser (ADR 0064) isn't this person's.
-  if ((await heldSession())?.user.email !== address) forgetHeldSession(jar);
-  // Signed in already: a reset that fails only leaves fewer attempts until the window ends.
-  await failedSignIns.reset(account).catch(limitFailed);
-  if (secret && deviceCookie) {
-    // Kept, or made on this browser's first sign-in as the account, and renewed for a year.
-    jar.set(deviceCookie, device && deviceToken ? deviceToken : newDeviceToken(address, secret), {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: secureCookie(),
-      path: "/",
-      maxAge: DEVICE_COOKIE_SECONDS,
-    });
-  }
+  await attempt.succeeded();
   redirect(await afterSignIn(next));
 }
 
@@ -177,14 +104,8 @@ export async function continueWithEmail(
   const parsed = EmailField.safeParse(typed);
   if (!parsed.success)
     return { error: "Enter a valid email address.", field: "email", email: typed };
-  const client = await requestClient();
-  try {
-    const wait = tooMany(client ? await perClient.hit(client) : 0);
-    if (wait) return { error: wait, email: typed };
-  } catch (error) {
-    limitFailed(error);
-    return { error: LIMITS_UNAVAILABLE, email: typed };
-  }
+  const refused = await clientRefusal();
+  if (refused) return { error: refused, email: typed };
   const next = safeNext(form.get("next"));
   const system = getSystemDb();
   const provider = await ssoProviderFor(parsed.data, system);
@@ -221,16 +142,8 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
   if (askedForCode && setupCode === "") {
     return { error: SETUP_CODE_MISSING, field: "setupCode", email, name };
   }
-  const client = await requestClient();
-  let fromClient: number;
-  try {
-    fromClient = client ? await perClient.hit(client) : 0;
-  } catch (error) {
-    limitFailed(error);
-    return { error: LIMITS_UNAVAILABLE, email, name };
-  }
-  const wait = tooMany(fromClient);
-  if (wait) return { error: wait, email, name };
+  const refused = await clientRefusal();
+  if (refused) return { error: refused, email, name };
   const next = safeNext(form.get("next"));
   const verify = emailVerificationRequired();
   try {

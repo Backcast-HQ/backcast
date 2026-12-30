@@ -28,6 +28,7 @@ describe.runIf(adminUrl)("a provider's sign-in for an address with an account", 
     allowSignUp: async () => true,
     socialProviders: PROVIDERS,
     heldSignInPath: HELD,
+    joinedCookie: { name: "joined" },
     accountLog: async (workspaces: { id: string }[]) => ({
       on: new Set(workspaces.map((w) => w.id)),
       client: { ip: "203.0.113.9", userAgent: "agent" },
@@ -269,7 +270,10 @@ describe.runIf(adminUrl)("a provider's sign-in for an address with an account", 
 
   it("joins a confirmed account with no page, and says so", async () => {
     await withPassword({ confirm: true });
-    expect((await trip(made, "google", google)).location).toBe("/w/home");
+    const first = await trip(made, "google", google);
+    expect(first.location).toBe("/w/home");
+    // For the page after to say so, once: signing in again leaves none.
+    expect(first.cookies.get("joined")).toBe("google");
     expect(
       (await trip(made, "microsoft", { sub: "ms-ada", email: ADA, vouched: true })).location,
     ).toBe("/w/home");
@@ -279,7 +283,7 @@ describe.runIf(adminUrl)("a provider's sign-in for an address with an account", 
       ["way_added", "microsoft"],
     ]);
     // Again: signed in, and nothing to say.
-    await trip(made, "google", google);
+    expect((await trip(made, "google", google)).cookies.has("joined")).toBe(false);
     expect(told).toHaveLength(2);
     expect(await rows("select 1 from audit_events where action = 'auth.way_added'")).toHaveLength(
       2,

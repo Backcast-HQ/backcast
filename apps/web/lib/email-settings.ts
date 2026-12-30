@@ -110,6 +110,28 @@ export function passwordResetEmail(input: {
   });
 }
 
+/**
+ * The email with a link that proves whose an address is, for a Microsoft (or Google) sign-in that
+ * hasn't been vouched for (ADR 0065). Anyone can start one for any address, so it says plainly that
+ * nothing happens without them.
+ */
+export function heldLinkEmail(input: {
+  to: string;
+  link: string;
+  minutes: number;
+  provider: "google" | "microsoft";
+}): EmailMessage {
+  const name = WAY_NAMES[input.provider];
+  return buttonEmail({
+    to: input.to,
+    subject: "Is it you signing in to Backcast?",
+    before: `Someone, hopefully you, is signing in to Backcast with a ${name} account that gives this email address.`,
+    button: "Yes, it's me",
+    link: input.link,
+    after: `Open the link in the browser you're signing in with: it works only there, once, for ${input.minutes} minutes. If it isn't you, ignore this email. Nothing happens without you.`,
+  });
+}
+
 /** A change to how someone signs in, as the email about it says it. */
 export interface SignInChange {
   type: "way_added" | "way_removed" | "password_changed" | "password_reset" | "taken_over";
