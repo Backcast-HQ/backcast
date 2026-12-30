@@ -6,6 +6,13 @@ export {
 } from "./account.ts";
 export type { PasswordResets, ResetOutcome, ResetView } from "./reset.ts";
 export {
+  RECENT_SIGN_IN_MS,
+  type WayOutcome,
+  type WayRefusal,
+  type WaysToSignIn,
+  type WaysView,
+} from "./ways.ts";
+export {
   heldCookieName,
   type HeldAccount,
   type HeldOutcome,
