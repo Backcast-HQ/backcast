@@ -1,6 +1,7 @@
 import { Button } from "@backcast/ui";
 import type { SocialProvider } from "../../lib/auth.ts";
 import { signInWith } from "./actions.ts";
+import { LastUsed } from "./last-used.tsx";
 
 const LABELS: Record<SocialProvider, string> = {
   google: "Continue with Google",
@@ -20,13 +21,21 @@ export function SocialButtons({
 }) {
   if (providers.length === 0) return null;
   return (
-    <div className="flex flex-col gap-2.5">
+    // Far enough apart for "Last used" to sit above one without touching the other.
+    <div className="flex flex-col gap-5">
       {providers.map((p) => (
         <form key={p} action={signInWith.bind(null, p)}>
           {next ? <input type="hidden" name="next" value={next} /> : null}
-          <Button type="submit" variant="secondary" className="h-10 w-full">
-            {LABELS[p]}
-          </Button>
+          <LastUsed way={p}>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="h-auto min-h-10 w-full py-2 whitespace-normal"
+              aria-describedby={`last-used-${p}`}
+            >
+              {LABELS[p]}
+            </Button>
+          </LastUsed>
         </form>
       ))}
       <p className="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">

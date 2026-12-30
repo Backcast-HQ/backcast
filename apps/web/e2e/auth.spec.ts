@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { E2E_USER, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expect } from "@playwright/test";
+import { test } from "./sign-in-fixtures.ts";
+import { clickUntilShown, E2E_USER, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Signed out: these start with no session.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -179,6 +180,79 @@ for (const p of PROVIDERS) {
       new RegExp(`/api/auth/callback/${p.id}$`),
     );
     expect(url?.searchParams.get("state")).toBeTruthy();
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the button this browser used last is marked, and nothing else is kept, in ${theme}`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.route("https://accounts.google.com/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/plain", body: "Google sign-in" }),
+    );
+    await page.goto("/sign-in");
+    await expect(page.getByText("Last used")).toHaveCount(0);
+    await clickUntilShown(
+      page.getByRole("button", { name: "Continue with Google" }),
+      page.getByText("Google sign-in"),
+    );
+    await page.goto("/sign-in");
+    await expect(
+      page.getByRole("button", { name: "Continue with Google" }),
+    ).toHaveAccessibleDescription("Last used");
+    await expect(page.getByText("Last used")).toHaveCount(1);
+    await expectAccessible(page);
+    await screenshot(page, info, `sign-in-last-used-${theme}`);
+    // Clear of the button's own words, and of everything round it, on a small phone and with text
+    // set twice as large.
+    const width = page.viewportSize()?.width ?? 0;
+    for (const [w, size] of [
+      [320, "100%"],
+      [375, "100%"],
+      [320, "200%"],
+      [375, "200%"],
+      [width, "200%"],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+      const covers = await page.evaluate(() => {
+        const mark = [...document.querySelectorAll("form span")]
+          .find((e) => e.textContent === "Last used" && e.childElementCount === 0)
+          ?.getBoundingClientRect();
+        if (!mark) return ["no mark"];
+        const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const over: string[] = [];
+        for (let n = words.nextNode(); n; n = words.nextNode()) {
+          const text = n.textContent?.trim();
+          if (!text || text === "Last used" || !n.parentElement?.closest("main")) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) {
+            const apart =
+              r.right <= mark.left ||
+              r.left >= mark.right ||
+              r.bottom <= mark.top ||
+              r.top >= mark.bottom;
+            if (!apart) over.push(text);
+          }
+        }
+        return over;
+      });
+      expect(covers, `${w}px at ${size}`).toEqual([]);
+      if (w < 400 && width < 400) {
+        await screenshot(page, info, `sign-in-last-used-${w}-${size.replace("%", "")}-${theme}`);
+      }
+    }
+    await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+    await page.getByLabel("Email").fill(E2E_USER.email);
+    await page.getByLabel("Password").fill(E2E_USER.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).not.toHaveURL(/\/sign-in/);
+    // Only which button, never whose sign-in it was.
+    const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    expect(kept).toContain('"backcast-last-sign-in":"password"');
+    expect(kept).not.toContain(E2E_USER.email);
   });
 }
 
