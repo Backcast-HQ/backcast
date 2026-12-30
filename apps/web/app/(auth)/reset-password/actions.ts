@@ -4,10 +4,10 @@ import type { ResetView } from "@backcast/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "../../../lib/action-result.ts";
+import { signInAfterReset } from "../../../lib/after-reset.ts";
 import { passwordResets } from "../../../lib/auth.ts";
 import { PASSWORD_PROBLEMS } from "../../../lib/auth-messages.ts";
 import { refuseElsewhere } from "../../../lib/sign-in-request.ts";
-import { sharedUrl } from "../../../lib/workspace-hosts.ts";
 
 export interface ResetState extends ActionResult {
   /** The link stopped working while the page was open. */
@@ -32,7 +32,7 @@ export async function resetPassword(_prev: ResetState, form: FormData): Promise<
     keep,
     await headers(),
   );
-  if (done.ok) redirect(sharedUrl("/sign-in?reset=1"));
+  if (done.ok) redirect(await signInAfterReset());
   if (done.reason === "expired") return { expired: true };
   return { error: PASSWORD_PROBLEMS[done.reason], field: "password" };
 }

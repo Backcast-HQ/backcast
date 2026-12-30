@@ -130,7 +130,15 @@ describe.runIf(adminUrl)("signing in through a provider", () => {
     expect((await admin.query("select 1 from session_handoffs")).rowCount).toBe(0);
   };
   /** The full sign-in the browser has beside it, and whether it was ended. */
-  let there: { userId: string; own: boolean } | null;
+  let there: { userId: string; own: boolean; sessionId: string } | null;
+  const signedIn = async (userId: string) => {
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into sessions (user_id, token, expires_at)
+       values ($1, gen_random_uuid(), now() + interval '1 day') returning id`,
+      [userId],
+    );
+    return { userId, own: true, sessionId: rows[0]?.id ?? "" };
+  };
   const signOut = vi.fn(async () => ["backcast-shared.session_token=; Max-Age=0"]);
   const finish = (
     token: string,
@@ -405,7 +413,7 @@ describe.runIf(adminUrl)("signing in through a provider", () => {
         host: "sso-a.example.com",
         next: "/b/1?x=1",
       });
-      there = { userId: bo, own: true };
+      there = await signedIn(bo);
       expect(cookie(await through("bo@customer.example"))).not.toBe("");
       expect(await access()).toEqual([{ role: "member", all_brands: false, brands: [brand] }]);
       expect(signOut).not.toHaveBeenCalled();
@@ -422,7 +430,7 @@ describe.runIf(adminUrl)("signing in through a provider", () => {
     };
 
     it("is asked first, and nothing happens until they say yes", async () => {
-      there = { userId: owner, own: true };
+      there = await signedIn(owner);
       const { hash, token } = switchIn(await through(NEW));
       expect(signOut).not.toHaveBeenCalled();
       expect(await members(A)).toHaveLength(2);
@@ -441,7 +449,7 @@ describe.runIf(adminUrl)("signing in through a provider", () => {
     });
 
     it("is asked again if they don't, and only in the browser that asked", async () => {
-      there = { userId: owner, own: true };
+      there = await signedIn(owner);
       const first = switchIn(await through(NEW));
       const second = switchIn(await finish(first.token));
       expect(second.token).not.toBe(first.token);
@@ -455,13 +463,13 @@ describe.runIf(adminUrl)("signing in through a provider", () => {
       switchIn(await through(NEW, provider, { session }));
       // Not for the same person again, nor with nobody there.
       expect(cookie(await through("ada@customer.example", provider, { session }))).not.toBe("");
-      there = { userId: ada, own: true };
+      there = await signedIn(ada);
       expect(cookie(await through("ada@customer.example"))).not.toBe("");
       expect(signOut).not.toHaveBeenCalled();
     });
 
     it("is told of a refusal without being asked, and stays signed in", async () => {
-      there = { userId: owner, own: true };
+      there = await signedIn(owner);
       await conn.tenant.withWorkspace(A, (tx) => removeMember(tx, ada));
       expect(location(await through("ada@customer.example"))).toBe(NEEDS_INVITATION);
       expect(signOut).not.toHaveBeenCalled();

@@ -442,12 +442,16 @@ test("a workspace that asks for its provider sends a password sign-in there, but
   expect(await assistant(page, SLUG)).toEqual({ list: 404, ask: [200, false] });
 });
 
-/** Gives the address back to its owner through the emailed link, and sets this password. */
-async function resetPassword(page: Page, email: string, password: string): Promise<void> {
-  clearMailTo(email);
+/** To the page that asks for a link, from sign-in. */
+async function forgot(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sign in with a password" }).click();
   await page.getByRole("link", { name: "Forgot your password?" }).click();
-  await expect(page).toHaveURL(/\/forgot-password$/);
+}
+
+/** From that page: gives the address back to its owner through the emailed link, with this password. */
+async function resetPassword(page: Page, email: string, password: string): Promise<void> {
+  clearMailTo(email);
+  await expect(page).toHaveURL(/\/forgot-password(\?|$)/);
   // A cold `next dev` can load the page again as it finishes making it, and drop what was typed.
   await expect(async () => {
     await page.getByLabel("Email").fill(email);
@@ -468,8 +472,8 @@ test("a new password, or Google, opens nothing a workspace keeps for its provide
   // An account the provider's workspace knows, with no way in of its own, as a provider makes one.
   const asked = provider(shared, ADA);
   await page.goto(`${shared}/sign-in`);
+  await forgot(page);
   await resetPassword(page, ADA, PASSWORD);
-  await page.getByRole("button", { name: "Sign in with a password" }).click();
   await page.getByLabel("Email").fill(ADA);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -521,8 +525,93 @@ test("a new password ends a sign-in through the provider, and its account says w
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const theirs = await context.newPage();
   await theirs.goto(`${shared}/sign-in`);
+  await forgot(theirs);
   await resetPassword(theirs, ADA, PASSWORD);
   await context.close();
   await page.goto(`${own}/`);
   await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
+});
+
+/** Refused by the organization's sign-in for the account that's there, and on to set a new password. */
+async function refusedThenForgot(page: Page, own: string, email: string): Promise<void> {
+  await page.goto(`${own}/health`);
+  await giveAddress(page, email);
+  await expect(heading(page, "Sign in to your account once first")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "Set a new password" }).click();
+}
+
+test("someone who forgot the account their organization's sign-in refuses sets a password, and gets in", async ({
+  page,
+  baseURL,
+}, info) => {
+  const { shared, own } = origins(baseURL);
+  const email = "bo@customer.test";
+  await outsider(email);
+  // Confirmed or not, the account has a way in, so the provider alone can't add it.
+  await asSystem((c) =>
+    c.query("update users set email_verified = true where email = $1", [email]),
+  );
+  const asked = provider(shared, email);
+  await refusedThenForgot(page, own, email);
+  await screenshot(page, info, "sso-forgot");
+  await resetPassword(page, email, "e2e-only-another-password");
+  expect(await isMember(email)).toBe(false);
+  // Asked for the password, not for the organization that sent them here; then to it again, and in.
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("e2e-only-another-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${own}/health`);
+  await expect(heading(page, "Health")).toBeVisible();
+  expect(asked).toHaveLength(2);
+  expect(await isMember(email)).toBe(true);
+  await expectNoPolicyViolations(page);
+});
+
+test("a stranger who took the address first is out before the account joins anything", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const { shared, own } = origins(baseURL);
+  const email = "cy@customer.test";
+  // A stranger's account with the address, signed in on a browser of theirs and still open.
+  await outsider(email);
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const stranger = await context.newPage();
+  await stranger.goto(`${shared}/sign-in?password=1`);
+  await givePasswordForm(stranger, email);
+  await expect(heading(stranger, "Workspaces")).toBeVisible();
+
+  provider(shared, email);
+  await refusedThenForgot(page, own, email);
+  await resetPassword(page, email, "e2e-only-the-owners-own");
+  // The new password alone has ended all the stranger had, and joined nothing.
+  const left = await asSystem((c) =>
+    c.query(
+      `select 1 from sessions s join users u on u.id = s.user_id where u.email = $1
+       union all
+       select 1 from workspace_sessions s join users u on u.id = s.user_id where u.email = $1`,
+      [email],
+    ),
+  );
+  expect(left.rowCount).toBe(0);
+  expect(await isMember(email)).toBe(false);
+  await stranger.goto(`${shared}/`);
+  await expect(stranger).toHaveURL(new RegExp(`^${shared}/sign-in`));
+
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("e2e-only-the-owners-own");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${own}/health`);
+  await expect(heading(page, "Health")).toBeVisible();
+  expect(await isMember(email)).toBe(true);
+
+  // Now that it opens the workspace, the stranger's old password and cookies still open nothing.
+  await stranger.goto(`${own}/health`);
+  await expect(stranger).toHaveURL(new RegExp(`^${shared}/sign-in`));
+  await stranger.goto(`${shared}/sign-in?password=1`);
+  await givePasswordForm(stranger, email);
+  await expect(stranger.locator("#form-error")).toBeVisible();
+  await context.close();
 });

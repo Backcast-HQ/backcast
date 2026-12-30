@@ -16,7 +16,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "../src/index.ts";
 
 const PASSWORD = "whoever-made-it-first-1";
@@ -73,6 +73,15 @@ describe.runIf(adminUrl)("a provider, and accounts it didn't make", () => {
       async (tx, role) => ({ role, brands: (await listBrands(tx)).map((b) => b.name).sort() }),
       { clients: "read" },
     );
+  /** The browser is signed in as them: by themselves, or with `full` false through a provider or by staff. */
+  const there = async (userId: string, full = true): Promise<SignedInThere> => {
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into sessions (user_id, token, expires_at)
+       values ($1, gen_random_uuid(), now() + interval '1 day') returning id`,
+      [userId],
+    );
+    return { userId, full, sessionId: rows[0]?.id ?? "" };
+  };
   const user = async (email: string) =>
     (
       await admin.query<{ id: string; email_verified: boolean }>(
@@ -154,10 +163,127 @@ describe.runIf(adminUrl)("a provider, and accounts it didn't make", () => {
     await signUp(VICTIM);
     const userId = await signIn(VICTIM);
     // A session staff started as them, or one through a provider, isn't them showing it's theirs.
-    expect(await provider(VICTIM, { userId, full: false })).toMatchObject({ why: "account" });
-    expect(await provider(VICTIM, { userId, full: true })).toMatchObject({ kind: "in", userId });
+    expect(await provider(VICTIM, await there(userId, false))).toMatchObject({ why: "account" });
+    expect(await provider(VICTIM, await there(userId))).toMatchObject({ kind: "in", userId });
     expect(await opens(userId)).toEqual({ role: "member", brands: ["Acorn", "Birch"] });
     expect((await user(VICTIM))?.email_verified).toBe(true);
+  });
+
+  it("doesn't take a sign-in that has ended meanwhile, or its account, as showing anything", async () => {
+    await signUp(VICTIM);
+    const userId = await signIn(VICTIM);
+    const before = await there(userId);
+    // A new password, set as the provider answered, ended it.
+    await admin.query("delete from sessions where id = $1", [before.sessionId]);
+    expect(await provider(VICTIM, before)).toMatchObject({ kind: "refused", why: "sign_in" });
+    await admin.query("update sessions set expires_at = now()");
+    const ranOut = await there(userId);
+    await admin.query("update sessions set expires_at = now() where id = $1", [ranOut.sessionId]);
+    expect(await provider(VICTIM, ranOut)).toMatchObject({ kind: "refused", why: "sign_in" });
+    // Somebody else's session isn't theirs.
+    await signUp("else@customer.example");
+    const other = await there((await user("else@customer.example"))?.id ?? "");
+    expect(await provider(VICTIM, { ...other, userId })).toMatchObject({ why: "sign_in" });
+    expect((await user(VICTIM))?.email_verified).toBe(false);
+    await expect(opens(userId)).rejects.toThrow();
+  });
+
+  /**
+   * A provider's sign-in that joins someone, and a new password for the same account, at once: each holds
+   * what the other wants. `ended` is stopped in the middle until the other has waited longer than
+   * Postgres takes to look for a deadlock, so it's `ended` that finds one, and is ended.
+   */
+  async function collide(ended: "reset" | "sign-in") {
+    await signUp(VICTIM);
+    const userId = await signIn(VICTIM);
+    await admin.query("update users set email_verified = true where id = $1", [userId]);
+    const browser = await there(userId);
+    const link = await made.resets.request(VICTIM);
+    if (!link || link === "enough") throw new Error("no link");
+    const waiting = async (count: number) => {
+      const until = Date.now() + 10_000;
+      for (;;) {
+        const { rowCount } = await admin.query(
+          "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+        );
+        if ((rowCount ?? 0) >= count) return;
+        if (Date.now() > until) throw new Error("they never met");
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+    const reset = () =>
+      made.resets.reset(link.token, "the-owner's-new-one", new Set(), new Headers());
+    const holds = new pg.Client({ connectionString: db.url });
+    await holds.connect();
+    try {
+      await holds.query("begin");
+      // A reset holds the account by the time it spends its link; a sign-in, the session by the time it
+      // takes its turn with invitations to the address (lockInvitee).
+      if (ended === "reset") await holds.query("select 1 from password_resets for update");
+      else {
+        await holds.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+          `invitee:${W}:${VICTIM}`,
+        ]);
+      }
+      const first = ended === "reset" ? reset() : provider(VICTIM, browser);
+      await waiting(1);
+      const second = ended === "reset" ? provider(VICTIM, browser) : reset();
+      const both = Promise.all([first, second]);
+      // Whatever goes wrong before it's awaited is said there.
+      both.catch(() => undefined);
+      await waiting(2);
+      await new Promise((r) => setTimeout(r, 1_500));
+      await holds.query("commit");
+      const [a, b] = await both;
+      const left = await admin.query(
+        "select user_id from workspace_sessions union all select user_id from sessions",
+      );
+      return ended === "reset" ? { reset: a, joined: b, left } : { reset: b, joined: a, left };
+    } finally {
+      await holds.end();
+    }
+  }
+
+  it("sets the owner's new password when Postgres ends the reset to let a sign-in by", async () => {
+    const { reset, joined, left } = await collide("reset");
+    expect(joined).toMatchObject({ kind: "in" });
+    expect(reset).toMatchObject({ ok: true });
+    // And the sign-in that got by has ended with the rest.
+    expect(left.rowCount).toBe(0);
+  }, 30_000);
+
+  it("refuses the sign-in when Postgres ends it to let the reset by", async () => {
+    const { reset, joined, left } = await collide("sign-in");
+    expect(reset).toMatchObject({ ok: true });
+    expect(joined).toMatchObject({ kind: "refused", why: "sign_in" });
+    expect(left.rowCount).toBe(0);
+  }, 30_000);
+
+  it("makes no new account for one deleted while the provider's answer was being finished", async () => {
+    await signUp(VICTIM);
+    const userId = await signIn(VICTIM);
+    const asked = { id: `_${randomUUID().replaceAll("-", "")}00000000`, state: newToken() };
+    const providerId = providers[W] ?? "";
+    const at = { providerId, workspaceId: W, stateHash: hashToken(asked.state), returnPath: "/" };
+    await system.sso.ask({ id: asked.id, ...at });
+    const given = { requestId: asked.id, email: VICTIM };
+    const token = await system.sso.answered({ id: providerId, workspaceId: W }, given, HOST);
+    const newAccount = vi.fn(async () => true);
+    const done = await system.sso.finish(token ?? "", asked.state, {
+      host: HOST,
+      there: null,
+      switching: false,
+      newAccount,
+      // Asked after the address is looked up, and before anything is held.
+      log: async () => {
+        await admin.query("delete from users where id = $1", [userId]);
+        return false;
+      },
+      client: { ip: null, userAgent: null },
+    });
+    expect(done).toMatchObject({ kind: "refused", why: "sign_in" });
+    expect(newAccount).not.toHaveBeenCalled();
+    expect(await user(VICTIM)).toBeUndefined();
   });
 
   it("doesn't join a confirmed account either: the address may have had another holder", async () => {
@@ -175,8 +301,7 @@ describe.runIf(adminUrl)("a provider, and accounts it didn't make", () => {
     expect(await provider(VICTIM)).toMatchObject({ kind: "in", userId: before });
   });
 
-  it("refuses one that's only half made, before its password is there", async () => {
-    // Better Auth makes the user, then the password, in two steps.
+  it("refuses one with no way in that no provider made", async () => {
     await admin.query("insert into users (id, email) values ($1, $2)", [randomUUID(), VICTIM]);
     expect(await provider(VICTIM)).toMatchObject({ kind: "refused", why: "account" });
   });
@@ -212,7 +337,7 @@ describe.runIf(adminUrl)("a provider, and accounts it didn't make", () => {
         expect(await provider(VICTIM)).toMatchObject({ kind: "refused", why: "account" });
         await expect(opens(userId)).rejects.toThrow();
         // Signed in to it in the same browser, it's theirs.
-        expect(await provider(VICTIM, { userId, full: true })).toMatchObject({ kind: "in" });
+        expect(await provider(VICTIM, await there(userId))).toMatchObject({ kind: "in" });
       });
     }
   }
@@ -278,7 +403,7 @@ describe.runIf(adminUrl)("a provider, and accounts it didn't make", () => {
       await withMember(conn.tenant, id, W, (tx) => removeMember(tx, id), { clients: "write" });
       expect(await provider(email)).toMatchObject({ kind: "refused", why: "invitation" });
       // Nor signed in to the account as well.
-      const both = await provider(email, { userId: id, full: true });
+      const both = await provider(email, await there(id));
       expect(both).toMatchObject({ kind: "refused", why: "invitation" });
       await expect(opens(id)).rejects.toThrow();
       // Nor as a new account, with the old one gone.

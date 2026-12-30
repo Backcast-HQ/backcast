@@ -20,7 +20,8 @@ export function POST(request: Request): Promise<Response> {
         if (!session) return null;
         // One someone else started as them (Better Auth's impersonation) proves nothing of theirs.
         const { impersonatedBy } = session.session as { impersonatedBy?: unknown };
-        return { userId: session.user.id, own: !impersonatedBy };
+        const { id: sessionId } = session.session;
+        return { userId: session.user.id, own: !impersonatedBy, sessionId };
       },
       signOut: async () => {
         const out = await getAuth().api.signOut({ headers, asResponse: true });

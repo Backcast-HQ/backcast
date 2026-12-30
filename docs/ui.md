@@ -338,7 +338,8 @@ These pages under `app/(auth)` follow ADR 0065. Opening one changes nothing: onl
 
 - `/forgot-password` asks for an address and answers before looking it up (`lib/later.ts`), the same for
   every address: **Check your email**, `data-testid="check-email"`. Without email it says to ask whoever
-  runs the install.
+  runs the install. From `/auth/sso/refused` it takes `next`, kept in a cookie (`lib/after-reset.ts`) so
+  they go back to their organization's sign-in after signing in.
 - `/reset-password#<token>`, from that email or `backcast reset-password`, sets the password and signs
   nobody in.
 - `/confirm-address#<token>`, from the confirmation email, asks for the account's password, with **I

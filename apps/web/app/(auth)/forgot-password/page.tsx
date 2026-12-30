@@ -3,14 +3,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { canSendEmail } from "../../../lib/email.ts";
+import { isSsoStart } from "../../../lib/handoff.ts";
 import { ForgotForm } from "./forgot-form.tsx";
 
 export const metadata: Metadata = { title: "Forgot your password?", robots: { index: false } };
 
-export default async function ForgotPasswordPage() {
+export default async function ForgotPasswordPage({ searchParams }: PageProps<"/forgot-password">) {
   // Whether this install sends email is read as it runs, never as it's built.
   await connection();
   const email = canSendEmail();
+  const { next } = await searchParams;
   return (
     <>
       <Card className="flex flex-col gap-5 p-5 sm:p-6">
@@ -26,7 +28,7 @@ export default async function ForgotPasswordPage() {
           ) : null}
         </div>
         {email ? (
-          <ForgotForm />
+          <ForgotForm {...(isSsoStart(next) ? { next } : {})} />
         ) : (
           <div className="flex flex-col gap-2 text-sm text-text-2" data-testid="no-email">
             <p>

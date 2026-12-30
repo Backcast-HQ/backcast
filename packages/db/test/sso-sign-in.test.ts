@@ -278,7 +278,15 @@ describe.runIf(adminUrl)("finishing a provider's sign-in", () => {
   });
 
   describe("an answer", () => {
-    const other: SignedInThere = { userId: owner, full: true };
+    let other: SignedInThere;
+    beforeEach(async () => {
+      const { rows } = await admin.query<{ id: string }>(
+        `insert into sessions (user_id, token, expires_at)
+         values ($1, 'other', now() + interval '1 day') returning id`,
+        [owner],
+      );
+      other = { userId: owner, full: true, sessionId: rows[0]?.id ?? "" };
+    });
     /** Time passes for the handoffs waiting. */
     const later = (minutes: number) =>
       admin.query(

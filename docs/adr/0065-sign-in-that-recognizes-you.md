@@ -79,18 +79,20 @@ would be read as vouching for another.
 
 ### What confirms an address
 
-Confirming opens the account to Google, Microsoft and an identity provider (ADR 0064) without another
+Confirming opens the account to Google and Microsoft without another
 question, so **an address is never confirmed while an old password goes on working, unless that
 password was given at the same time.** Only these confirm one:
 
 - the password **and** proof of the address together: on the held page, or on the page an emailed
   confirmation link opens (below);
 - a takeover, or a new password set with a mailed link: the old password is gone;
-- Google or Microsoft vouching, when the account has no password at all.
+- Google or Microsoft vouching, when the account has no password at all;
+- an identity provider's sign-in in a browser already signed in to that very account (ADR 0064): both
+  proofs again.
 
 So a Google or Microsoft sign-in that's already on an unconfirmed account with a password signs in, and
 adding one from the account page adds it, but neither confirms anything. Better Auth would confirm it
-there by itself; a hook stops that. An identity provider's sign-in never confirms.
+there by itself; a hook stops that.
 
 **The confirmation link** (`BACKCAST_EMAIL_VERIFICATION`) used to confirm on a click. Anyone could make
 an account with someone else's address and have the owner, clicking what landed in their inbox, make
@@ -158,19 +160,26 @@ the length of one request, and the key it makes shows in the workspace's list.
   is on its way.
 - **The answer is sent before the address is looked up**, and the rest happens after it. So neither
   its words, its status nor its time can depend on the account.
-- **Limits**, the ones people see first, counted the same for every address:
-  - per client, 20 in 15 minutes. Past it nothing else is counted, so a client that's stopped uses
-    up nobody's allowance;
-  - per address and client together, 3 an hour, so one client can't use up another's. Words beside it
-    say that an earlier email may still work.
-- **Two more that are only logged**, since they count real emails and so would tell who has an account:
-  - what one address is sent, 3 in 30 minutes: **as long as a link works**, so whenever this holds one
-    back, a link sent since the count began still opens;
+- **One limit is said**, and it counts every address alike: a client may ask 20 times in 15 minutes.
+  Without a trusted proxy to say who's asking (`BACKCAST_TRUSTED_PROXY_HOPS`) there's no client to
+  count, and it isn't there.
+- **Two are only logged**, since they count real emails and so would tell who has an account:
+  - **one address is sent a link only while fewer than three it was sent still work.** So whenever one is
+    held back, three that work are in its owner's mailbox;
   - how many different addresses the install mails in an hour, 200. An address counts once however
     often it's asked for, so a few known accounts can't use it up.
-- Without a trusted proxy to say who's asking (`BACKCAST_TRUSTED_PROXY_HOPS`) there's no client to
-  count, so an address's three an hour are shared by everyone who asks for it. Its owner still gets
-  the emails those asks sent.
+- **An address is never sent more than 15 in half an hour**, and its owner is never without a link that
+  works. Someone who knows the password can end the links by changing it, and ask for more. So a change on
+  the account page may end links that work **four times in half an hour**, and is refused after that until
+  they run out; with none to end, there's no such limit. A link sent in the last half hour either still
+  works, and there are three of those at most, or was ended by one of the four, which ended three each
+  at most. That's 15 without counting them, so the count (which is there too) never holds back a link
+  the owner needs. What it costs: someone who has just asked for links can change how they sign in
+  only four times in half an hour, and the page tells them to use one of the links. That goes for
+  removing a Microsoft that never vouched too: it's a known delay, and accepted, since letting that one
+  through would let the emails past fifteen, and one of the links removes it at once.
+- The links themselves are the count, under the account's lock: ended ones are kept until they would have
+  run out, and one that couldn't be emailed is taken back.
 - **The link** is 32 random bytes, stored as a SHA-256 in `password_resets`, good once and for 30
   minutes. It's in the address's **fragment** (`/reset-password#...`), which browsers send to no server
   and in no referrer. The page asks the server what it's for; only posting a new password spends it,
@@ -202,6 +211,9 @@ remove. All of these are checked where the change is made, not only on the page:
 - **changing or removing the password asks for it**, with the reset beside it for someone who forgot.
   So a session stolen a moment ago can't put the owner's password out. A first password needs only
   the recent sign-in;
+- **removing the password takes a Microsoft that never vouched with it**, as changing it does, or removing
+  it and setting another would leave one behind. When nothing else would be left, it's refused, and the
+  page says to add another way first;
 - changing or removing one ends every sign-in, this one too, and starts a new one in its place: a
   copy of the old cookie is worth nothing. The new one is as old as the one it replaces, so changing
   things doesn't keep a sign-in recent. Adding one ends none;
@@ -228,9 +240,12 @@ They have no way in of their own and an unconfirmed address (ADR 0064). **Google
 may give them one**, on the proof every other account needs: the provider vouches, or the link was
 opened in the mailbox. It's the mailbox's owner who gets in, never the identity provider's word.
 
-- The other way round, an identity provider's sign-in for an address whose account is unconfirmed and
-  has a way in of its own doesn't join it by itself (ADR 0064). A reset is the way through for someone
-  who forgot that account: it confirms the address.
+- The other way round, an identity provider can't add an account that has a way in of its own to a
+  workspace, confirmed or not, until its owner has signed in to it once (ADR 0064). That goes for an
+  account a provider made too, once it gets a password or Google. **A reset is the way through** for
+  someone who forgot that password, and for someone whose address a stranger registered first. For the
+  second it's a takeover, so everything the stranger had ends before the account can join anything. The
+  page that refuses them links to it, and brings them back to their organization's sign-in after.
 - Nothing is revoked, since no one ever held a password to it: what's there was made in the customer's
   own workspace, through its own provider.
 - **`requireSso` holds either way.** It's asked where a workspace opens, about how this session came
@@ -299,10 +314,11 @@ caught here.
   - _by timing_: the reset answers before it looks. A held password attempt hashes the password
     whether there's an account or not;
   - _by email_: none goes to an address with no account, which only its owner could tell;
-  - _by a limit_: those that are shown count every address alike, and those that count real emails
+  - _by a limit_: the one that's shown counts every address alike, and those that count real emails
     are never shown.
 - **Keeping the owner from a reset** by asking first. A client's asks count only against itself, and
-  while the cap on an address's emails holds one back, a link already in the mailbox works.
+  while the cap on an address's emails holds one back, links already in the mailbox work, and whoever knows
+  the password can end them only so often.
 - **Session fixation across the trip to the provider.** Better Auth's state cookie ties the answer to
   the browser that asked. Ours ties the held attempt to it, and `__Host-` keeps another host from
   planting one. The session at the end is always a new one.
@@ -346,7 +362,23 @@ caught here.
    and the one that asks for a link are `same-origin`: neither has a secret in its address.
 3. **Someone new, whose provider doesn't vouch, is held as well,** and makes their account from the page
    the mailed link opens, once the sign-up rules agree. Until then nothing says there was no account.
-4. **Removing the password leaves a Microsoft that never vouched.** Only a new password removes it. The
-   account may have nothing else, and whoever removes a password has just typed it.
+4. **An action is refused on any host but the shared one before Next passes it on.** Next posts an action
+   its page doesn't have to the page that has it, at the server's own address, where a custom domain or a
+   workspace's host can't be told from the shared one. `proxy.ts` marks what it sees on the shared host with
+   a secret of the process's own, which Next copies, and refuses one passed on without it. That goes for
+   every action that relies on the host, not only these.
 5. **An action that starts a new session draws its page with the new cookie.** Next gives that page the
    request's old headers, so the account page would find no session: `signInHeaders()` reads the jar.
+6. **A new password also ends what names an address and not a user**: an identity provider's answer that
+   hasn't been used yet (ADR 0064), and a Google or Microsoft sign-in held for proof, whether its mailed
+   link has been opened or not. Ending what a user has would miss them, and someone who once read the
+   mailbox could still finish one.
+7. **A password set since a confirmation link was mailed ends the link**, an operator's included.
+8. **An account with no way in, that no identity provider made, is taken over** and not just joined:
+   somebody made it. `users.made_by_provider` says which.
+9. **A change that Postgres ends to break a deadlock runs again**, once (`retryDeadlock`). An identity
+   provider's sign-in holds the browser's session and then the account, so that a session ending at that
+   moment ends what it starts; a reset holds the account first. One of the two is ended, and without this
+   the owner saw an error. So does everything else that ends several sign-ins at once: signing out, going on
+   to another host, and changing or removing a provider. Nothing but the transaction happens in what runs
+   again: emails go, and one-use tokens are spent, outside it.
