@@ -78,6 +78,8 @@ test("an answer that lands on the way to another page is still told", async ({ p
   // React shows the next page once the answer is in: both, and the page that asked is gone.
   hold.release();
   await expect(toast(page)).toHaveText(`Added “${label(p, "moved")}”.`);
+  // With the pointer on it, it stays however long the next page takes.
+  await toast(page).hover();
   await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
   await expect(toast(page)).toBeVisible();
 });
