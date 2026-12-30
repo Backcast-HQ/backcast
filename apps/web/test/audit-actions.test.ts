@@ -83,6 +83,10 @@ const LOGGED: Record<string, AuditAction[]> = {
   continueWithEmail: ["auth.sso_signed_in", "auth.sso_refused", "member.joined"],
   signOut: ["auth.signed_out", "operate_as.ended"],
   signInAgainAction: ["auth.signed_out"],
+  signInAgain: ["auth.signed_out"],
+  savePassword: ["auth.password_changed", "auth.way_removed", "auth.sign_in_failed"],
+  removeWay: ["auth.way_removed", "auth.sign_in_failed"],
+  addWay: ["auth.way_added"],
   endOperateAsAction: ["operate_as.ended"],
   // Brands.
   addBrandAction: ["brand.added"],

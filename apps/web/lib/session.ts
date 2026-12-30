@@ -1,5 +1,5 @@
 import "server-only";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getAuth } from "./auth.ts";
@@ -42,6 +42,20 @@ export interface SignedInUser {
   sso: string | null;
 }
 
+/**
+ * This request's headers, to find its sign-in by. When an action has just given the browser a new
+ * sign-in (a changed password does, ADR 0065), the page Next draws in the same request still has the
+ * old cookie in its headers, and the new one only in the jar.
+ */
+export async function signInHeaders(): Promise<Headers> {
+  const asked = await headers();
+  const jar = (await cookies()).toString();
+  if (!jar || jar === asked.get("cookie")) return asked;
+  const now = new Headers(asked);
+  now.set("cookie", jar);
+  return now;
+}
+
 /** Someone held to one workspace, as the signed-in user. */
 const asHeld = (held: HeldSession): SignedInUser => ({
   ...held.user,
@@ -61,7 +75,7 @@ const asHeld = (held: HeldSession): SignedInUser => ({
 export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   // Headers first: reading them marks the page as per-request, so `next build` never prerenders it
   // (and never needs the auth secrets).
-  const requestHeaders = await headers();
+  await headers();
   if (await currentCustomHost()) {
     const held = await heldSession();
     return held ? asHeld(held) : null;
@@ -76,7 +90,7 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   const held = await heldSession();
   // On the workspace's own host only that workspace opens, so its own session says who.
   if (held && servesOne(await currentPlace())) return asHeld(held);
-  const session = await getAuth().api.getSession({ headers: requestHeaders });
+  const session = await getAuth().api.getSession({ headers: await signInHeaders() });
   if (!session) return held ? asHeld(held) : null;
   const { id, email, name } = session.user;
   // Two people in one browser, on the shared host: the full sign-in is who they are.

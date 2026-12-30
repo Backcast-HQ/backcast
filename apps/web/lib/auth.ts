@@ -4,6 +4,7 @@ import {
   type Confirmations,
   type HeldSignIns,
   type PasswordResets,
+  type WaysToSignIn,
 } from "@backcast/auth";
 import { createLogger } from "@backcast/core";
 import { nextCookies } from "better-auth/next-js";
@@ -194,6 +195,11 @@ export function heldSignIns(): HeldSignIns {
 /** Links that confirm a new account's address, with its password (ADR 0065). */
 export function confirmations(): Confirmations {
   return created().confirm;
+}
+
+/** The ways the signed-in person has in, and changing them (ADR 0065). */
+export function waysToSignIn(): WaysToSignIn {
+  return created().ways;
 }
 
 /** Links that set a new password (ADR 0065). Ask for one through lib/password-reset.ts. */

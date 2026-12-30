@@ -44,6 +44,7 @@ const TOAST: Record<string, string[]> = {
     "changeBrandPart",
     "setCategory",
   ],
+  "their own account": ["savePassword", "removeWay"],
   "reports and share links": [
     "saveReportAction",
     "publishReportAction",
@@ -139,6 +140,8 @@ const ELSEWHERE: Record<string, string[]> = {
   "goes back to Conversions, which says so in a toast (said-on-arrival.tsx), or asks again": [
     "resetDashboardToType",
   ],
+  "goes to Google or Microsoft, and back to Your account, which says so in a toast (said-on-arrival.tsx)":
+    ["addWay"],
   "lists how each account went, in place": ["mapAccountsAction"],
   "shows something to keep: a key or a link, in the dialog that made it": [
     "inviteMember",
@@ -168,6 +171,7 @@ const ELSEWHERE: Record<string, string[]> = {
       "continueWithEmail",
       "signOut",
       "signInAgainAction",
+      "signInAgain",
       "endOperateAsAction",
     ],
   "signed out: the page that asked says what comes next, the same for every address, or goes on to signing in":
@@ -217,6 +221,7 @@ const RUNS_ITSELF: Record<string, string> = {
 /** Forms that post to a server action with no hook, and why. */
 const BARE_FORMS: Record<string, string> = {
   "app/(app)/page.tsx": "opens the demo workspace",
+  "app/(app)/account/page.tsx": "signs out, to sign in again",
   "components/account-menu.tsx": "signs out",
   "components/operate-as-banner.tsx": "ends the session, on to a page that says so",
   "app/(auth)/invite/[token]/page.tsx": "signs out",
