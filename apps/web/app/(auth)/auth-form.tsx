@@ -4,6 +4,7 @@ import { Alert, Button, Field, Input } from "@backcast/ui";
 import Link from "next/link";
 import { useActionState } from "react";
 import { signIn, signUp, type AuthField, type AuthFormState } from "./actions.ts";
+import { LastUsed, lastUsedId } from "./last-used.tsx";
 import { MessagePanel } from "./message-panel.tsx";
 
 /** After a sign-up that must confirm its address: what happens next, in place of the form. */
@@ -120,15 +121,23 @@ export function AuthForm({
           {...invalid("password", mode === "sign-up" ? "password-help" : undefined)}
         />
       </Field>
-      <Button type="submit" size="lg" pending={pending} className="mt-1 w-full">
-        {mode === "sign-in"
-          ? pending
-            ? "Signing in…"
-            : "Sign in"
-          : pending
-            ? "Creating account…"
-            : "Create account"}
-      </Button>
+      <LastUsed way="password" mark={mode === "sign-in"}>
+        <Button
+          type="submit"
+          size="lg"
+          pending={pending}
+          className="mt-1 w-full"
+          aria-describedby={lastUsedId("password")}
+        >
+          {mode === "sign-in"
+            ? pending
+              ? "Signing in…"
+              : "Sign in"
+            : pending
+              ? "Creating account…"
+              : "Create account"}
+        </Button>
+      </LastUsed>
       {mode === "sign-in" ? (
         <Link
           href="/forgot-password"
