@@ -10,6 +10,7 @@ import { canManageConnections } from "../../../../../../../../../lib/connections
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
 import { GOOGLE_PRODUCTS, OAUTH_PROVIDERS } from "../../../../../../../../../lib/oauth.ts";
 import { OAUTH_OUTCOMES } from "../../../../../../../../../lib/oauth-copy.ts";
+import { ownValue } from "../../../../../../../../../lib/own-value.ts";
 import { canSignIn, signInChoices } from "../../../../../../../../../lib/sign-in-apps.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
@@ -36,7 +37,7 @@ export default async function ConnectGooglePage({
   if (!UUID.test(brandId)) notFound();
   const query = await searchParams;
   const asked = [query.product ?? []].flat();
-  const outcome = typeof query.oauth === "string" ? OAUTH_OUTCOMES[query.oauth] : undefined;
+  const outcome = ownValue(OAUTH_OUTCOMES, query.oauth);
   const ctx = await requireWorkspace(slug);
   const found = await inWorkspace(ctx, async (tx, role) => {
     if (!canManageConnections(role)) return null;

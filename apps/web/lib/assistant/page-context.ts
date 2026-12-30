@@ -2,6 +2,7 @@
 // it shows, read from the page's own address the way the page reads it. Pure, so it's tested
 // without a database; a saved report's name, and the Overview's days (its Dashboard's), are looked
 // up by the caller, under RLS.
+import { ownValue } from "../own-value.ts";
 import { parseEffortView } from "../goals.ts";
 
 export interface PageContext {
@@ -63,6 +64,6 @@ export function readPage(url: string, brandId: string): PageContext | null {
       ? { name: "Efforts", from: view.from, to: view.to }
       : { name: "Efforts" };
   }
-  const name = first !== undefined ? PAGES[first] : undefined;
+  const name = ownValue(PAGES, first);
   return name ? { name } : null;
 }
