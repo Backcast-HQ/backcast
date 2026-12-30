@@ -1,40 +1,24 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useActionState } from "react";
 import { signIn, signUp, type AuthField, type AuthFormState } from "./actions.ts";
+import { MessagePanel } from "./message-panel.tsx";
 
-/**
- * After a sign-up that must confirm its address: what happens next, in place of the form. Focus
- * moves to its heading, so a screen reader hears it and the keyboard starts from here.
- */
+/** After a sign-up that must confirm its address: what happens next, in place of the form. */
 function CheckEmail({ email }: { email: string }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
   return (
-    <section
-      role="status"
-      aria-labelledby="check-email"
-      className="flex flex-col gap-2 rounded-[10px] border border-border bg-sunken px-4 py-4"
-      data-testid="check-email"
-    >
-      <h2
-        id="check-email"
-        ref={heading}
-        tabIndex={-1}
-        className="font-display text-lg font-bold outline-none"
-      >
-        Check your email
-      </h2>
-      <p className="text-sm">
+    <MessagePanel id="check-email" title="Check your email">
+      <p>
         We sent a link to <strong className="break-all">{email}</strong>. Follow it to confirm the
         address and finish creating your account.
       </p>
-      <p className="text-sm text-muted">
+      <p className="text-muted">
         No email after a few minutes? Check spam, or sign in with your email and password and
         we&apos;ll send another link.
       </p>
-    </section>
+    </MessagePanel>
   );
 }
 
@@ -145,6 +129,14 @@ export function AuthForm({
             ? "Creating account…"
             : "Create account"}
       </Button>
+      {mode === "sign-in" ? (
+        <Link
+          href="/forgot-password"
+          className="self-center text-sm font-semibold text-action underline underline-offset-2"
+        >
+          Forgot your password?
+        </Link>
+      ) : null}
     </form>
   );
 }

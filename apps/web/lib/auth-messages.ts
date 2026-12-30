@@ -4,16 +4,26 @@ import { isOwnOrigin, workspaceDomain } from "./workspace-hosts.ts";
 
 export type AuthForm = "sign-in" | "sign-up";
 
+const ALREADY_EXISTS =
+  "There's already an account with that email. Sign in instead, the way you did before. If you don't remember your password, you can set a new one there.";
+
+/** What's wrong with a new password. */
+export const PASSWORD_PROBLEMS = {
+  too_short: "Use a password of at least 12 characters.",
+  too_long: "Use a password of at most 128 characters.",
+} as const;
+
 const MESSAGES: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: "That email and password don't match an account.",
+  // The same for everyone: which of these it is would tell who has an account, and how they sign in.
+  INVALID_EMAIL_OR_PASSWORD:
+    "That email and password don't match an account. If you've signed in here another way, such as with Google or Microsoft, use that. Or set a new password with “Forgot your password?”.",
   INVALID_EMAIL: "Enter a valid email address.",
-  PASSWORD_TOO_SHORT: "Use a password of at least 12 characters.",
-  PASSWORD_TOO_LONG: "Use a password of at most 128 characters.",
+  PASSWORD_TOO_SHORT: PASSWORD_PROBLEMS.too_short,
+  PASSWORD_TOO_LONG: PASSWORD_PROBLEMS.too_long,
   // Only after the sign-up rule let the address in (an invitation's link for it): a refused
   // address never reaches the account lookup.
-  USER_ALREADY_EXISTS: "There's already an account with that email. Sign in instead.",
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
-    "There's already an account with that email. Sign in instead.",
+  USER_ALREADY_EXISTS: ALREADY_EXISTS,
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: ALREADY_EXISTS,
   // Only after the right password (BACKCAST_EMAIL_VERIFICATION). Signing in sends a fresh link
   // unless an hourly limit is reached, so this doesn't promise one.
   EMAIL_NOT_VERIFIED:

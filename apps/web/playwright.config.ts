@@ -31,6 +31,8 @@ const DOCS = /docs-screenshots\./;
 // rather than after phone and desktop. Run them with --project create-* --project updates-*.
 const afterOthers = process.env.E2E_SPLIT === "on" ? ["setup"] : ["phone", "desktop"];
 const signedOut = { storageState: { cookies: [], origins: [] } };
+// Google's and Microsoft's token endpoints during sign-in, for the codes the specs send back.
+const FAKE_SIGN_IN = new URL("./e2e/fake-google-sign-in.mjs", import.meta.url).href;
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
 const FAKE_LINKEDIN = new URL("./e2e/fake-linkedin.mjs", import.meta.url).href;
@@ -149,6 +151,7 @@ export default defineConfig({
               // that answer only their own fake logins, so the connect specs can list and pick
               // accounts. A running app needs the same flags.
               NODE_OPTIONS: [
+                FAKE_SIGN_IN,
                 FAKE_META,
                 FAKE_TIKTOK,
                 FAKE_LINKEDIN,

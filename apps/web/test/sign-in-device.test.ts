@@ -144,7 +144,7 @@ describe("sign-in with no trusted proxy", () => {
     // trusted proxy, so every guess counts against the account alone.
     for (let i = 0; i < 10; i++) {
       forwardedFor = `198.51.100.${i}`;
-      expect((await signIn({}, form(`guess-${i}`))).error).toBe(
+      expect((await signIn({}, form(`guess-${i}`))).error).toContain(
         "That email and password don't match an account.",
       );
     }

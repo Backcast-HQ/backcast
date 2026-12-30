@@ -15,7 +15,7 @@ import { SocialButtons } from "../social-buttons.tsx";
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next, error, confirmed, password } = await searchParams;
+  const { next, error, confirmed, password, reset } = await searchParams;
   const target = safeNext(next);
   const user = await currentUser();
   if (user) {
@@ -37,6 +37,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           <Alert tone="danger" role="alert" id="social-error">
             {refused}
           </Alert>
+        ) : null}
+        {!refused && reset === "1" ? (
+          <p role="status" id="new-password" className="text-sm">
+            Your new password is set. Sign in with it to continue.
+          </p>
         ) : null}
         {justConfirmed ? (
           <p role="status" id="confirmed" className="text-sm">

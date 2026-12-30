@@ -2,6 +2,7 @@
 // here, so it's tested on its own and safe in the browser.
 import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
+import { EmailField } from "./email-field.ts";
 
 export const ROLE_COPY: Record<MembershipRole, { label: string; help: string }> = {
   owner: { label: "Owner", help: "Everything an admin can do, and changes anyone's role." },
@@ -137,7 +138,7 @@ export function canRemove(
 }
 
 const Invite = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email()).pipe(z.string().max(320)),
+  email: EmailField,
 });
 
 /** The roles an invitation gives: an owner is made by an owner, never by invitation. */

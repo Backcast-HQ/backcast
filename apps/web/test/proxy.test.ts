@@ -696,3 +696,54 @@ describe("a request line that names a host of its own", () => {
     expect(at("http://acme.example.com/health", "acme.example.com").status).toBe(200);
   });
 });
+
+describe("an action Next posts again to this server's own address", () => {
+  const HOST = "reports.agency.example";
+  const MARK = "x-backcast-on-shared";
+  const post = (url: string, headers: Record<string, string> = {}) =>
+    new NextRequest(url, {
+      headers: new Headers({ host: new URL(url).host, "next-action": "abc", ...headers }),
+      method: "POST",
+    });
+  /** The mark the page's own handler sees, and so what Next copies. */
+  const marked = async (r: NextRequest) =>
+    (await run(r)).headers.get(`x-middleware-request-${MARK}`);
+  /** What comes of it when Next posts it again, with the mark it had. */
+  const again = async (mark: string | null, url = "http://localhost:3000/reset-password") =>
+    (await run(post(url, { "x-action-forwarded": "1", ...(mark ? { [MARK]: mark } : {}) }))).status;
+
+  it("is refused when it came in on a custom domain or a workspace's host", async () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    const at: CustomHost = {
+      host: HOST,
+      origin: `https://${HOST}`,
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      slug: "acme",
+    };
+    setCustomHosts({
+      match: async (host: string | null) => (host === HOST ? at : null),
+    } as never);
+    const shared = (await marked(post("https://app.example.com/forgot-password"))) ?? "";
+    expect(shared).toMatch(/^[A-Za-z0-9+/=]{24}$/);
+    for (const url of [`https://${HOST}/`, "https://acme.example.com/"]) {
+      const mark = await marked(post(url, { [MARK]: "made up" }));
+      expect(mark).toBeNull();
+      expect(await again(mark)).toBe(421);
+    }
+    expect(await again(shared)).toBe(200);
+  });
+
+  it("goes on when it came in on the shared host, as on any install", async () => {
+    const mark = await marked(post("http://localhost:3000/forgot-password"));
+    expect(await again(mark)).toBe(200);
+  });
+
+  it("is refused with no mark, or one a client made up: the proxy never saw where it came in", async () => {
+    // As from a path the matcher leaves out, /geo/x say, on somebody's custom domain.
+    for (const mark of [null, "shared", "1"]) {
+      expect(await again(mark)).toBe(421);
+      expect(await again(mark, "http://localhost:3000/w/acme")).toBe(421);
+    }
+  });
+});

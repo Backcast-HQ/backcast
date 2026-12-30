@@ -151,6 +151,15 @@ describe("asking for a new password", () => {
   });
 });
 
+describe("an address typed in", () => {
+  it("is trimmed and lowercase, and never turned into another", async () => {
+    const { EmailField } = await import("../lib/email-field.ts");
+    expect(EmailField.parse(" Kate@Example.com ")).toBe("kate@example.com");
+    // The Kelvin sign lowercases to "k".
+    expect(EmailField.safeParse("\u212Aate@example.com").success).toBe(false);
+  });
+});
+
 describe("telling the owner", () => {
   const user = { id: "u", email: HAS, name: null };
 

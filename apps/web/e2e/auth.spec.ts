@@ -28,7 +28,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByLabel("Password").fill("not-the-password");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.locator("#form-error")).toHaveText(
-      "That email and password don't match an account.",
+      /^That email and password don't match an account\. If you've signed in here another way/,
     );
     // The email stays; the password doesn't.
     await expect(page.getByLabel("Email")).toHaveValue(E2E_USER.email);

@@ -19,7 +19,7 @@ import {
   signUpRefused,
 } from "../../lib/auth-messages.ts";
 import { noteSignIn } from "../../lib/audit-sign-ins.ts";
-import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
+import { EmailField } from "../../lib/email-field.ts";
 import { endCurrentOperateAs } from "../../lib/operate-as.ts";
 import { secureCookie } from "../../lib/operate-as-cookie.ts";
 import { rateLimiter } from "../../lib/rate-limits.ts";
@@ -30,6 +30,7 @@ import {
   failedSignInKey,
   newDeviceToken,
 } from "../../lib/sign-in-device.ts";
+import { refuseOnCustomHost, requestClient, tooMany } from "../../lib/sign-in-request.ts";
 import { getSystemDb } from "../../lib/db.ts";
 import { afterSignIn, handoffTarget } from "../../lib/handoff.ts";
 import { holdState } from "../../lib/sso-state.ts";
@@ -63,12 +64,10 @@ export interface AuthFormState {
   password?: boolean;
 }
 
-const Email = z.string().trim().toLowerCase().pipe(z.email());
-
-const SignIn = z.object({ email: Email, password: z.string().min(1).max(128) });
+const SignIn = z.object({ email: EmailField, password: z.string().min(1).max(128) });
 const SignUp = z.object({
   name: z.string().trim().min(1).max(200),
-  email: Email,
+  email: EmailField,
   password: z.string().min(12).max(128),
 });
 
@@ -93,26 +92,10 @@ function limitFailed(error: unknown): void {
   console.warn("sign-in limit not counted:", error instanceof Error ? error.name : "unknown");
 }
 
-async function requestClient(): Promise<string | null> {
-  return clientAddress((await headers()).get("x-forwarded-for"), trustedProxyHops());
-}
-
-function tooMany(wait: number): string | null {
-  if (wait === 0) return null;
-  const minutes = Math.max(1, Math.ceil(wait / 60));
-  return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
-}
-
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
 };
-
-/** Leaves for the shared host when this is a custom domain: its forms take passwords, not this one. */
-async function refuseOnCustomHost(): Promise<void> {
-  const at = await currentCustomHost();
-  if (at) redirect(leaveCustomHost(at, "/"));
-}
 
 export async function signIn(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
   // Passwords and full sign-ins stay off domains we don't run (ADR 0063).
@@ -122,7 +105,7 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   if (!parsed.success) return { error: "Enter your email and password.", email };
   // The limiter's keys and the device cookie are made from the email alone, parsed on its own so
   // nothing derived from the password ever reaches them.
-  const address = Email.parse(email);
+  const address = EmailField.parse(email);
   const client = await requestClient();
   // A browser where this account signed in before counts its failures apart (lib/sign-in-device.ts).
   const jar = await cookies();
@@ -191,7 +174,7 @@ export async function continueWithEmail(
 ): Promise<AuthFormState> {
   await refuseOnCustomHost();
   const typed = text(form, "email");
-  const parsed = Email.safeParse(typed);
+  const parsed = EmailField.safeParse(typed);
   if (!parsed.success)
     return { error: "Enter a valid email address.", field: "email", email: typed };
   const client = await requestClient();

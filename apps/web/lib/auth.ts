@@ -10,6 +10,7 @@ import {
   verificationEmailsPerHour,
 } from "./email-verification.ts";
 import { hostServices } from "./plugins.ts";
+import { tellOwner } from "./sign-in-changed.ts";
 import { rateLimiter } from "./rate-limits.ts";
 import { sessionCookiePrefix, workspaceDomain } from "./workspace-hosts.ts";
 
@@ -33,6 +34,7 @@ function created(): ReturnType<typeof createAuth> {
     ...(allowSignUp ? { allowSignUp } : {}),
     ...(allowSocialSignUp ? { allowSocialSignUp } : {}),
     ...sharedSession(),
+    onAccountChange: tellOwner,
     socialProviders: socialProviders(),
     plugins: [nextCookies()],
     // Only where a host keeps audit logs (ADR 0061).

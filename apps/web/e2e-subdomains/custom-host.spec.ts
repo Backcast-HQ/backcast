@@ -406,3 +406,63 @@ test("actions, and connecting a platform, work from a custom domain and come bac
   );
   await expect(page).toHaveURL(new RegExp(`^${brand}/connections/new/google\\?`));
 });
+
+test("an action from the shared host's pages does nothing when it's posted to another host", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { shared, custom } = origins(baseURL);
+  const { email } = PEOPLE.member;
+  await person(context, shared, "member", [E2E_CUSTOM.workspaceId]);
+  const links = async () =>
+    (
+      await asSystem((c) =>
+        c.query(
+          "select 1 from password_resets r join users u on u.id = r.user_id where u.email = $1",
+          [email],
+        ),
+      )
+    ).rowCount;
+  await asSystem((c) =>
+    c.query("delete from password_resets where user_id = (select id from users where email = $1)", [
+      email,
+    ]),
+  );
+  // As its own page posts it.
+  await page.goto(`${shared}/forgot-password`);
+  const asked = page.waitForRequest((r) => r.method() === "POST" && "next-action" in r.headers());
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  const request = await asked;
+  await expect(page.getByTestId("check-email")).toBeVisible();
+  await expect.poll(links).toBe(1);
+  const headers = {
+    "next-action": request.headers()["next-action"] ?? "",
+    "content-type": request.headers()["content-type"] ?? "",
+    accept: "text/x-component",
+  };
+  const body = request.postData() ?? "";
+
+  const post = (path: string) =>
+    page.evaluate(
+      async ([url, h, b]) => {
+        const res = await fetch(url, { method: "POST", headers: h, body: b, redirect: "manual" });
+        return res.text();
+      },
+      [path, headers, body] as const,
+    );
+  // From another page of the shared host, which hasn't got it, it still works: Next passes the post on to
+  // the page that has, at this server's own address.
+  expect(await post("/sign-in")).toContain("asked");
+  await expect.poll(links).toBe(2);
+
+  // As a script on the domain might, it doesn't: there that address looks like the shared host. The last
+  // two are paths the proxy itself never sees.
+  await page.goto(`${custom}${await brandLink(E2E_CUSTOM.workspaceId, "Acorn Tea")}`);
+  for (const path of ["/", "/health", "/geo/nothing", "/_next/nothing"]) {
+    expect(await post(path), path).not.toContain("asked");
+  }
+  await page.waitForTimeout(1_000);
+  expect(await links()).toBe(2);
+});

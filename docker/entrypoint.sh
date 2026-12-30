@@ -1,5 +1,5 @@
 #!/bin/sh
-# backcast web | worker | migrate [up|down [target]] | retention --dry-run | rewrap-keys | --version
+# backcast web | worker | migrate [up|down [target]] | retention --dry-run | rewrap-keys | reset-password <email> | --version
 set -eu
 role="${1:-web}"
 [ $# -gt 0 ] && shift
@@ -17,5 +17,6 @@ case "$role" in
     ;;
   retention) exec node retention.mjs "$@" ;;
   rewrap-keys) exec node rewrap-keys.mjs "$@" ;;
-  *) echo "Unknown role '$role'. Use web, worker, migrate, retention or rewrap-keys." >&2; exit 64 ;;
+  reset-password) exec node reset-password.mjs "$@" ;;
+  *) echo "Unknown role '$role'. Use web, worker, migrate, retention, rewrap-keys or reset-password." >&2; exit 64 ;;
 esac
