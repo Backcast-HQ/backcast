@@ -6,7 +6,7 @@
  * whose number it is ("Cart revenue (Google Ads)").
  */
 export function inSentence(label: string): string {
-  return label.replace(/\([^)]*\)|[^\s()]+/g, (word) =>
-    word.startsWith("(") || /[A-Z].*[A-Z]/.test(word) ? word : word.toLowerCase(),
+  return label.replace(/\([^()]*\)|[^\s()]+/g, (word) =>
+    word.startsWith("(") || /[A-Z][^A-Z]*[A-Z]/.test(word) ? word : word.toLowerCase(),
   );
 }

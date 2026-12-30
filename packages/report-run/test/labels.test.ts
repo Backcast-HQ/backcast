@@ -16,4 +16,11 @@ describe("a label inside a sentence", () => {
   ])("%s", (label, words) => {
     expect(inSentence(label)).toBe(words);
   });
+
+  it("isn't slow on a name of nothing but brackets", () => {
+    const brackets = "(".repeat(200_000);
+    const began = performance.now();
+    expect(inSentence(brackets)).toBe(brackets);
+    expect(performance.now() - began).toBeLessThan(2000);
+  });
 });
