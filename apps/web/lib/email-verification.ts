@@ -2,6 +2,9 @@
 // unless set to "on", so an install that doesn't set it signs up as it always has. No I/O here.
 import { emailSettings } from "@backcast/core/email";
 
+/** The page the link opens, which asks for the account's password (ADR 0065). */
+export const CONFIRM_ADDRESS_PATH = "/confirm-address";
+
 /** How long an emailed confirmation link works. Signing in after that sends a new one. */
 export const VERIFICATION_LINK_HOURS = 24;
 

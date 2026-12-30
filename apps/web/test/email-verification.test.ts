@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 import { describe, expect, it } from "vitest";
-import { authErrorMessage, confirmedUrl, socialErrorMessage } from "../lib/auth-messages.ts";
+import { authErrorMessage } from "../lib/auth-messages.ts";
 import { verificationEmail } from "../lib/email-settings.ts";
 import { emailVerificationOn, verificationEmailsPerHour } from "../lib/email-verification.ts";
 
@@ -65,7 +65,7 @@ describe("verificationEmailsPerHour", () => {
 });
 
 describe("verificationEmail", () => {
-  const link = "https://backcast.example.com/api/auth/verify-email?token=abc.def&callbackURL=%2F";
+  const link = "https://backcast.example.com/confirm-address?next=%2F#abc.def";
 
   it("carries the link, how long it works, and what to do if it wasn't you", () => {
     const message = verificationEmail({ to: "sam@example.com", link, hours: 24 });
@@ -73,10 +73,10 @@ describe("verificationEmail", () => {
     expect(message.subject).toBe("Confirm your email address for Backcast");
     expect(message.text).toContain(link);
     expect(message.text).toContain("24 hours");
-    expect(message.text).toMatch(/If you didn't create an account, ignore this email/);
-    // Escaped in the HTML: & becomes &amp; in the href and the text.
-    expect(message.html).toContain(link.replace(/&/g, "&amp;"));
-    expect(message.html).not.toContain(link);
+    // Following it isn't enough, and says so.
+    expect(message.text).toContain("The page asks for the password you chose.");
+    expect(message.text).toMatch(/If you didn't make an account, ignore this email/);
+    expect(message.html).toContain(link);
   });
 });
 
@@ -95,17 +95,5 @@ describe("messages", () => {
       message: "Sign-up is by invitation only",
     });
     expect(authErrorMessage(error, "sign-up")).toMatch(/^Sign-up needs an invitation link\./);
-  });
-
-  it("explains a confirmation link that didn't work", () => {
-    for (const code of ["TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND"]) {
-      expect(socialErrorMessage(code)).toMatch(/^That confirmation link has expired/);
-    }
-  });
-
-  it("sends a confirmation link back to sign-in, on its way to a safe next", () => {
-    expect(confirmedUrl("/invite/abc")).toBe("/sign-in?next=%2Finvite%2Fabc&confirmed=1");
-    expect(confirmedUrl("/")).toBe("/sign-in?confirmed=1");
-    expect(confirmedUrl("https://evil.example")).toBe("/sign-in?confirmed=1");
   });
 });

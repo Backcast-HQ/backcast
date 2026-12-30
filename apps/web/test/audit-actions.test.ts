@@ -75,6 +75,8 @@ const LOGGED: Record<string, AuditAction[]> = {
   signUp: ["auth.signed_in"],
   signInWith: ["auth.signed_in"],
   resetPassword: ["auth.password_changed", "auth.account_claimed"],
+  confirmAddress: ["auth.signed_in", "auth.sign_in_failed"],
+  setOwnPassword: ["auth.password_changed", "auth.account_claimed"],
   heldWithPassword: ["auth.way_added", "auth.signed_in", "auth.sign_in_failed"],
   heldAsOwner: ["auth.way_added", "auth.signed_in", "auth.account_claimed", "api_key.revoked"],
   // Through a provider's answer (packages/db/src/workspace-sessions.ts and sso-providers.ts).
@@ -113,6 +115,8 @@ const NOT_LOGGED: Record<string, string[]> = {
     "checkPick",
     "reportHistoryAction",
     "openReset",
+    "openConfirmation",
+    "openDisowned",
   ],
   "asked by someone who hasn't shown who they are": ["forgotPassword", "mailLink", "followLink"],
   "a draft, or a template to start one from: no reader sees it until it's published": [

@@ -182,7 +182,7 @@ describe("resendVerification", () => {
     expect(sent[0]?.to).toBe("wait@example.com");
     expect(sent[0]?.subject).toMatch(/confirm/i);
     expect(sent[0]?.text).toContain(
-      `https://b.example.com/api/auth/verify-email?token=t-${uuid(1)}&callbackURL=%2Fsign-in%3Fconfirmed%3D1`,
+      `https://b.example.com/api/auth/verify-email?token=t-${uuid(1)}&callbackURL=%2F`,
     );
   });
 

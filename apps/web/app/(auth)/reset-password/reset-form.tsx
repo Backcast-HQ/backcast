@@ -60,8 +60,17 @@ function DeadLink() {
 }
 
 /** Sets a new password with a link's secret. */
-export function ResetForm({ token, view }: { token: string; view: ResetView }) {
-  const { state, pending, form } = usePageForm<ResetState>(resetPassword);
+export function ResetForm({
+  token,
+  view,
+  action = resetPassword,
+}: {
+  token: string;
+  view: ResetView;
+  /** For another kind of link: what sets the password with it. */
+  action?: (prev: ResetState, form: FormData) => Promise<ResetState>;
+}) {
+  const { state, pending, form } = usePageForm<ResetState>(action);
   if (state.expired) return <DeadLink />;
   return (
     <form {...form} className="flex flex-col gap-4">

@@ -10,31 +10,46 @@ export {
   type EmailSettings,
 } from "@backcast/core/email";
 
+/** A plain email with one button, in the layout the others here use. */
+function buttonEmail(input: {
+  to: string;
+  subject: string;
+  /** What happened, before the button. */
+  before: string;
+  button: string;
+  link: string;
+  /** What to know, after it. */
+  after: string;
+}): EmailMessage {
+  const { to, subject, before, button, link, after } = input;
+  const text = [before, "", `${button}: ${link}`, "", after].join("\n");
+  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
+<p>${escapeHtml(before)}</p>
+<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(button)}</a></p>
+<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(link)}</p>
+<p style="font-size:13px;color:#55635d">${escapeHtml(after)}</p>
+</body></html>`;
+  return { to, subject, text, html };
+}
+
 /**
  * The email that confirms a new account's address (BACKCAST_EMAIL_VERIFICATION). It names no
  * workspace: anyone can start a sign-up for any address, so it says plainly what to do if it
- * wasn't them, and its only link is the confirmation.
+ * wasn't them, and its only link is to the page that confirms it.
  */
 export function verificationEmail(input: {
   to: string;
   link: string;
   hours: number;
 }): EmailMessage {
-  const subject = "Confirm your email address for Backcast";
-  const text = [
-    "Someone, hopefully you, created a Backcast account with this email address.",
-    "",
-    `Confirm it to finish: ${input.link}`,
-    "",
-    `The link works for ${input.hours} hours. If you didn't create an account, ignore this email and don't follow the link: the account can't be used without it.`,
-  ].join("\n");
-  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
-<p>Someone, hopefully you, created a Backcast account with this email address.</p>
-<p><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">Confirm your email address</a></p>
-<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(input.link)}</p>
-<p style="font-size:13px;color:#55635d">The link works for ${input.hours} hours. If you didn't create an account, ignore this email and don't follow the link: the account can't be used without it.</p>
-</body></html>`;
-  return { to: input.to, subject, text, html };
+  return buttonEmail({
+    to: input.to,
+    subject: "Confirm your email address for Backcast",
+    before: "Someone, hopefully you, made a Backcast account with this email address.",
+    button: "Confirm your email address",
+    link: input.link,
+    after: `The page asks for the password you chose. The link works for ${input.hours} hours. If you didn't make an account, ignore this email, and nobody can use it. Or open the link to make the account yours.`,
+  });
 }
 
 /** The email that carries an invitation's link. Names come from people, so the HTML escapes them. */
@@ -69,28 +84,6 @@ export function invitationEmail(input: {
 <p style="font-size:13px;color:#55635d">The link works once, for ${input.days} days, and only for this email address. If you weren't expecting it, ignore this email.</p>
 </body></html>`;
   return { to: input.to, subject, text, html };
-}
-
-/** A plain email with one button, in the layout the others here use. */
-function buttonEmail(input: {
-  to: string;
-  subject: string;
-  /** What happened, before the button. */
-  before: string;
-  button: string;
-  link: string;
-  /** What to know, after it. */
-  after: string;
-}): EmailMessage {
-  const { to, subject, before, button, link, after } = input;
-  const text = [before, "", `${button}: ${link}`, "", after].join("\n");
-  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
-<p>${escapeHtml(before)}</p>
-<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(button)}</a></p>
-<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(link)}</p>
-<p style="font-size:13px;color:#55635d">${escapeHtml(after)}</p>
-</body></html>`;
-  return { to, subject, text, html };
 }
 
 /** The email with a link that sets a new password (ADR 0065). */

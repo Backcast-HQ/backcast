@@ -16,7 +16,6 @@ import { createLogger } from "@backcast/core";
 // The sender itself, not lib/email.ts: that entry is server-only, and this runs outside requests.
 import { canSendEmail, sendEmail } from "@backcast/core/email";
 import { deliverVerification, emailVerificationRequired, verificationLinkFor } from "./auth.ts";
-import { confirmedUrl } from "./auth-messages.ts";
 import { auditLog } from "./audit.ts";
 import { getDb, getSystemDb } from "./db.ts";
 import { invitationEmail, sentNothing } from "./email-settings.ts";
@@ -56,8 +55,7 @@ export function resendVerification(userId: string): Promise<SupportOutcome> {
 async function verificationResend(userId: string): Promise<SupportOutcome> {
   if (!emailVerificationRequired()) return "off";
   if (!UUID.test(userId)) return "not_needed";
-  // Lands on sign-in, which says the address is confirmed, as sign-in's own link does.
-  const link = await verificationLinkFor(userId, confirmedUrl("/"));
+  const link = await verificationLinkFor(userId, "/");
   if (!link) return "not_needed";
   return deliverVerification({ to: link.email, url: link.url });
 }

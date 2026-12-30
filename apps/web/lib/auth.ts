@@ -1,9 +1,16 @@
-import { createAuth, type Auth, type HeldSignIns, type PasswordResets } from "@backcast/auth";
+import {
+  createAuth,
+  type Auth,
+  type Confirmations,
+  type HeldSignIns,
+  type PasswordResets,
+} from "@backcast/auth";
 import { createLogger } from "@backcast/core";
 import { nextCookies } from "better-auth/next-js";
 import { accountLog, noteSignIn } from "./audit-sign-ins.ts";
 import { verificationEmail } from "./email-settings.ts";
 import {
+  CONFIRM_ADDRESS_PATH,
   emailVerificationOn,
   VERIFICATION_EMAILS_PER_ADDRESS_HOUR,
   VERIFICATION_LINK_HOURS,
@@ -53,6 +60,7 @@ function created(): ReturnType<typeof createAuth> {
           emailVerification: {
             send: sendVerification,
             expiresIn: VERIFICATION_LINK_HOURS * 60 * 60,
+            page: CONFIRM_ADDRESS_PATH,
           },
         }
       : {}),
@@ -154,8 +162,8 @@ function sendVerification(message: { to: string; url: string }): Promise<void> {
 }
 
 /**
- * A fresh verification link for an account that hasn't confirmed its address, landing on the
- * sign-in page as sign-in's own does. Null when verification is off, or there's no such account
+ * A fresh verification link for an account that hasn't confirmed its address, as signing in sends.
+ * `callbackURL` is where confirming goes on to. Null when verification is off, or there's no such account
  * waiting. Sends nothing.
  */
 export function verificationLinkFor(
@@ -181,6 +189,11 @@ export function getAuth(): Auth {
 /** Google and Microsoft sign-ins that have to wait (ADR 0065). Reached through lib/held-sign-in.ts. */
 export function heldSignIns(): HeldSignIns {
   return created().held;
+}
+
+/** Links that confirm a new account's address, with its password (ADR 0065). */
+export function confirmations(): Confirmations {
+  return created().confirm;
 }
 
 /** Links that set a new password (ADR 0065). Ask for one through lib/password-reset.ts. */
