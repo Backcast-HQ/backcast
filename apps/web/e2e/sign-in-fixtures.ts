@@ -65,12 +65,11 @@ export async function makePerson(
   }: { password?: string | null; confirmed?: boolean; left?: boolean } = {},
 ): Promise<Person> {
   const slug = `e2e-si-${tag}-${project}`;
-  const email = `${slug}@example.com`;
+  // New each time: the hourly limits on emailed links count by address, and outlive a run.
+  const email = `${slug}-${Date.now().toString(36)}@example.com`;
   const [userId, workspaceId, brandId] = [randomUUID(), randomUUID(), randomUUID()];
   await systemQuery("delete from workspaces where slug = $1", [slug]);
-  await systemQuery("delete from users where email = $1", [email]);
-  await systemQuery("delete from held_sign_ins where email = $1", [email]);
-  clearMailTo(email);
+  await systemQuery("delete from users where email like $1", [`${slug}-%@example.com`]);
   await systemQuery(
     // With no way in and never confirmed, it's as an identity provider makes one (ADR 0064).
     `insert into users (id, email, name, email_verified, made_by_provider, walkthrough_seen_at)
@@ -117,6 +116,7 @@ export async function makePerson(
 }
 
 export async function removePerson({ email, slug }: Person): Promise<void> {
+  clearMailTo(email);
   await systemQuery("delete from workspaces where slug = $1", [slug]);
   await systemQuery("delete from users where email = $1", [email]);
 }

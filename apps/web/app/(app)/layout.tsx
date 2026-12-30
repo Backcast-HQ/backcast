@@ -1,6 +1,9 @@
 import { ToastProvider } from "@backcast/ui";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { OperateAsBanner } from "../../components/operate-as-banner.tsx";
+import { SignInNews } from "../../components/sign-in-news.tsx";
+import { newsCookie, newsMessage } from "../../lib/sign-in-news.ts";
 import { currentOperateAs } from "../../lib/operate-as.ts";
 import { requireUser } from "../../lib/session.ts";
 
@@ -13,9 +16,12 @@ import { requireUser } from "../../lib/session.ts";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   await requireUser();
   const operating = await currentOperateAs();
+  const news = newsCookie();
+  const said = newsMessage((await cookies()).get(news.name)?.value);
   return (
     <ToastProvider>
       {operating ? <OperateAsBanner session={operating} /> : null}
+      {said && !operating ? <SignInNews message={said} cookie={news} /> : null}
       {children}
     </ToastProvider>
   );

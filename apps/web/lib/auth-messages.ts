@@ -139,8 +139,9 @@ export function socialErrorMessage(code: unknown): string | null {
   if (code === "unable_to_create_user") {
     return "That account can't sign in here. Google and Microsoft sign-in work for people who already use this Backcast, or who have an invitation for that email address.";
   }
-  if (code === "account_not_linked") {
-    return "That email address already has an account here, made with a password. Sign in with your password.";
+  // Taken for somebody else's by its look (packages/auth's address.ts), or none at all.
+  if (code === "email_not_found") {
+    return "That account didn't give us an email address we can use. Sign in another way.";
   }
   if (code === "sso_refused") {
     return "Your organization's sign-in didn't work. Start again from here, or ask whoever runs it to check your access.";

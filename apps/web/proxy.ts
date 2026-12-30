@@ -48,8 +48,10 @@ const SHARED_ONLY =
 // The assistant's API, which a workspace's pages call from the browser. Its own host answers it: a
 // call sent on to the shared host comes from another site, and is refused.
 const ASSISTANT = /^\/api\/assistant(?:\/|$)/;
-// What an email about signing in opens, and asking for one (ADR 0065).
-const EMAILED_LINK = /^\/(?:forgot-password|reset-password)(?:\/|$)/;
+// What an email about signing in opens (ADR 0065).
+const EMAILED_LINK = /^\/(?:reset-password|sign-in\/account\/link)(?:\/|$)/;
+// Asking for one, and a Google or Microsoft sign-in that has to wait: no secret in their address.
+const SIGN_IN_STEP = /^\/(?:forgot-password|sign-in\/account)(?:\/|$)/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
 // An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
@@ -263,6 +265,7 @@ function route(request: NextRequest, forwarded: Headers) {
     return sharedPage(request, forwarded);
   if (pathname === "/sign-up") return signUpPage(request, forwarded);
   if (EMAILED_LINK.test(pathname)) return emailedLinkPage(forwarded);
+  if (SIGN_IN_STEP.test(pathname)) return operateAsPage(forwarded);
   if (OPEN.test(pathname)) return NextResponse.next({ request: { headers: forwarded } });
   return signedIn(request, forwarded, `${pathname}${search}`, null, publicUrl("/", request.url));
 }
@@ -454,7 +457,8 @@ function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
 }
 
 /**
- * A session's link page, and a sign-in coming back to a custom domain: never cached, never indexed,
+ * A session's link page, a sign-in coming back to a custom domain, and a step of signing in that a
+ * form without JavaScript can take (ADR 0065): never cached, never indexed,
  * never naming itself to another site. Its referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
  */
 function operateAsPage(forwarded: Headers) {
@@ -468,6 +472,8 @@ function operateAsPage(forwarded: Headers) {
 /**
  * A page an emailed link opens (ADR 0065): never cached, never indexed, and never naming itself to any
  * site. The link's secret is in its fragment, which isn't in the address any server or referrer gets.
+ * With `no-referrer` a form posted by the browser itself says its Origin is "null", and is refused: these
+ * pages need JavaScript anyway, to read the fragment.
  */
 function emailedLinkPage(forwarded: Headers) {
   const res = NextResponse.next({ request: { headers: forwarded } });

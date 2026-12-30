@@ -50,7 +50,7 @@ test("a forgotten password is set again from an emailed link, once", async ({ pa
   await expect(page).toHaveTitle("Set a new password · Backcast");
   await expect(page.getByText(`For ${person.email}.`)).toBeVisible();
   // The link's secret is out of the address as soon as the page has it.
-  expect(new URL(page.url()).hash).toBe("");
+  await expect.poll(() => new URL(page.url()).hash).toBe("");
   // A confirmed account keeps what it made, so there's nothing to choose.
   await expect(page.getByTestId("take-over")).toHaveCount(0);
   await expectAccessible(page);

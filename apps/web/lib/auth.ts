@@ -1,4 +1,4 @@
-import { createAuth, type Auth, type PasswordResets } from "@backcast/auth";
+import { createAuth, type Auth, type HeldSignIns, type PasswordResets } from "@backcast/auth";
 import { createLogger } from "@backcast/core";
 import { nextCookies } from "better-auth/next-js";
 import { accountLog, noteSignIn } from "./audit-sign-ins.ts";
@@ -10,7 +10,9 @@ import {
   verificationEmailsPerHour,
 } from "./email-verification.ts";
 import { hostServices } from "./plugins.ts";
+import { HELD_SIGN_IN_PATH } from "./held-sign-in-paths.ts";
 import { tellOwner } from "./sign-in-changed.ts";
+import { newsCookie } from "./sign-in-news.ts";
 import { rateLimiter } from "./rate-limits.ts";
 import { sessionCookiePrefix, workspaceDomain } from "./workspace-hosts.ts";
 
@@ -35,6 +37,8 @@ function created(): ReturnType<typeof createAuth> {
     ...(allowSocialSignUp ? { allowSocialSignUp } : {}),
     ...sharedSession(),
     onAccountChange: tellOwner,
+    heldSignInPath: HELD_SIGN_IN_PATH,
+    joinedCookie: newsCookie(),
     socialProviders: socialProviders(),
     plugins: [nextCookies()],
     // Only where a host keeps audit logs (ADR 0061).
@@ -172,6 +176,11 @@ export function emailVerificationRequired(): boolean {
 /** The auth server, created on first use so that `next build` needs no secrets. */
 export function getAuth(): Auth {
   return created().auth;
+}
+
+/** Google and Microsoft sign-ins that have to wait (ADR 0065). Reached through lib/held-sign-in.ts. */
+export function heldSignIns(): HeldSignIns {
+  return created().held;
 }
 
 /** Links that set a new password (ADR 0065). Ask for one through lib/password-reset.ts. */
