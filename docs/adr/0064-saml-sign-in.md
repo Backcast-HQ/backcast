@@ -309,3 +309,11 @@ anyone to, so a yes would only lock people out.
   and fails for any other that does.
 - The standalone production build was tried with a signed answer, a forged one and a replay, since the
   library and what it depends on have to be traced into it.
+- **A host's own pages ask `GET /api/signed-in`.** A provider's session isn't Better Auth's, so
+  `get-session` calls that person signed out, and it stays so: whoever uses it would take the answer for
+  a sign-in to everything. The new one says which workspace the session is held to and whether it came
+  through a provider, and never counts an operate-as session. It answers on the shared host, where a
+  provider's session starts, so a workspace's own host needs no more than a link there. The host's
+  menu links show to that person too, but on a custom domain, which shows nothing of the host.
+- A path given to sign-in as the page to come back to is one on the shared host, for a provider's
+  sign-in as for a password's. It used to be taken for one on the workspace's own host.

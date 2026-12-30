@@ -10,6 +10,7 @@ import { inflateRawSync } from "node:zlib";
 import { agreeAs, linkIn, test } from "../e2e/sign-in-fixtures.ts";
 import {
   appMenu,
+  closeFirstWalkthrough,
   clearMailTo,
   expectAccessible,
   expectNoPolicyViolations,
@@ -164,6 +165,8 @@ test("an address goes to its organization's sign-in, and comes back to that work
   const menu = await appMenu(page);
   await expect(menu.getByText(ADA)).toBeVisible();
   await expect(menu.getByText("(workspace list)")).toHaveCount(0);
+  // The host's pages know them, so its links are here.
+  await expect(menu.getByRole("link", { name: "Billing" })).toBeVisible();
   await page.goto(`${elsewhere}/`);
   await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
   await page.goto(`${shared}/?all`);
@@ -179,6 +182,52 @@ test("an address goes to its organization's sign-in, and comes back to that work
   await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in`));
 });
 
+test("a host's own page on the shared host knows them, and gets them back from the provider", async ({
+  page,
+  baseURL,
+}) => {
+  const { shared, own } = origins(baseURL);
+  provider(shared, ADA);
+  const workspace = { id: E2E_SSO.workspaceId, slug: SLUG };
+  // The app has no page of a host's: the endpoint itself stands for one, as an address on that host.
+  const PAGE = "/api/signed-in";
+  const answer = async () => JSON.parse(await page.locator("body").innerText()) as unknown;
+  const ada = {
+    user: { id: expect.any(String) as unknown, email: ADA, name: "Ada" },
+    onlyWorkspace: workspace,
+    sso: workspace,
+  };
+  await page.goto(`${shared}${PAGE}`);
+  expect(await answer()).toBeNull();
+  // By the sign-in page, with the path to come back to.
+  await page.goto(`${shared}/sign-in?next=${encodeURIComponent(PAGE)}`);
+  await giveAddress(page, ADA);
+  await expect(page).toHaveURL(`${shared}${PAGE}`);
+  expect(await answer()).toEqual(ada);
+
+  // From the workspace's own host, where they have a session of that host's: the same person.
+  await page.goto(`${own}/health`);
+  await expect(heading(page, "Health")).toBeVisible();
+  await page.goto(`${own}${PAGE}`);
+  await expect(page).toHaveURL(`${shared}${PAGE}`);
+  expect(await answer()).toEqual(ada);
+  await page.goto(`${own}/`);
+  await (await appMenu(page)).getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in`));
+  await page.goto(`${shared}${PAGE}`);
+  expect(await answer()).toBeNull();
+
+  // Straight to the workspace's provider, for a page that knows whose it is.
+  const start = new URLSearchParams({
+    workspace: SLUG,
+    host: new URL(shared).hostname,
+    next: PAGE,
+  });
+  await page.goto(`${shared}/auth/sso/start?${start.toString()}`);
+  await expect(page).toHaveURL(`${shared}${PAGE}`);
+  expect(await answer()).toEqual(ada);
+});
+
 test("someone new gets in as a member, on the workspace's custom domain", async ({
   page,
   baseURL,
@@ -191,6 +240,12 @@ test("someone new gets in as a member, on the workspace's custom domain", async 
   await giveAddress(page, email);
   await expect(page).toHaveURL(`${custom}/`);
   await expect(heading(page, "Brands")).toBeVisible();
+  const tour = page.getByRole("dialog", { name: "How Backcast works" });
+  await closeFirstWalkthrough(page, () => tour.getByRole("button", { name: "Skip" }).click());
+  // The customer's own domain shows nothing of the host.
+  const menu = await appMenu(page);
+  await expect(menu.getByText(email)).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Billing" })).toHaveCount(0);
   const { rows } = await asSystem((c) =>
     c.query(
       `select m.workspace_id, m.role from memberships m join users u on u.id = m.user_id

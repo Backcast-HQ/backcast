@@ -181,6 +181,18 @@ export interface AiServices {
   summarize(request: ReportSummaryRequest): Promise<ReportSummary>;
 }
 
+/**
+ * What `GET /api/signed-in` answers a host's own pages with (ADR 0064): who a request's cookies sign
+ * in, or `null`. Which workspaces they're in, and as what, isn't here: check it.
+ */
+export interface HostSignIn {
+  user: { id: string; email: string; name: string | null };
+  /** The one workspace this sign-in opens. Null for a full sign-in, which opens all of theirs. */
+  onlyWorkspace: { id: string; slug: string } | null;
+  /** The workspace whose identity provider they came through, or null. */
+  sso: { id: string; slug: string } | null;
+}
+
 /** A published report's values. Names and text in it come from people and platforms. */
 export interface PublishedReportRun {
   workspaceId: string;

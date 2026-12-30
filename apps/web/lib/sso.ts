@@ -53,7 +53,8 @@ export async function ssoProviderFor(
 /**
  * Where to go once signed in, as a path on the shared host, where a provider's session starts. To the
  * workspace's custom domain if that's where they were (`host`), or to its own host with workspace
- * subdomains, that's by way of /auth/start; otherwise it's the page itself.
+ * subdomains, that's by way of /auth/start; otherwise it's the page itself. So is a page of the shared
+ * host's own (`host` names it), where that session counts already.
  */
 async function afterProvider(
   provider: SsoProvider,
@@ -62,6 +63,8 @@ async function afterProvider(
 ): Promise<string> {
   const path = returnPath(next);
   const asked = host ? await placeAt(host, () => system).catch(() => null) : null;
+  // By name: any host nobody knows, such as a custom domain since removed, is placed there too.
+  if (asked?.workspaceId === null && asked.host === host && path !== "/") return path;
   const to =
     servesOne(asked) && asked.workspaceId === provider.workspaceId
       ? asked

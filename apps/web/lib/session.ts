@@ -1,4 +1,5 @@
 import "server-only";
+import type { HostSignIn } from "@backcast/plugin-api";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -145,4 +146,25 @@ export async function sharedSignIn(
   if (!session || (session.session as { impersonatedBy?: unknown }).impersonatedBy) return null;
   const { id } = session.session;
   return { userId: session.user.id, sessionId: id, source: { signInId: id } };
+}
+
+/**
+ * Whom a request's cookies sign in on the shared host, for a page a host serves there itself (GET
+ * /api/signed-in, ADR 0064). Never an operate-as session: that's staff looking at the app as a member,
+ * and nothing of the member's outside it is theirs.
+ */
+export async function hostSignIn(requestHeaders: Headers): Promise<HostSignIn | null> {
+  const held = ssoOn() ? await heldSession() : null;
+  const workspace = held && { id: held.workspaceId, slug: held.workspaceSlug };
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
+  if (!session) {
+    return (
+      held && { user: held.user, onlyWorkspace: workspace, sso: held.providerId ? workspace : null }
+    );
+  }
+  if ((session.session as { impersonatedBy?: unknown }).impersonatedBy) return null;
+  const { id, email, name } = session.user;
+  // Two people in one browser: the full sign-in is who they are (currentUser).
+  const sso = held?.providerId && held.user.id === id ? workspace : null;
+  return { user: { id, email, name: name || null }, onlyWorkspace: null, sso };
 }

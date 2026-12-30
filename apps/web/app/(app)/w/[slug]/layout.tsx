@@ -15,6 +15,7 @@ import { frameTitle } from "../../../../lib/frame-title.ts";
 import { currentOperateAs } from "../../../../lib/operate-as.ts";
 import { walkthroughFeatures, walkthroughSteps } from "../../../../lib/walkthrough.ts";
 import { currentUpdateNotice } from "../../../../lib/update-notice.ts";
+import { currentCustomHost } from "../../../../lib/workspace-session.ts";
 import { workspaceLinks } from "../../../../lib/plugins.ts";
 import { workspaceAccess } from "../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
@@ -44,14 +45,17 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const jar = await cookies();
   const operating = await currentOperateAs();
   const client = isClient(workspace.role);
-  // For a sign-in held to this workspace (ADR 0063, 0064) it's all there is: no list, no pages of the
-  // host's, which know nothing of such a sign-in, and no news of the install.
+  // For a sign-in held to this workspace (ADR 0063, 0064) it's all there is: no list, and no news of
+  // the install.
   const alone = ctx.user.onlyWorkspace !== null;
+  // The host's own pages know one an identity provider started (GET /api/signed-in). A custom domain
+  // is the customer's own, and shows nothing of the host.
+  const customDomain = (await currentCustomHost()) !== null;
   const [links, access, { brands, aiModel, deletion }, update, seen, frame] = await Promise.all([
     // The host's links lead to its own pages (billing, for one), which a session as a member
     // never reaches: none in a session, nor a read-only notice's link.
     // Nor does a client (ADR 0060), who has no business with the host.
-    operating || client || alone ? [] : workspaceLinks(workspace, workspace.role),
+    operating || client || customDomain ? [] : workspaceLinks(workspace, workspace.role),
     workspaceAccess(workspace.id, workspace.slug),
     // The switcher lists the brands this person can open: listBrands reads under RLS, in the
     // workspace, after the membership check.
@@ -117,7 +121,9 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       {/* The host's message is to the team (its plan, say). A client could change nothing anyway. */}
       {access.mode === "read_only" && !client ? (
         <ReadOnlyBanner
-          access={operating || alone ? { mode: access.mode, message: access.message } : access}
+          access={
+            operating || customDomain ? { mode: access.mode, message: access.message } : access
+          }
         />
       ) : null}
       {update ? <UpdateBanner notice={update} cookieDomain={workspaceDomain()?.domain} /> : null}

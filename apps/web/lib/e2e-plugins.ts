@@ -87,7 +87,9 @@ export function e2ePlugins(
       name: "@backcast/e2e-host",
       services: {
         workspaceLinks: (workspace) =>
-          workspace.slug.startsWith(E2E_HOST_LINKS_PREFIX) ? E2E_HOST_LINKS : [],
+          workspace.slug.startsWith(E2E_HOST_LINKS_PREFIX) || workspace.slug === E2E_SSO_SLUG
+            ? E2E_HOST_LINKS
+            : [],
         memberScopes: (workspace) =>
           workspace.slug.startsWith(E2E_SCOPES_PREFIX) ||
           workspace.slug.startsWith(E2E_FRAME_PREFIX),
