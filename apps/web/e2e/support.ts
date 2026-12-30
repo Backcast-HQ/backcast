@@ -26,7 +26,7 @@ export const E2E_USER = {
 export const E2E_NOW = "2026-12-15T17:00:00Z";
 
 /** The test SMTP server (e2e/mail-catcher.mjs) and where it keeps what the app sent. */
-export const E2E_SMTP_PORT = 2525;
+export const E2E_SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2525);
 export const E2E_MAIL_DIR = resolve(process.cwd(), ".e2e-mail");
 
 /** Undoes quoted-printable, as nodemailer encodes long text lines. */
