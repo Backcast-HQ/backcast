@@ -9,7 +9,7 @@ import {
 } from "./docs-shots.ts";
 import { DOCS_ANSWER, startFakeOpenAI, type FakeOpenAI } from "./fake-openai.ts";
 import { clearDemoAiSettings, DEMO_BRAND_ID, withAiSettingsLock } from "./fixtures.ts";
-import { toast } from "./support.ts";
+import { clickUntilShown, toast } from "./support.ts";
 
 // The docs site's screenshots (e2e/docs-shots.ts), taken fresh from the demo workspace. Runs only
 // with its own config: `pnpm --filter @backcast/web e2e:docs` (playwright.docs.config.ts), whose
@@ -44,7 +44,7 @@ const h1 = (page: Page, name: string | RegExp) =>
 test("overview", async ({ page }, info) => {
   await page.goto(BRAND);
   await expect(page.getByRole("img", { name: /Revenue/ }).locator("svg")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Spend by platform" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Spend by platform" })).toBeVisible();
   await shoot(page, info, "overview");
 });
 
@@ -109,15 +109,17 @@ test.describe("assistant", () => {
   });
 
   test("assistant", async ({ page }, info) => {
+    // Its time counts the wait for the other three projects' turns.
+    test.setTimeout(300_000);
     // The workspace has one set of AI settings: each project takes its turn with them.
     await withAiSettingsLock(async () => {
       await clearDemoAiSettings();
       await page.goto("/w/demo/settings/ai");
-      await page
-        .getByRole("region", { name: "Provider" })
-        .getByRole("button", { name: "Set up" })
-        .click();
       const settings = page.getByRole("dialog").getByRole("form", { name: "AI provider settings" });
+      await clickUntilShown(
+        page.getByRole("region", { name: "Provider" }).getByRole("button", { name: "Set up" }),
+        settings,
+      );
       await settings.getByLabel("Provider").selectOption({ label: "OpenAI-compatible" });
       await settings.getByLabel("Base URL").fill(fake.baseUrl);
       await settings.getByLabel("Model").fill("local-model");
@@ -125,8 +127,8 @@ test.describe("assistant", () => {
       await expect(toast(page)).toHaveText("AI settings saved.");
 
       await page.goto(BRAND);
-      await page.getByRole("button", { name: "Assistant", exact: true }).click();
       const chat = page.getByRole("dialog", { name: "Assistant" });
+      await clickUntilShown(page.getByRole("button", { name: "Assistant", exact: true }), chat);
       const form = chat.getByRole("form", { name: "Ask the assistant" });
       await form.getByRole("textbox").fill(DOCS_QUESTION);
       await form.getByRole("button", { name: "Ask" }).click();
