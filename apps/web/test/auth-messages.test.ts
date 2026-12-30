@@ -8,8 +8,8 @@ describe("authErrorMessage", () => {
       code: "INVALID_EMAIL_OR_PASSWORD",
       message: "Invalid email or password",
     });
-    expect(authErrorMessage(error, "sign-in")).toBe(
-      "That email and password don't match an account.",
+    expect(authErrorMessage(error, "sign-in")).toMatch(
+      /^That email and password don't match an account\. If you've signed in here another way/,
     );
   });
 

@@ -16,6 +16,9 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   "app/(app)/create-actions.ts": ["createWorkspaceAction"],
   // Signing in, up and out.
   "app/(auth)/actions.ts": ["continueWithEmail", "signIn", "signUp", "signOut", "signInWith"],
+  // A new password, for someone signed out.
+  "app/(auth)/forgot-password/actions.ts": ["forgotPassword"],
+  "app/(auth)/reset-password/actions.ts": ["openReset", "resetPassword"],
   // Joining a workspace by invitation. Being read only doesn't stop people joining it.
   "app/(auth)/invite/[token]/actions.ts": ["acceptInvite"],
   // Ending a session as a member (ADR 0030): the browser's own session, in no workspace.

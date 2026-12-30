@@ -1,6 +1,7 @@
 // The messages the web app sends. The settings and the sender are in `@backcast/core/email`,
 // which the worker shares. No I/O here.
 import { clipName, escapeHtml, type EmailMessage } from "@backcast/core/email";
+import { WAY_NAMES } from "./way-names.ts";
 
 export {
   emailSettings,
@@ -118,8 +119,6 @@ export interface SignInChange {
   /** What a takeover ended. */
   revoked?: { apiKeys: number; shareLinks: number; invitations: number };
 }
-
-const WAY_NAMES = { password: "a password", google: "Google", microsoft: "Microsoft" } as const;
 
 const CHANGED: Record<SignInChange["type"], (way: string) => string> = {
   way_added: (way) => `You can now sign in to Backcast with ${way}.`,

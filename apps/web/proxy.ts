@@ -39,13 +39,17 @@ import {
 // page, /r/<token>, needs no account and never sends its token to sign-in, ADR 0020) and the APIs
 // (Better Auth at /api, the query API at /v1, the MCP server at /mcp: they answer for themselves,
 // with API keys or their own errors). The proxy passes them straight on.
-const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r|unsubscribe)(?:\/|$)|api\/|v1\/)/;
+const OPEN =
+  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|invite|mcp|r|unsubscribe)(?:\/|$)|api\/|v1\/)/;
 // With workspace subdomains, what only the shared host serves: the open paths above, and the
 // workspace list's own pages. A workspace's host sends them there.
-const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
+const SHARED_ONLY =
+  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
 // The assistant's API, which a workspace's pages call from the browser. Its own host answers it: a
 // call sent on to the shared host comes from another site, and is refused.
 const ASSISTANT = /^\/api\/assistant(?:\/|$)/;
+// What an email about signing in opens, and asking for one (ADR 0065).
+const EMAILED_LINK = /^\/(?:forgot-password|reset-password)(?:\/|$)/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
 // An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
@@ -156,10 +160,29 @@ function signUpPage(request: NextRequest, forwarded: Headers) {
  */
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
   if (!targetAgrees(new URL(request.url), request.headers.get("host"))) return misdirected();
+  // An action its page doesn't have, which Next posts again to this server's own address. There it
+  // would pass for one on the shared host, so it has to show it came in on that. The refusal is empty:
+  // Next drops a body half read, which would be logged as an error.
+  if (request.headers.has("x-action-forwarded") && request.headers.get(ON_SHARED) !== onShared()) {
+    return new NextResponse(null, { status: 421, headers: { "cache-control": "no-store" } });
+  }
   const hosts = customHosts();
   if (!hosts || request.nextUrl.pathname === HEALTH) return respond(request, null);
   // Only the Host header says where a request is: never X-Forwarded-Host, which a client can send.
   return hosts.match(request.headers.get("host")).then((at) => respond(request, at), unavailable);
+}
+
+/**
+ * On every request this sees on the shared host, and taken off any other: a workspace's own host or
+ * custom domain. Next copies it when it posts an action again, the only time it's read. Its value is
+ * this process's secret, so a client can't send it, not even to a path this never sees (`matcher`).
+ */
+const ON_SHARED = "x-backcast-on-shared";
+const SECRET = Symbol.for("backcast.on-shared");
+/** The same for every copy of this module: Next may load it more than once. */
+function onShared(): string {
+  const held = globalThis as { [SECRET]?: string };
+  return (held[SECRET] ??= newNonce());
 }
 
 /** A request's answer, on the custom domain `at` or, with null, on any other host. */
@@ -178,6 +201,10 @@ function respond(request: NextRequest, at: CustomHost | null): NextResponse {
   const forwarded = new Headers(request.headers);
   forwarded.set("content-security-policy", policy);
   forwarded.set(NONCE_HEADER, nonce);
+  const config = workspaceDomain();
+  const kind = config && classifyHost(config, request.headers.get("host")).kind;
+  if (at || kind === "workspace") forwarded.delete(ON_SHARED);
+  else forwarded.set(ON_SHARED, onShared());
   const res = at ? onCustomHost(request, forwarded, at) : route(request, forwarded);
   // A policy set here replaces the route's own, so a brand's logo keeps its stricter one.
   if (!OWN_POLICY.test(request.nextUrl.pathname)) {
@@ -235,6 +262,7 @@ function route(request: NextRequest, forwarded: Headers) {
   if (SHARED_PAGE.test(pathname) || UNSUBSCRIBE.test(pathname))
     return sharedPage(request, forwarded);
   if (pathname === "/sign-up") return signUpPage(request, forwarded);
+  if (EMAILED_LINK.test(pathname)) return emailedLinkPage(forwarded);
   if (OPEN.test(pathname)) return NextResponse.next({ request: { headers: forwarded } });
   return signedIn(request, forwarded, `${pathname}${search}`, null, publicUrl("/", request.url));
 }
@@ -433,6 +461,18 @@ function operateAsPage(forwarded: Headers) {
   const res = NextResponse.next({ request: { headers: forwarded } });
   res.headers.set("cache-control", "private, no-store");
   res.headers.set("referrer-policy", "same-origin");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
+}
+
+/**
+ * A page an emailed link opens (ADR 0065): never cached, never indexed, and never naming itself to any
+ * site. The link's secret is in its fragment, which isn't in the address any server or referrer gets.
+ */
+function emailedLinkPage(forwarded: Headers) {
+  const res = NextResponse.next({ request: { headers: forwarded } });
+  res.headers.set("cache-control", "private, no-store");
+  res.headers.set("referrer-policy", "no-referrer");
   res.headers.set("x-robots-tag", "noindex, nofollow");
   return res;
 }

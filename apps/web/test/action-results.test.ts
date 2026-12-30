@@ -170,6 +170,8 @@ const ELSEWHERE: Record<string, string[]> = {
       "signInAgainAction",
       "endOperateAsAction",
     ],
+  "signed out: the page that asked says what comes next, the same for every address, or goes on to signing in":
+    ["forgotPassword", "openReset", "resetPassword"],
   "notes that the walkthrough was closed, which nobody asked for": ["walkthroughDone"],
 };
 
@@ -186,6 +188,10 @@ const RUNS_ITSELF: Record<string, string> = {
     "signed out: the form shows its error, and success goes to another page",
   "app/(auth)/email-first.tsx":
     "signed out: the form shows its error, and success goes to another page or asks for a password",
+  "app/(auth)/use-page-form.ts": "the hook for a signed-out page's forms, which have no toasts",
+  "app/(auth)/forgot-password/forgot-form.tsx": "signed out: the page answers in place of the form",
+  "app/(auth)/reset-password/reset-form.tsx":
+    "signed out: the form shows its error, and success goes on to signing in, which says so",
 };
 
 /** Forms that post to a server action with no hook, and why. */

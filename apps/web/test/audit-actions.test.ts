@@ -74,6 +74,7 @@ const LOGGED: Record<string, AuditAction[]> = {
   signIn: ["auth.signed_in", "auth.sign_in_failed"],
   signUp: ["auth.signed_in"],
   signInWith: ["auth.signed_in"],
+  resetPassword: ["auth.password_changed", "auth.account_claimed"],
   // Through a provider's answer (packages/db/src/workspace-sessions.ts and sso-providers.ts).
   continueWithEmail: ["auth.sso_signed_in", "auth.sso_refused", "member.joined"],
   signOut: ["auth.signed_out", "operate_as.ended"],
@@ -109,7 +110,9 @@ const NOT_LOGGED: Record<string, string[]> = {
     "sourceCatalog",
     "checkPick",
     "reportHistoryAction",
+    "openReset",
   ],
+  "asked by someone who hasn't shown who they are": ["forgotPassword"],
   "a draft, or a template to start one from: no reader sees it until it's published": [
     "createReportAction",
     "saveReportAction",
