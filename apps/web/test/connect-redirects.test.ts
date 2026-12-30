@@ -43,6 +43,17 @@ describe("the connect routes behind a server bound to 0.0.0.0", () => {
     expect(location(back)).toBe(`${PUBLIC}/sign-in`);
   });
 
+  it("have no platform called by a word every object has", async () => {
+    const start = await import("../app/api/connect/start/[provider]/route.ts");
+    for (const provider of ["constructor", "toString", "__proto__", "made-up"]) {
+      const res = await start.GET(
+        new NextRequest(`${BOUND}/api/connect/start/${provider}?slug=acme&brandId=${BRAND}`),
+        { params: Promise.resolve({ provider }) },
+      );
+      expect(res.status, provider).toBe(404);
+    }
+  });
+
   it("send the person back to the brand's connections on the public address", async () => {
     const { newNonce, signState } = await import("../lib/oauth.ts");
     const { oauthCookie } = await import("../lib/oauth-server.ts");

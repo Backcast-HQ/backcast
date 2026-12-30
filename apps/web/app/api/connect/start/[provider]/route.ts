@@ -59,7 +59,11 @@ export async function GET(
   const first = products ? (products[0] ?? "ga4") : provider;
   // No brand: a login added on Integrations, never a sheet's.
   const brandless = products !== null || !providerSetup(first)?.source;
-  if (!OAUTH_PROVIDERS[first] || !slug || (forBrand ? !UUID.test(brandId) : !brandless)) {
+  if (
+    !Object.hasOwn(OAUTH_PROVIDERS, first) ||
+    !slug ||
+    (forBrand ? !UUID.test(brandId) : !brandless)
+  ) {
     return notFound();
   }
   if (appId !== undefined && !UUID.test(appId)) return notFound();

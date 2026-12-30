@@ -40,6 +40,7 @@ import { redirectUri } from "../../../../../../lib/oauth-server.ts";
 import { Picker } from "../../../../../../components/oauth-sign-in.tsx";
 import { GOOGLE_PRODUCTS, googleClient } from "../../../../../../lib/oauth.ts";
 import { OAUTH_OUTCOMES, skippedProduct } from "../../../../../../lib/oauth-copy.ts";
+import { ownValue } from "../../../../../../lib/own-value.ts";
 import { canSignIn, signInChoices, type SignInChoice } from "../../../../../../lib/sign-in-apps.ts";
 import { APP_KINDS, canManageApps } from "../../../../../../lib/platform-app-forms.ts";
 import { shopifyWebhookUrl } from "../../../../../../lib/shopify-webhooks.ts";
@@ -389,7 +390,7 @@ function googleSignInResult(
     const name = providerSetup(product)?.name ?? product;
     out.push({ key: `skip-${product}`, tone: "warning", message: skippedProduct(name, reason) });
   }
-  const outcome = typeof query.oauth === "string" ? OAUTH_OUTCOMES[query.oauth] : undefined;
+  const outcome = ownValue(OAUTH_OUTCOMES, query.oauth);
   if (outcome) out.push({ key: "oauth", tone: "warning", message: outcome });
   return out;
 }

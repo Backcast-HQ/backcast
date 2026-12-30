@@ -2,6 +2,7 @@ import { Alert, Button, Field, Input, Select } from "@backcast/ui";
 import type { AmazonRegion, OAuthFamily } from "../lib/oauth.ts";
 import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
 import { OAUTH_OUTCOMES, signInNote } from "../lib/oauth-copy.ts";
+import { ownValue } from "../lib/own-value.ts";
 
 const FAMILY_NAMES: Record<OAuthFamily, string> = {
   google: "Google",
@@ -51,7 +52,7 @@ export function OAuthSignIn({
   /** A shop domain already known, so reconnecting doesn't ask for it again. */
   shop?: string | undefined;
 }) {
-  const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
+  const message = ownValue(OAUTH_OUTCOMES, outcome);
   return (
     <form method="get" action={`/api/connect/start/${provider}`} className="flex flex-col gap-3">
       {message ? (
