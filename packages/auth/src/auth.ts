@@ -25,6 +25,7 @@ import {
   type AccountHooks,
 } from "./account.ts";
 import { callbackHook } from "./callback.ts";
+import { confirmations, confirmationUrl } from "./confirm.ts";
 import { heldSignIns } from "./held.ts";
 import { passwordResets } from "./reset.ts";
 import { waysToSignIn } from "./ways.ts";
@@ -122,6 +123,12 @@ export interface EmailVerificationConfig {
   send: (message: { to: string; name: string; url: string }) => Promise<void>;
   /** How long a link works, in seconds. Default: a day. */
   expiresIn?: number;
+  /**
+   * The page the link opens, a path on baseURL (ADR 0065): it takes the token from the fragment and
+   * asks for the account's password (`confirm`). Better Auth's own route, which confirms an address
+   * on a click whoever made the account, then answers 404. Unset, links go to that route.
+   */
+  page?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -304,7 +311,11 @@ export function createAuth(config: AuthConfig) {
     secret: config.secret,
     database: pool,
     telemetry: { enabled: false },
-    disabledPaths: [...DISABLED_PATHS, ...(verification ? VERIFICATION_DISABLED_PATHS : [])],
+    disabledPaths: [
+      ...DISABLED_PATHS,
+      ...(verification ? VERIFICATION_DISABLED_PATHS : []),
+      ...(verification?.page ? ["/verify-email"] : []),
+    ],
     ...(config.trustedOrigins ? { trustedOrigins: config.trustedOrigins } : {}),
     plugins: [sessionStarter, ...(config.plugins ?? [])],
     hooks: { after: callback.after },
@@ -356,10 +367,18 @@ export function createAuth(config: AuthConfig) {
             sendVerificationEmail: async ({
               user,
               url,
+              token,
             }: {
               user: { email: string; name: string };
               url: string;
-            }) => verification.send({ to: user.email, name: user.name, url }),
+              token: string;
+            }) => {
+              const next = URL.parse(url)?.searchParams.get("callbackURL") ?? "/";
+              const link = verification.page
+                ? confirmationUrl(`${base}${verification.page}`, token, next)
+                : url;
+              await verification.send({ to: user.email, name: user.name, url: link });
+            },
             sendOnSignUp: true,
             // An unverified account signing in with the right password gets a fresh link.
             sendOnSignIn: true,
@@ -595,6 +614,11 @@ export function createAuth(config: AuthConfig) {
     },
     link: (body, headers) => auth.api.linkSocialAccount({ body, headers }),
   });
+  const confirm = confirmations({
+    ...deps,
+    secret: config.secret,
+    verify: async (input) => (await auth.$context).password.verify(input),
+  });
   const held = heldSignIns({
     ...deps,
     password: async () => (await auth.$context).password,
@@ -646,8 +670,9 @@ export function createAuth(config: AuthConfig) {
       verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
       { userId },
     );
-    const base = `${config.baseURL.replace(/(?<!\/)\/+$/, "")}/api/auth`;
-    const url = `${base}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`;
+    const url = verification.page
+      ? confirmationUrl(`${base}${verification.page}`, token, callbackURL)
+      : `${base}/api/auth/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`;
     return { email: user.email, name: user.name ?? "", url };
   }
 
@@ -700,6 +725,8 @@ export function createAuth(config: AuthConfig) {
     held,
     /** Links that set a new password (ADR 0065). */
     resets,
+    /** Links that confirm a new account's address (ADR 0065). */
+    confirm,
     /** The ways the signed-in person has in, and changing them (ADR 0065). */
     ways,
     /** Puts a rule about a provider's sign-ups the question, for an address its provider vouches for. */

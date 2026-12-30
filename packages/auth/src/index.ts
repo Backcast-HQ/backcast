@@ -12,6 +12,7 @@ export {
   type WaysToSignIn,
   type WaysView,
 } from "./ways.ts";
+export type { Confirmations, ConfirmOutcome, ConfirmView } from "./confirm.ts";
 export {
   heldCookieName,
   type HeldAccount,
