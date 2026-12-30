@@ -43,7 +43,7 @@ const unitOf = (key: string, names?: MetricNames): ValueUnit =>
 /** A target's metric inside a sentence: "revenue", "spend from Meta Ads", or a custom metric's. */
 function metricInSentence(key: string, names?: MetricNames): string {
   if (!isCustomMetricQueryKey(key) && !parseSourcedKey(key)) {
-    return metricLabel(key).toLowerCase();
+    return inSentence(metricLabel(key));
   }
   const m = metricInfo(key, undefined, names);
   return m.source ? `${inSentence(m.name)} from ${m.source}` : m.label;

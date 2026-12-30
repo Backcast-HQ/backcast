@@ -15,11 +15,18 @@ export const DOCS_REPORT = "Monthly report";
 /** What the assistant's picture asks; the teardown deletes its conversations. */
 export const DOCS_QUESTION = "What can you tell me about this brand?";
 
-// Each on the one source it reads (ADR 0042): Shopify's revenue, and Meta Ads' ROAS and spend.
+// Each on the one source it reads (ADR 0042): Shopify's revenue, and Meta Ads' conversion ROAS and spend.
 const TARGETS = [
   // [id, metric, rule, value, visibility, primary]
   ["8d1c3f0e-5a7b-4c2d-9e6f-0d0c50000011", "revenue@shopify", "reach", "120000", "shared", true],
-  ["8d1c3f0e-5a7b-4c2d-9e6f-0d0c50000012", "roas@meta-ads", "stay_above", "2.5", "shared", false],
+  [
+    "8d1c3f0e-5a7b-4c2d-9e6f-0d0c50000012",
+    "ad_roas@meta-ads",
+    "stay_above",
+    "1.4",
+    "shared",
+    false,
+  ],
   [
     "8d1c3f0e-5a7b-4c2d-9e6f-0d0c50000013",
     "spend@meta-ads",
@@ -32,7 +39,7 @@ const TARGETS = [
 
 /**
  * The engagement, running June through November 2026, with the demo's paid search and paid social
- * efforts in it and a target for each month on Shopify's revenue and Meta Ads' ROAS and spend.
+ * efforts in it and a target for each month on Shopify's revenue and Meta Ads' conversion ROAS and spend.
  */
 export async function prepareDocsGoals(): Promise<void> {
   await inDemo(async (c) => {
