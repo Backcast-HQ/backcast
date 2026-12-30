@@ -335,3 +335,18 @@ caught here.
   `unable_to_create_user`, `unable_to_link_account`). The tests run its real callback and fail if that
   changes.
 - Anyone who adds a way to sign in must add it to the list of ways, or "never the last one" is wrong.
+
+## Amended at build
+
+1. **The confirmation page signs the person in.** They've just typed the password, so asking again at
+   sign-in would be the same question twice. It's their password that does it and not the link, so
+   nobody can mail someone a link into an account that isn't theirs.
+2. **Not every page here is `no-referrer`.** With it, a browser sends `Origin: null` with a form posted
+   without JavaScript, and Next refuses the action. The pages an emailed link opens have it. The held page
+   and the one that asks for a link are `same-origin`: neither has a secret in its address.
+3. **Someone new, whose provider doesn't vouch, is held as well,** and makes their account from the page
+   the mailed link opens, once the sign-up rules agree. Until then nothing says there was no account.
+4. **Removing the password leaves a Microsoft that never vouched.** Only a new password removes it. The
+   account may have nothing else, and whoever removes a password has just typed it.
+5. **An action that starts a new session draws its page with the new cookie.** Next gives that page the
+   request's old headers, so the account page would find no session: `signInHeaders()` reads the jar.

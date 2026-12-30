@@ -115,6 +115,10 @@ joins by invitation (see [Invite your team](../how-to/members.mdx)). Signing up 
 invitation's link says only that sign-up needs one, the same whether or not the address already has
 an account, so the form can't be used to find out who has one.
 
+**Use an email address that's yours.** An account belongs to whoever owns its address: they can take it
+over by signing in with Google for that address, say. With a made-up or mistyped address that's someone
+else, and a link to reset your password would go to them.
+
 The code works once, and stops working when the first account exists. If you've lost it, or it's
 been refused, restart the web app to print a new one, which retires the old one, and run the
 command above again:
@@ -259,6 +263,42 @@ when it recovers (see [Manage connections](../how-to/connections.mdx#when-a-conn
 so set them on the worker too; the Compose file already does. Without them, the worker logs each
 alert instead.
 
+### Reset a password
+
+With email set up, **Forgot your password?** on the sign-in page emails a link that sets a new one
+(see [Sign in, and get back in](../how-to/sign-in.mdx)). One visitor can ask 20 times in 15 minutes. Past
+that, the page says how long to wait. This needs each visitor's address, from
+`BACKCAST_TRUSTED_PROXY_HOPS`: if that's `0`, there's no limit per visitor.
+
+Two more limits never show on the page, since they'd tell who has an account. The web app's log says when
+one of them holds an email back:
+
+- An address with three links that still work isn't sent another. That's the most it gets in half an hour,
+  unless someone signed in keeps changing how the account signs in, which ends the links. Then it can get
+  up to 15.
+- The install writes to at most 200 addresses an hour.
+
+### Let someone back in without email
+
+On an install that can't send email, make the link yourself and give it to the person. It's also the way
+back in if you run the install and forgot your own password:
+
+```sh
+docker compose -f docker/compose.yml exec web backcast reset-password alex@example.com
+```
+
+In the [all-in-one image](./quick-start.mdx), run this instead:
+
+```sh
+docker exec backcast backcast-quickstart reset-password alex@example.com
+```
+
+The all-in-one image makes links to `http://localhost:3000` unless you set `BACKCAST_BASE_URL`, and those
+open only on that machine. For someone on another one, put the address they open Backcast at in its place.
+
+It prints a link that sets a new password. The link works once, for 30 minutes, and whoever has it gets
+the account, so send it only to them, privately.
+
 ### Confirm addresses at sign-up
 
 Set `BACKCAST_EMAIL_VERIFICATION=on` on the web app to make anyone who signs up with a password
@@ -268,9 +308,12 @@ email not set up, the web app refuses to start and says what to set.
 With it on:
 
 - Signing up with a password makes the account but doesn't sign it in. The page says to check
-  email, and the email holds a link that works for 24 hours. Following it confirms the address and
-  opens sign-in, which says so; signing in then takes them where they were going, such as the
-  invitation that brought them. The link itself signs nobody in.
+  email, and the email holds a link that works for 24 hours. Opening the link changes nothing by
+  itself: the page asks for the account's password, then confirms the address, signs them in and takes
+  them where they were going, such as the invitation that brought them.
+- Someone who gets that email about an account they didn't make, or who doesn't remember the password,
+  can say so on the same page. The address is theirs, so they set a password of their own. API keys and
+  share links the account made stop working unless they choose to keep them.
 - An account that hasn't confirmed its address can't sign in with its password. Trying, with the
   right password, sends a new link. One address gets at most 5 links an hour, and the install 200
   (set `BACKCAST_VERIFICATION_EMAILS_PER_HOUR` to change that).
@@ -280,9 +323,9 @@ With it on:
   that sign-up needs one, with or without this setting and whether or not the address has an
   account.
 - The email says to ignore it if you didn't sign up: someone may have used your address.
-- Google and Microsoft sign-in never join an account whose address hasn't been confirmed, with or
-  without this setting. Once its owner has confirmed it, signing in with Google or Microsoft for
-  the same address joins that account.
+- Google and Microsoft never quietly join an account that has a password and an address nobody has
+  confirmed, with or without this setting. See
+  [You already have an account](../how-to/sign-in.mdx#you-already-have-an-account).
 
 Accounts made before you turn it on haven't confirmed their addresses, so each person gets a link
 the next time they sign in with a password. A self-hosted install already limits sign-up to the
@@ -307,17 +350,17 @@ the [setup code](#create-the-first-account), and after that people join by invit
 invited can create their account with Google or Microsoft instead of a password, and then signs in
 with it each time.
 
-An account made with a password keeps signing in with its password until its address is
-confirmed: joining Google or Microsoft to an unconfirmed address could hand that sign-in to
-whoever made the account. Addresses are confirmed only with
-[Confirm addresses at sign-up](#confirm-addresses-at-sign-up) on; once one is, signing in with
-Google or Microsoft for the same address joins that account.
+Someone who already has a password can start using Google or Microsoft for the same address. If the
+address was never confirmed, they're asked for the password once, or can take the account over if they
+don't remember it: see [You already have an account](../how-to/sign-in.mdx#you-already-have-an-account).
 
 Backcast trusts an address only when the provider vouches for it. Google always does. Microsoft
 does only when its token says the address is verified, because a work or school account's address
 is set by its organization's admin. To have Microsoft send that, add the optional claims
 `verified_primary_email` and `verified_secondary_email` to the ID token in the app registration's
-_Token configuration_. Without them, Microsoft sign-in can't make a new Backcast account.
+_Token configuration_. Without them, someone signing in with Microsoft for the
+first time has to enter their password or open a link we email them. With email not set up, nobody can
+make a new account with Microsoft then.
 
 Sign-in asks only for the person's name and email address. Backcast never uses the tokens the
 provider returns: it keeps the access token encrypted and the ID token not at all.
@@ -537,7 +580,7 @@ use the same database, `BACKCAST_AUTH_SECRET` and `BACKCAST_MASTER_KEY`.
 
 Sign-in limits are shared: attempts count in the database, so a visitor gets the same allowance
 however many replicas there are. That covers sign-in and sign-up attempts per address, failed
-sign-ins per account, and confirmation emails. Without a database (in development, say) the counts
+sign-ins per account, and confirmation and password emails. Without a database (in development, say) the counts
 stay in each process's memory. Keys are stored as a hash made with `BACKCAST_AUTH_SECRET`, never as
 an address or email, and rows are deleted once their window ends.
 

@@ -325,21 +325,53 @@ startup in `instrumentation.ts`, which refuses to start without email), password
 the address first. The sign-up form then shows **Check your email** in place of the form
 (`role="status"`, focus moves to its heading) rather than signing in; it says the same for an
 address that already has an account, confirmed or not, which gets no email. The link is mailed
-without waiting on SMTP, so a sign-up that mails and one that doesn't take as long. The email's link is Better Auth's
-`/api/auth/verify-email`, which marks the address confirmed and returns to
-`/sign-in?next=<where they were going>&confirmed=1`, which says so in `#confirmed`
-(`role="status"`); signing in goes on to `next`. The link signs nobody in, so nobody can send
-their own account's link to someone else and switch them into it. A link that's expired or been
-tampered with lands there with `?error=`, shown in `#social-error`. Signing in with the right
-password before confirming says to confirm first and sends a new link (at most 5 per address and
-200 per install an hour, `BACKCAST_VERIFICATION_EMAILS_PER_HOUR`). With verification on, a sign-up the sign-up rule refuses is a 422 with code
-`SIGN_UP_NOT_ALLOWED`, since Better Auth hides a 403 behind its "already has an account" answer.
-Google and Microsoft never join a password account until its address is confirmed
-(`requireLocalEmailVerified`, no trusted providers), whatever the setting. The e2e spec for it
-(`e2e/verification.spec.ts`) runs only with `E2E_EMAIL_VERIFICATION=on`, against an app of its
-own.
+without waiting on SMTP, so a sign-up that mails and one that doesn't take as long. Signing in with the
+right password before confirming says to confirm first and sends a new link (at most 5 per address and
+200 per install an hour, `BACKCAST_VERIFICATION_EMAILS_PER_HOUR`). With verification on, a sign-up the
+sign-up rule refuses is a 422 with code `SIGN_UP_NOT_ALLOWED`, since Better Auth hides a 403 behind its
+"already has an account" answer. The e2e spec for it (`e2e/verification.spec.ts`) runs only with
+`E2E_EMAIL_VERIFICATION=on`, against an app of its own.
 
-For `pnpm dev`, copy `apps/web/.env.example` to `apps/web/.env.local` and fill it in.
+### Proving an address
+
+These pages under `app/(auth)` follow ADR 0065. Opening one changes nothing: only its server actions do.
+
+- `/forgot-password` asks for an address and answers before looking it up (`lib/later.ts`), the same for
+  every address: **Check your email**, `data-testid="check-email"`. Without email it says to ask whoever
+  runs the install.
+- `/reset-password#<token>`, from that email or `backcast reset-password`, sets the password and signs
+  nobody in.
+- `/confirm-address#<token>`, from the confirmation email, asks for the account's password, with **I
+  didn't make this account, or don't remember the password** below it.
+- `/sign-in/account` is where a Google or Microsoft sign-in waits for someone who may have an account:
+  **You already have an account**, or, when the provider didn't vouch for the address, one page that's
+  the same with an account or without. `/sign-in/account/link#<token>` is the emailed link, opened in the
+  same browser.
+
+**An emailed token is in the address's fragment.** `useLink` reads it, takes it out of the address bar
+with `history.replaceState`, and sends it only in an action's body. Those pages are `no-store` and
+`no-referrer` (`proxy.ts`). The other two are `same-origin`: a form sent without JavaScript from a
+`no-referrer` page has `Origin: null`, which Next refuses, and their addresses hold no secret.
+
+**Before a takeover**, `take-over.tsx` lists each API key and share link as text, with its workspace and
+date, every box off. Limits on these emails are in `lib/mail-limits.ts`, and how many links one address
+is sent is counted with the links (`packages/db/src/password-resets.ts`).
+
+These pages use `usePageForm` and `MessagePanel`: signed-out pages have no toasts. Once signed in, what
+changed is said once in a toast (`components/sign-in-news.tsx`).
+
+`LastUsed` marks the button this browser used last. It keeps `google`, `microsoft` or `password` in
+`localStorage`, under `backcast-last-sign-in`, and nothing else.
+
+### Your account
+
+`/account`, on the shared host, from **Your account** in the account menu. **Ways to sign in** lists the
+password, Google and Microsoft, each **On** or **Off**, with buttons to add, change and remove
+(`components/ways-to-sign-in.tsx`). `packages/auth/src/ways.ts` checks each change again: a sign-in from
+the last 15 minutes, the current password to change or remove it, never the last way that works. A change
+ends every sign-in and starts a new one, so the page drawn after it has to be read with the new cookie:
+`signInHeaders()` in `lib/session.ts`. A sign-in held to one workspace, or staff looking on as someone, is
+told whose it is to change. `e2e/account.spec.ts`; `docs/screenshots/account-*`.
 
 ## Workspaces and brands
 
@@ -1434,7 +1466,7 @@ The worker checks a connection after each sync, and a 15-minute sweep (`connecti
 
 ## Sign in with Google or Microsoft
 
-On sign-in, on sign-up when it returns to an invitation, and on a signed-out invitation: **Continue with Google** and **Continue with Microsoft**, each when its app is set, above an "or with a password" divider. Each is a form posting to the `signInWith` server action, so it works without JavaScript; Better Auth sends the person to the provider and back to `next`. A refusal comes back to sign-in with `?error=`, shown in `#social-error` (`socialErrorMessage`).
+On sign-in, on sign-up when it returns to an invitation, and on a signed-out invitation: **Continue with Google** and **Continue with Microsoft**, each when its app is set, above an "or with a password" divider. Each is a form posting to the `signInWith` server action, so it works without JavaScript; Better Auth sends the person to the provider and back to `next`. A refusal comes back to sign-in with `?error=`, shown in `#social-error` (`socialErrorMessage`). A sign-in that has to prove its address first goes to `/sign-in/account` (see [Proving an address](#proving-an-address)).
 
 ## Email
 
