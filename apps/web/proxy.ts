@@ -44,7 +44,7 @@ const OPEN =
 // With workspace subdomains, what only the shared host serves: the open paths above, and the
 // workspace list's own pages. A workspace's host sends them there.
 const SHARED_ONLY =
-  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|confirm-address|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
+  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|confirm-address|account|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
 // The assistant's API, which a workspace's pages call from the browser. Its own host answers it: a
 // call sent on to the shared host comes from another site, and is refused.
 const ASSISTANT = /^\/api\/assistant(?:\/|$)/;

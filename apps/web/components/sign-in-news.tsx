@@ -18,5 +18,5 @@ export function SignInNews({
     toast(message);
     // Once, on arrival.
   }, []);
-  return <noscript>{message}</noscript>;
+  return <noscript suppressHydrationWarning>{message}</noscript>;
 }

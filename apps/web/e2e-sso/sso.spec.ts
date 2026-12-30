@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { assertionXml, encode, makeKeys, responseXml, sign } from "@backcast/auth/test-idp";
 import { ssoServiceProvider } from "@backcast/db";
 import { hashPassword } from "better-auth/crypto";
@@ -7,7 +7,15 @@ import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { inflateRawSync } from "node:zlib";
-import { appMenu, expectAccessible, expectNoPolicyViolations, screenshot } from "../e2e/support.ts";
+import { agreeAs, linkIn, test } from "../e2e/sign-in-fixtures.ts";
+import {
+  appMenu,
+  clearMailTo,
+  expectAccessible,
+  expectNoPolicyViolations,
+  screenshot,
+  toast,
+} from "../e2e/support.ts";
 import { asSystem } from "../e2e-subdomains/owner.ts";
 import { E2E_SSO } from "../playwright.sso.config.ts";
 import { E2E_CUSTOM } from "../playwright.subdomains.config.ts";
@@ -93,14 +101,16 @@ test.beforeEach(async () => {
       [SLUG, OTHER_SLUG],
     ]);
     await c.query("delete from users where email like '%@customer.test'");
+    // Several tests ask for a new password for one address, which may ask only so often.
+    await c.query("delete from rate_limits");
     await c.query(
       "insert into workspaces (id, name, slug) values ($1, 'Customer', $2), ($3, 'Other', $4)",
       [E2E_SSO.workspaceId, SLUG, other, OTHER_SLUG],
     );
     // An account from before, in both workspaces, one of which is nothing to do with its provider.
     await c.query(
-      `insert into users (id, email, name, walkthrough_seen_at)
-       values (gen_random_uuid(), $1, 'Ada', now())`,
+      `insert into users (id, email, name, made_by_provider, walkthrough_seen_at)
+       values (gen_random_uuid(), $1, 'Ada', true, now())`,
       [ADA],
     );
     await c.query(
@@ -159,7 +169,7 @@ test("an address goes to its organization's sign-in, and comes back to that work
   await page.goto(`${shared}/?all`);
   await expect(page).toHaveURL(`${own}/`);
   await page.goto(`${shared}/workspaces/new`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+  await expect(heading(page, "Page not found")).toBeVisible();
 
   // Signing out on the workspace's host ends it on the shared one.
   await page.goto(`${own}/`);
@@ -430,4 +440,89 @@ test("a workspace that asks for its provider sends a password sign-in there, but
   await expect(page).toHaveURL(`${own}/health`);
   expect(asked).toHaveLength(1);
   expect(await assistant(page, SLUG)).toEqual({ list: 404, ask: [200, false] });
+});
+
+/** Gives the address back to its owner through the emailed link, and sets this password. */
+async function resetPassword(page: Page, email: string, password: string): Promise<void> {
+  clearMailTo(email);
+  await page.getByRole("button", { name: "Sign in with a password" }).click();
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  // A cold `next dev` can load the page again as it finishes making it, and drop what was typed.
+  await expect(async () => {
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Email me a link" }).click();
+    await expect(page.getByTestId("check-email")).toBeVisible({ timeout: 8_000 });
+  }).toPass();
+  await page.goto(await linkIn(email, "/reset-password"));
+  await page.getByLabel("New password").fill(password);
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.locator("#new-password")).toBeVisible();
+}
+
+test("a new password, or Google, opens nothing a workspace keeps for its provider", async ({
+  page,
+  baseURL,
+}, info) => {
+  const { shared, own, other: elsewhere } = origins(baseURL);
+  // An account the provider's workspace knows, with no way in of its own, as a provider makes one.
+  const asked = provider(shared, ADA);
+  await page.goto(`${shared}/sign-in`);
+  await resetPassword(page, ADA, PASSWORD);
+  await page.getByRole("button", { name: "Sign in with a password" }).click();
+  await page.getByLabel("Email").fill(ADA);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(heading(page, "Workspaces")).toBeVisible();
+  // Her other workspace opens. This one still sends her to her organization, whatever she asks for.
+  await page.goto(`${elsewhere}/`);
+  await expect(heading(page, "Brands")).toBeVisible();
+  expect(await assistant(page, SLUG)).toEqual({ list: 403, ask: [403, true] });
+  expect(asked).toHaveLength(0);
+
+  // Joining Google is no different: added on her account, then signed in with alone.
+  await agreeAs(page, ADA);
+  await page.goto(`${shared}/account`);
+  await page.getByRole("button", { name: "Add Google" }).click();
+  await expect(toast(page)).toContainText("You can sign in with Google from now on.");
+  await page.context().clearCookies();
+  await page.goto(`${shared}/sign-in`);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(heading(page, "Workspaces")).toBeVisible();
+  await page.goto(`${elsewhere}/`);
+  await expect(heading(page, "Brands")).toBeVisible();
+  expect(await assistant(page, SLUG)).toEqual({ list: 403, ask: [403, true] });
+  expect(asked).toHaveLength(0);
+  await page.goto(`${own}/health`);
+  await expect(heading(page, "Health")).toBeVisible();
+  expect(asked).toHaveLength(1);
+  await screenshot(page, info, "sso-after-google");
+});
+
+test("a new password ends a sign-in through the provider, and its account says whose it is", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const { shared, own } = origins(baseURL);
+  provider(shared, ADA);
+  await page.goto(`${own}/`);
+  await giveAddress(page, ADA);
+  await expect(heading(page, "Brands")).toBeVisible();
+  // Held to the one workspace: her account says who looks after it, and changes nothing.
+  await (await appMenu(page)).getByRole("link", { name: "Your account" }).click();
+  await expect(page).toHaveURL(`${shared}/account`);
+  await expect(page.getByText("You came in through your organization")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Ways to sign in" })).toHaveCount(0);
+  await expectAccessible(page);
+  await screenshot(page, info, "account-organization");
+
+  // Somebody with her mailbox, in another browser.
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const theirs = await context.newPage();
+  await theirs.goto(`${shared}/sign-in`);
+  await resetPassword(theirs, ADA, PASSWORD);
+  await context.close();
+  await page.goto(`${own}/`);
+  await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
 });

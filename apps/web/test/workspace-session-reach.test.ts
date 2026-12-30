@@ -19,6 +19,8 @@ const ASKS: Record<string, string> = {
   "app/(app)/actions.ts": "openDemo refuses; walkthroughDone sets the person's own flag",
   "app/(app)/create-actions.ts": "refuses",
   "app/(app)/workspaces/new/page.tsx": "not found",
+  "app/(app)/account/page.tsx": "says whose it is to change; nothing of the account shows",
+  "app/(app)/account/actions.ts": "refuses",
   "app/(auth)/invite/[token]/actions.ts": "refuses",
   // Only whether anyone is signed in, or their name.
   "app/(app)/layout.tsx": "that someone is signed in",

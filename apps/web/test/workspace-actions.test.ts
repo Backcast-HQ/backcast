@@ -16,6 +16,8 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   "app/(app)/create-actions.ts": ["createWorkspaceAction"],
   // Signing in, up and out.
   "app/(auth)/actions.ts": ["continueWithEmail", "signIn", "signUp", "signOut", "signInWith"],
+  // The person's own account, in no workspace.
+  "app/(app)/account/actions.ts": ["savePassword", "removeWay", "addWay", "signInAgain"],
   // A new password, for someone signed out.
   "app/(auth)/forgot-password/actions.ts": ["forgotPassword"],
   "app/(auth)/reset-password/actions.ts": ["openReset", "resetPassword"],
