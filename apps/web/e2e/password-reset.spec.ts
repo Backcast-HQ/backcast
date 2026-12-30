@@ -65,7 +65,7 @@ test("a forgotten password is set again from an emailed link, once", async ({ pa
   await expect(page.getByLabel("New password")).toBeFocused();
   await page.getByLabel("New password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Set password" }).click();
-  await expect(page).toHaveURL(/\/sign-in\?reset=1$/);
+  await expect(page).toHaveURL(/\/sign-in\?reset=1&password=1$/);
   await expect(page.locator("#new-password")).toHaveText(/^Your new password is set\./);
   await expectNoPolicyViolations(page);
   await screenshot(page, info, "sign-in-new-password");

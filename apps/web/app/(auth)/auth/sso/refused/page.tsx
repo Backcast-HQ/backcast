@@ -41,7 +41,9 @@ export default async function SsoRefusedPage({ searchParams }: PageProps<"/auth/
   }
   if (why !== "account") notFound();
   const user = await currentUser();
-  const again = new URLSearchParams({ password: "1", ...(isSsoStart(next) ? { next } : {}) });
+  const back = isSsoStart(next) ? { next } : undefined;
+  const again = new URLSearchParams({ password: "1", ...back });
+  const forgot = back ? `?${new URLSearchParams(back).toString()}` : "";
   return (
     <Card className="flex flex-col gap-4 p-5 sm:p-6">
       <h1 className="font-display text-2xl font-bold tracking-[-0.02em]">
@@ -59,9 +61,21 @@ export default async function SsoRefusedPage({ searchParams }: PageProps<"/auth/
           </Button>
         </form>
       ) : (
-        <Button asChild className="w-full">
-          <Link href={`/sign-in?${again.toString()}`}>Sign in to that account</Link>
-        </Button>
+        <>
+          <Button asChild className="w-full">
+            <Link href={`/sign-in?${again.toString()}`}>Sign in to that account</Link>
+          </Button>
+          <Text>
+            Forgot its password, or didn&rsquo;t make that account?{" "}
+            <Link
+              href={`/forgot-password${forgot}`}
+              className="font-semibold text-action underline underline-offset-2"
+            >
+              Set a new password
+            </Link>
+            . The address is yours, so the account is too.
+          </Text>
+        </>
       )}
     </Card>
   );

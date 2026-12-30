@@ -96,11 +96,12 @@ Then, for whoever that lets in, the account that uses the address:
   to sign in to it once; it leads there, and from there to the provider again. It doesn't speak of
   confirming, which would have people follow a link they never asked for.
 - **Someone who has forgotten that password** can't get in until they have it back. A password reset
-  (ADR 0065) is their way through. Until there is one, an owner can add them by a new invitation to
-  another address, or whoever runs the install can help them.
+  (ADR 0065) is their way through, and the page that refuses them links to it. It's also the way for
+  someone whose address a stranger registered first: it ends everything the stranger had.
 - **Which accounts a provider made is written down** (`users.made_by_provider`), not told from an
-  account having no password. Better Auth makes the user and then the password, in two steps, so for a
-  moment a stranger's sign-up has none either.
+  account having no password: an account can lose its last way in, or be made some other way, and it's
+  still somebody's. (A sign-up is never seen half made: Better Auth makes the user and the password in
+  one transaction, and a test fails if that changes.)
 - **Two workspaces' providers can use one account a provider made**, when a domain moves from one to
   the other. Nothing crosses: each one's session opens its own workspace, can't be handed on to
   another, and neither is a full sign-in. Nobody can add a password to such an account by signing up.

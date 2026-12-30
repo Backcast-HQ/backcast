@@ -8,14 +8,14 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { auditTx, recordAudit, type AuditClient, type AuditContext } from "./audit.ts";
 import { joinByInvitation } from "./join-by-invitation.ts";
 import { hashToken, isToken, newToken } from "./one-time-tokens.ts";
-import { accounts } from "./schema/auth.ts";
+import { accounts, sessions } from "./schema/auth.ts";
 import { invitations } from "./schema/invitations.ts";
 import { membershipDepartures, ssoDomains, ssoProviders } from "./schema/sso.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
-import { sessionHandoffs } from "./schema/workspace-sessions.ts";
+import { sessionHandoffs, workspaceSessions } from "./schema/workspace-sessions.ts";
 import { emailDomain } from "./sso-providers.ts";
 import { lockInvitee, retryDeadlock } from "./team.ts";
-import { postgresError } from "./tenant.ts";
+import { postgresError, type ScopedTx } from "./tenant.ts";
 import { logSignIn, startWorkspaceSession } from "./workspace-sessions.ts";
 
 /**
@@ -30,6 +30,8 @@ export interface SignedInThere {
   userId: string;
   /** By a sign-in of their own: a password, Google or Microsoft. Not a provider's, or staff's. */
   full: boolean;
+  /** That sign-in's id: in `sessions`, or for a provider's in `workspace_sessions`. */
+  sessionId: string;
 }
 
 /**
@@ -83,6 +85,27 @@ export interface SsoSignIns {
     tokenHash: string,
     state: string,
   ): Promise<{ email: string; workspaceName: string } | null>;
+}
+
+/**
+ * Whether the sign-in the browser brought is there yet. A full one, which shows whose the account is, is
+ * kept there for the transaction.
+ */
+async function stillSignedIn(tx: ScopedTx, there: SignedInThere): Promise<boolean> {
+  const s = sessions;
+  const mine = and(eq(s.id, there.sessionId), eq(s.userId, there.userId));
+  const own = await tx
+    .select({ id: s.id })
+    .from(s)
+    .where(and(mine, sql`${s.expiresAt} > now()`))
+    .for("key share");
+  if (own.length > 0 || there.full) return own.length > 0;
+  const w = workspaceSessions;
+  const held = await tx
+    .select({ id: w.id })
+    .from(w)
+    .where(and(eq(w.id, there.sessionId), eq(w.userId, there.userId), sql`${w.expiresAt} > now()`));
+  return held.length > 0;
 }
 
 export function ssoSignIns(db: NodePgDatabase): SsoSignIns {
@@ -150,6 +173,11 @@ export function ssoSignIns(db: NodePgDatabase): SsoSignIns {
             })
             .from(users)
             .where(eq(users.email, email));
+          // Deleted since it was looked up, when nobody was asked whether to make another.
+          if (known.length > 0 && person?.id !== known[0]?.id) return refuse("sign_in", slug);
+          // Ended since the request began, by a new password say: it says nothing any more. Held until
+          // this is done, so one ending now ends what this starts too.
+          if (there && !(await stillSignedIn(tx, there))) return refuse("sign_in", slug);
           // Someone being removed is waited for, and then isn't here.
           const [member] = person
             ? await tx

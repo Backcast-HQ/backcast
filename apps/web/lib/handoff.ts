@@ -132,7 +132,7 @@ function cookieValue(header: string | null, name: string): string | undefined {
 /** What finishing a provider's answer (ADR 0064) needs to know of the browser it's in. */
 export interface SsoFinishDeps {
   /** The full sign-in this browser has, or null. `own` unless staff or a host started it. */
-  signedIn: () => Promise<{ userId: string; own: boolean } | null>;
+  signedIn: () => Promise<{ userId: string; own: boolean; sessionId: string } | null>;
   /** Ends it, and answers the cookies that do. */
   signOut: () => Promise<string[]>;
   /** Whether an address may have an account made for it (sign-up rules). */
@@ -212,8 +212,8 @@ export async function finishHandoff(
     const held = full ? undefined : cookieValue(cookies, workspaceSessionCookieName());
     const holder = held ? await store.active(held, at) : null;
     const there = full
-      ? { userId: full.userId, full: full.own }
-      : holder && { userId: holder.user.id, full: false };
+      ? { userId: full.userId, full: full.own, sessionId: full.sessionId }
+      : holder && { userId: holder.user.id, full: false, sessionId: holder.sessionId };
     const finish = await sso.finish(token, state, {
       host: at.host,
       there,

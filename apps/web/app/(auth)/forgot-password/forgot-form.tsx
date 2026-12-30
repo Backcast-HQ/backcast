@@ -5,7 +5,8 @@ import { MessagePanel } from "../message-panel.tsx";
 import { usePageForm } from "../use-page-form.ts";
 import { forgotPassword, type ForgotState } from "./actions.ts";
 
-export function ForgotForm() {
+/** `next` asks an organization's sign-in again, once they can sign in to their own account. */
+export function ForgotForm({ next }: { next?: string }) {
   const { state, pending, form } = usePageForm<ForgotState>(forgotPassword);
   if (state.asked) {
     return (
@@ -23,6 +24,7 @@ export function ForgotForm() {
   }
   return (
     <form {...form} className="flex flex-col gap-4">
+      {next ? <input type="hidden" name="next" value={next} /> : null}
       {state.error ? (
         <Alert tone="danger" role="alert" id="form-error">
           {state.error}

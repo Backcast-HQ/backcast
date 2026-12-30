@@ -8,8 +8,8 @@ import { confirmations, getAuth, passwordResets } from "../../../lib/auth.ts";
 import { PASSWORD_PROBLEMS, safeNext } from "../../../lib/auth-messages.ts";
 import { afterSignIn } from "../../../lib/handoff.ts";
 import { beginAttempt } from "../../../lib/sign-in-attempt.ts";
+import { signInAfterReset } from "../../../lib/after-reset.ts";
 import { refuseElsewhere } from "../../../lib/sign-in-request.ts";
-import { sharedUrl } from "../../../lib/workspace-hosts.ts";
 import type { ResetState } from "../reset-password/actions.ts";
 
 export interface ConfirmState extends ActionResult {
@@ -68,7 +68,7 @@ export async function setOwnPassword(_prev: ResetState, form: FormData): Promise
   const keep = new Set(form.getAll("keep").map(text));
   const password = text(form.get("password"));
   const done = await passwordResets().reset(reset, password, keep, await headers());
-  if (done.ok) redirect(sharedUrl("/sign-in?reset=1"));
+  if (done.ok) redirect(await signInAfterReset());
   if (done.reason === "expired") return { expired: true };
   return { error: PASSWORD_PROBLEMS[done.reason], field: "password" };
 }

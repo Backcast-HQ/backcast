@@ -56,6 +56,38 @@ describe.runIf(adminUrl)("first sign-up", () => {
     expect(codes).toHaveLength(0);
   });
 
+  it("makes the user and the password together, so nobody sees one without the other", async () => {
+    // Whose an account is (ADR 0064, 0065) is told by its ways in: one half made would look like nobody's.
+    await admin.query("delete from users");
+    const p = processes[0];
+    if (!p) throw new Error("no auth server");
+    const setupCode = await p.newSetupCode();
+    const held = new pg.Client({ connectionString: db.url });
+    await held.connect();
+    try {
+      // The password can't be written until this lets go.
+      await held.query("begin");
+      await held.query("lock table accounts in share mode");
+      const body = { name: "Ada", email: "ada@example.com", password: PASSWORD };
+      const signUp = p.signUpWithPassword(body, new Headers(), { setupCode: setupCode ?? "" });
+      for (;;) {
+        const { rowCount } = await admin.query(
+          `select 1 from pg_stat_activity where datname = current_database()
+             and wait_event_type = 'Lock' and query ilike '%accounts%'`,
+        );
+        if (rowCount) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      expect((await admin.query("select 1 from users")).rowCount).toBe(0);
+      await held.query("commit");
+      await signUp;
+      expect((await admin.query("select 1 from users")).rowCount).toBe(1);
+      expect((await admin.query("select 1 from accounts")).rowCount).toBe(1);
+    } finally {
+      await held.end();
+    }
+  });
+
   it("refuses a sign-up that doesn't hold the lock", async () => {
     await admin.query("delete from users");
     const p = processes[0];

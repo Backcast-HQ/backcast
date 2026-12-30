@@ -1,6 +1,7 @@
 "use server";
 
 import type { ActionResult } from "../../../lib/action-result.ts";
+import { keepForAfterReset } from "../../../lib/after-reset.ts";
 import { EmailField } from "../../../lib/email-field.ts";
 import { askForPasswordReset } from "../../../lib/password-reset.ts";
 import { refuseElsewhere, requestClient, tooMany } from "../../../lib/sign-in-request.ts";
@@ -22,6 +23,7 @@ export async function forgotPassword(_prev: ForgotState, form: FormData): Promis
   const result = await askForPasswordReset(parsed.data, await requestClient());
   switch (result.answer) {
     case "asked":
+      await keepForAfterReset(form.get("next"));
       return { asked: parsed.data };
     case "limited":
       return {
