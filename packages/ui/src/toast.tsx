@@ -44,9 +44,9 @@ function toastHost(): HTMLElement {
 
 /**
  * Says what became of something a person did (docs/ui.md, "Telling people what happened"). A
- * success goes by itself, held while the pointer or keyboard focus is on it; an error stays until
- * it's closed. Up to three show at once. Each is read out once, through a polite live region that's
- * always on the page.
+ * success goes by itself, held once the pointer moves onto it or keyboard focus is on it; an error
+ * stays until it's closed. Up to three show at once. Each is read out once, through a polite live
+ * region that's always on the page.
  *
  * The toasts are in an element of their own at the end of the page. It moves into a modal dialog
  * while one is open, over it and usable, and back out as it closes. It sits at the foot of the
@@ -155,7 +155,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <div
       data-toast-list
       data-side={side}
-      onPointerEnter={() => setHeld(true)}
+      // Moved onto it, not `pointerenter`: a toast that comes up under a still pointer would be held
+      // for good, over whatever is behind it.
+      onPointerMove={() => setHeld(true)}
       onPointerLeave={(e) => setHeld(e.currentTarget.contains(document.activeElement))}
       onFocus={(e) => {
         setHeld(true);
