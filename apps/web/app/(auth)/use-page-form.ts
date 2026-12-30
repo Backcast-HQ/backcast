@@ -1,5 +1,6 @@
 "use client";
 
+import { focusProblem } from "@backcast/ui";
 import {
   startTransition,
   useActionState,
@@ -36,6 +37,9 @@ export function usePageForm<S extends ActionResult>(
     if (!state.error) return;
     const boxes = ref.current?.querySelectorAll<HTMLInputElement>('input[type="password"]') ?? [];
     for (const box of boxes) box.value = "";
+    // The button does this for an answer that comes while the page is open. One posted before the
+    // script had loaded comes back as a new page, where nothing has focus yet.
+    if (ref.current) focusProblem(ref.current);
   }, [state]);
   return {
     state,

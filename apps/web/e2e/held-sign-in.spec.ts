@@ -77,6 +77,26 @@ test("the password once, and both ways work from then on", async ({ page }, info
   await signInWith(page, person.email, PASSWORD);
 });
 
+test("a wrong password sent before the page's script loads still comes back to its box", async ({
+  page,
+}, info) => {
+  person = await makePerson(info.project.name, "early");
+  await agreeAs(page, person.email);
+  await continueWith(page, "Google");
+  await expect(page).toHaveURL(/\/sign-in\/account$/);
+  // The same page again, on a connection so slow its scripts never come.
+  const scripts = /\/_next\/static\/.*\.js/;
+  await page.route(scripts, (route) => route.abort());
+  await page.reload();
+  await page.getByLabel("Password").fill("not the password");
+  const posted = page.waitForRequest((r) => r.method() === "POST" && r.isNavigationRequest());
+  await page.unroute(scripts);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await posted;
+  await expect(page.locator("#password-error")).toContainText("not this account's password");
+  await expect(page.getByLabel("Password")).toBeFocused();
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`without the password, the account is its address's owner's, in ${theme}`, async ({
     page,
