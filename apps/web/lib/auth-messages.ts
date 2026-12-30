@@ -122,15 +122,6 @@ export function signInUrl(next: unknown): string {
 }
 
 /**
- * Where an emailed confirmation link lands once it has confirmed the address: sign-in, which says
- * so and then goes on to `next`. A link that didn't work lands here too, with `error` added.
- */
-export function confirmedUrl(next: unknown): string {
-  const url = signInUrl(next);
-  return `${url}${url.includes("?") ? "&" : "?"}confirmed=1`;
-}
-
-/**
  * What to say when Google or Microsoft sign-in comes back refused: Better Auth adds an `error` code
  * to the sign-in page's address. Null when there's none.
  */
@@ -147,10 +138,6 @@ export function socialErrorMessage(code: unknown): string | null {
     return "Your organization's sign-in didn't work. Start again from here, or ask whoever runs it to check your access.";
   }
   if (code === "access_denied") return "Sign-in was canceled.";
-  // From an emailed confirmation link (BACKCAST_EMAIL_VERIFICATION) that didn't work.
-  if (code === "TOKEN_EXPIRED" || code === "INVALID_TOKEN" || code === "USER_NOT_FOUND") {
-    return "That confirmation link has expired or isn't valid. Sign in with your password and we'll send a new one.";
-  }
   if (code.startsWith("state_") || code === "please_restart_the_process") {
     return "That sign-in took too long or was interrupted. Try again.";
   }

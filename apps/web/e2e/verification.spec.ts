@@ -1,6 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addVerifyInvitation, removeVerifyFixture, verifyFixture } from "./cleanup.ts";
-import { clearMailTo, expectAccessible, lastMailTo, mailFilesTo, screenshot } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { addVerifyInvitation, removeVerifyFixture, systemQuery, verifyFixture } from "./cleanup.ts";
+import { test } from "./sign-in-fixtures.ts";
+import {
+  clearMailTo,
+  expectAccessible,
+  expectNoPolicyViolations,
+  lastMailTo,
+  mailFilesTo,
+  screenshot,
+} from "./support.ts";
 
 // Email verification for password sign-up (BACKCAST_EMAIL_VERIFICATION=on). Runs only in the
 // verify-* projects, against an app started with the setting on (E2E_EMAIL_VERIFICATION=on): the
@@ -8,6 +16,15 @@ import { clearMailTo, expectAccessible, lastMailTo, mailFilesTo, screenshot } fr
 // the e2e database already has its first account.
 
 const PASSWORD = "e2e-only-verify-password";
+const OWNERS = "e2e-only-owners-password";
+
+const confirmed = async (email: string) =>
+  (
+    await systemQuery<{ yes: boolean }>(
+      "select email_verified as yes from users where email = $1",
+      [email],
+    )
+  ).rows[0]?.yes;
 
 test.beforeEach(() => {
   clearMailTo(verifyFixture(test.info().project.name).email);
@@ -20,7 +37,7 @@ test.afterEach(async () => {
 /** The confirmation link in the newest email to `to`. */
 async function confirmationLink(to: string): Promise<string> {
   const raw = await lastMailTo(to);
-  const match = /https?:\/\/[^\s"<>]+\/api\/auth\/verify-email\?[^\s"<>]+/.exec(raw);
+  const match = /https?:\/\/[^\s"<>]+\/confirm-address\?[^\s"<>]+#[^\s"<>]+/.exec(raw);
   if (!match) throw new Error(`no confirmation link in the email to ${to}`);
   return match[0].replace(/&amp;/g, "&");
 }
@@ -64,28 +81,83 @@ test("a password sign-up confirms its address before it can sign in", async ({ p
   await screenshot(page, info, "sign-in-unconfirmed");
   await expect.poll(() => mailFilesTo(email).length).toBe(2);
 
-  // A link that's been tampered with says so, and confirms nothing.
-  const forged = new URL(await confirmationLink(email));
-  forged.searchParams.set("token", `${forged.searchParams.get("token") ?? ""}x`);
-  await page.goto(forged.toString());
-  await expect(page.locator("#social-error")).toHaveText(/^That confirmation link has expired/);
+  // A link that's been tampered with is good for nothing.
+  await page.goto(`${await confirmationLink(email)}x`);
+  await expect(
+    page.getByRole("heading", { name: "There's nothing to confirm with this link" }),
+  ).toBeFocused();
   await expectAccessible(page);
-  await screenshot(page, info, "sign-in-bad-link");
+  await screenshot(page, info, "confirm-address-bad-link");
 
-  // The real link confirms the address and lands on sign-in, which says so. It signs nobody in.
-  await page.goto(await confirmationLink(email));
-  await expect(page.locator("#confirmed")).toHaveText(/^Your email address is confirmed\./);
-  await expect(page.locator("#social-error")).toHaveCount(0);
-  const cookies = await page.context().cookies();
-  expect(cookies.some((c) => c.name.endsWith("session_token") && c.value !== "")).toBe(false);
+  // The real one opens a page and changes nothing, however often a mail scanner opens it.
+  const link = await confirmationLink(email);
+  for (let i = 0; i < 2; i++) {
+    // The same address but for its fragment isn't loaded again by itself.
+    await page.goto("about:blank");
+    const opened = await page.goto(link);
+    expect(opened?.headers()).toMatchObject({
+      "referrer-policy": "no-referrer",
+      "cache-control": expect.stringContaining("no-store"),
+    });
+    await expect(
+      page.getByText(/^Someone, hopefully you, made a Backcast account for/),
+    ).toBeVisible();
+    await expect.poll(() => new URL(page.url()).hash).toBe("");
+  }
+  expect(await confirmed(email)).toBe(false);
   await expectAccessible(page);
-  await screenshot(page, info, "sign-in-confirmed");
+  await screenshot(page, info, "confirm-address");
 
-  // The password now works, from right there, and goes back to the invitation.
+  await page.getByLabel("Password").fill("not the password");
+  await page.getByRole("button", { name: "Confirm and sign in" }).click();
+  await expect(page.locator("#form-error")).toHaveText("That's not this account's password.");
+  await expect(page.getByLabel("Password")).toBeFocused();
+  expect(await confirmed(email)).toBe(false);
+
+  // The password beside it confirms the address, signs in, and goes back to the invitation.
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Confirm and sign in" }).click();
+  await expect(page).toHaveURL(new RegExp(`${invite}$`));
+  await expect(page.getByRole("button", { name: /^Join/ })).toBeVisible();
+  await expectNoPolicyViolations(page);
+  expect(await confirmed(email)).toBe(true);
+
+  await page.context().clearCookies();
+  await page.goto(link);
+  await expect(page.getByTestId("dead-link")).toBeVisible();
+});
+
+test("someone else's account at your address is yours to have, never theirs by your click", async ({
+  page,
+}, info) => {
+  const project = info.project.name;
+  const token = await addVerifyInvitation(project);
+  test.skip(token === null, "needs DATABASE_SYSTEM_URL to make the invitation");
+  const { email } = verifyFixture(project);
+  // Whoever sent the invitation has its link, and signs up with it themselves.
+  await page.goto(`/sign-up?next=${encodeURIComponent(`/invite/${token}`)}`);
+  await page.getByLabel("Your name").fill("Not Them");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(new RegExp(`${invite}$`));
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByTestId("check-email")).toBeVisible();
+
+  // The address's owner opens what landed in their inbox. Still nothing's confirmed.
+  await page.goto(await confirmationLink(email));
+  await page.getByRole("button", { name: /^I didn't make this account/ }).click();
+  await expect(page.getByRole("heading", { name: "The account is yours to have" })).toBeFocused();
+  expect(await confirmed(email)).toBe(false);
+  await expectAccessible(page);
+  await screenshot(page, info, "confirm-address-not-mine");
+  await page.getByLabel("New password").fill(OWNERS);
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.locator("#new-password")).toBeVisible();
+  expect(await confirmed(email)).toBe(true);
+
+  await signIn(page, `/invite/${token}`, email);
+  await expect(page.locator("#form-error")).toContainText("don't match an account");
+  await page.getByLabel("Password").fill(OWNERS);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Join/ })).toBeVisible();
 });
 
@@ -112,7 +184,10 @@ test("a sign-up for an address that has an account looks the same, and mails not
   await page.waitForTimeout(1_500);
   expect(mailFilesTo(email)).toHaveLength(1);
   await page.goto(await confirmationLink(email));
-  await expect(page.locator("#confirmed")).toBeVisible();
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Confirm and sign in" }).click();
+  await expect(page.getByRole("button", { name: /^Join/ })).toBeVisible();
+  await page.context().clearCookies();
   await signUp();
   await page.waitForTimeout(1_500);
   expect(mailFilesTo(email)).toHaveLength(1);

@@ -40,16 +40,16 @@ import {
 // (Better Auth at /api, the query API at /v1, the MCP server at /mcp: they answer for themselves,
 // with API keys or their own errors). The proxy passes them straight on.
 const OPEN =
-  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|invite|mcp|r|unsubscribe)(?:\/|$)|api\/|v1\/)/;
+  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|confirm-address|invite|mcp|r|unsubscribe)(?:\/|$)|api\/|v1\/)/;
 // With workspace subdomains, what only the shared host serves: the open paths above, and the
 // workspace list's own pages. A workspace's host sends them there.
 const SHARED_ONLY =
-  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
+  /^\/(?:(?:sign-in|sign-up|forgot-password|reset-password|confirm-address|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
 // The assistant's API, which a workspace's pages call from the browser. Its own host answers it: a
 // call sent on to the shared host comes from another site, and is refused.
 const ASSISTANT = /^\/api\/assistant(?:\/|$)/;
 // What an email about signing in opens (ADR 0065).
-const EMAILED_LINK = /^\/(?:reset-password|sign-in\/account\/link)(?:\/|$)/;
+const EMAILED_LINK = /^\/(?:reset-password|confirm-address|sign-in\/account\/link)(?:\/|$)/;
 // Asking for one, and a Google or Microsoft sign-in that has to wait: no secret in their address.
 const SIGN_IN_STEP = /^\/(?:forgot-password|sign-in\/account)(?:\/|$)/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;

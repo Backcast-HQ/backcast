@@ -15,7 +15,7 @@ import { SocialButtons } from "../social-buttons.tsx";
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next, error, confirmed, password, reset } = await searchParams;
+  const { next, error, password, reset } = await searchParams;
   const target = safeNext(next);
   const user = await currentUser();
   if (user) {
@@ -26,8 +26,6 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const refused = socialErrorMessage(error);
   // Sent here to use the account itself, not its organization's sign-in (/auth/sso/refused).
   const emailFirst = ssoOn() && password !== "1";
-  // From an emailed confirmation link that worked (BACKCAST_EMAIL_VERIFICATION).
-  const justConfirmed = !refused && confirmed === "1";
   const back = target === "/" ? {} : { next: target };
   return (
     <>
@@ -41,11 +39,6 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
         {!refused && reset === "1" ? (
           <p role="status" id="new-password" className="text-sm">
             Your new password is set. Sign in with it to continue.
-          </p>
-        ) : null}
-        {justConfirmed ? (
-          <p role="status" id="confirmed" className="text-sm">
-            Your email address is confirmed. Sign in with your password to continue.
           </p>
         ) : null}
         <SocialButtons

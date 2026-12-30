@@ -19,6 +19,12 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   // A new password, for someone signed out.
   "app/(auth)/forgot-password/actions.ts": ["forgotPassword"],
   "app/(auth)/reset-password/actions.ts": ["openReset", "resetPassword"],
+  "app/(auth)/confirm-address/actions.ts": [
+    "openConfirmation",
+    "confirmAddress",
+    "openDisowned",
+    "setOwnPassword",
+  ],
   // Signing in with Google or Microsoft to an account that's there already.
   "app/(auth)/sign-in/account/actions.ts": [
     "heldWithPassword",

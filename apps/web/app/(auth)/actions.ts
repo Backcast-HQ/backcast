@@ -11,7 +11,6 @@ import {
 } from "../../lib/auth.ts";
 import {
   authErrorMessage,
-  confirmedUrl,
   safeNext,
   SETUP_CODE_MISSING,
   SETUP_CODE_WRONG,
@@ -75,11 +74,9 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   if ("refused" in attempt) return { error: attempt.refused, email };
   const next = safeNext(form.get("next"));
   try {
-    // With verification on, an unconfirmed account's sign-in mails a fresh link, which lands back
-    // here on its way to `next`. Unused otherwise: this action does its own redirect.
-    const body = emailVerificationRequired()
-      ? { ...parsed.data, callbackURL: confirmedUrl(next) }
-      : parsed.data;
+    // With verification on, an unconfirmed account's sign-in mails a fresh link, whose page goes on to
+    // `next`. Unused otherwise: this action does its own redirect.
+    const body = emailVerificationRequired() ? { ...parsed.data, callbackURL: next } : parsed.data;
     await getAuth().api.signInEmail({ body, headers: await headers() });
   } catch (error) {
     const refused = await attempt.failed(signInFailed(error));
@@ -150,9 +147,8 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
     // Signs the new account in, too, unless the address must be confirmed first. After the first
     // account, only an invitation's link lets someone in: its token rides along in `next`.
     const invitationToken = INVITE_PATH.exec(next)?.[1];
-    // The emailed link lands on sign-in, which says the address is confirmed, goes on to `next`
-    // once they sign in, and says why when the link has expired.
-    const body = verify ? { ...parsed.data, callbackURL: confirmedUrl(next) } : parsed.data;
+    // The emailed link opens a page that asks for this password again, and goes on to `next`.
+    const body = verify ? { ...parsed.data, callbackURL: next } : parsed.data;
     // The sign-up rule is asked before the address is looked up, so a refusal (the same answer
     // with verification on or off) says nothing about whether the address has an account. The
     // first account brings the setup code the web app printed to its log.

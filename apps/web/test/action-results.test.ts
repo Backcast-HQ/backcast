@@ -171,7 +171,17 @@ const ELSEWHERE: Record<string, string[]> = {
       "endOperateAsAction",
     ],
   "signed out: the page that asked says what comes next, the same for every address, or goes on to signing in":
-    ["forgotPassword", "openReset", "resetPassword", "mailLink", "followLink"],
+    [
+      "forgotPassword",
+      "openReset",
+      "resetPassword",
+      "mailLink",
+      "followLink",
+      "openConfirmation",
+      "confirmAddress",
+      "openDisowned",
+      "setOwnPassword",
+    ],
   "signs in, on to a page that says so in a toast (sign-in-news.tsx)": [
     "heldWithPassword",
     "heldAsOwner",
@@ -198,6 +208,8 @@ const RUNS_ITSELF: Record<string, string> = {
     "signed out: success goes on to the page that asked for the link",
   "app/(auth)/use-page-form.ts": "the hook for a signed-out page's forms, which have no toasts",
   "app/(auth)/forgot-password/forgot-form.tsx": "signed out: the page answers in place of the form",
+  "app/(auth)/confirm-address/confirm-form.tsx":
+    "signed out: the form shows its error, and success goes on, signed in",
   "app/(auth)/reset-password/reset-form.tsx":
     "signed out: the form shows its error, and success goes on to signing in, which says so",
 };

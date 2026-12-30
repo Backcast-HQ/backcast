@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Send = (message: { to: string; name: string; url: string }) => Promise<void>;
-const authConfigs: { emailVerification?: { send: Send; expiresIn?: number } }[] = [];
+const authConfigs: { emailVerification?: { send: Send; expiresIn?: number; page?: string } }[] = [];
 const sendEmail =
   vi.fn<(message: { to: string; subject: string; text: string }) => Promise<void>>();
 
@@ -58,6 +58,8 @@ describe("BACKCAST_EMAIL_VERIFICATION", () => {
     vi.stubEnv("BACKCAST_EMAIL_VERIFICATION", "on");
     const config = await verification();
     expect(config?.expiresIn).toBe(24 * 60 * 60);
+    // The page that asks for the password: a click alone confirms nothing (ADR 0065).
+    expect(config?.page).toBe("/confirm-address");
     const url = "http://localhost:3000/api/auth/verify-email?token=t&callbackURL=%2Fsign-in";
     // It doesn't wait for SMTP, so a sign-up that mails takes as long as one that doesn't.
     let release = () => {};
