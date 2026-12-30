@@ -32,6 +32,14 @@ if [ -z "${AUTH_SECRET:-}" ]; then
   echo "AUTH_SECRET=$AUTH_SECRET" >> "$SECRETS"
 fi
 
+# docker exec backcast backcast-quickstart reset-password <email>: a link that sets a new password,
+# as `backcast reset-password` makes in the other image.
+if [ "${1:-}" = reset-password ]; then
+  shift
+  DATABASE_SYSTEM_URL="postgres://backcast_system:$SYSTEM_PASSWORD@127.0.0.1:5432/backcast" \
+    exec node reset-password.mjs "$@"
+fi
+
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
   printf '%s' "$OWNER_PASSWORD" > "$DATA/.pwfile"
   initdb -D "$PGDATA" -U backcast_owner --pwfile="$DATA/.pwfile" -E UTF8 --locale=C.UTF-8 \
