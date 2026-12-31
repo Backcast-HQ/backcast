@@ -8,6 +8,8 @@ import { DeletionScheduled } from "../../../../components/deletion-scheduled.tsx
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
 import { UpdateBanner } from "../../../../components/update-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
+import { FeedbackLink } from "../../../../components/feedback-link.tsx";
+import { hostTakesFeedback, offersFeedback } from "../../../../lib/feedback.ts";
 import { isClient } from "../../../../lib/clients.ts";
 import { getDb } from "../../../../lib/db.ts";
 import { clientFrame } from "../../../../lib/frame.ts";
@@ -81,6 +83,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     ctx.user.own ? walkthroughSeen(getDb().tenant, ctx.user.id) : true,
     client ? clientFrame(workspace.id, workspace.slug) : null,
   ]);
+  const feedback = await offersFeedback(ctx);
   return (
     <SignedInShell
       nav={workspaceNav(workspace.slug, links, workspace.role)}
@@ -98,6 +101,16 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
               firstVisit: !seen,
             },
           })}
+      {...(feedback
+        ? {
+            feedback: (
+              <FeedbackLink
+                slug={workspace.slug}
+                ask={hostTakesFeedback() ? workspacePath(workspace.slug, "/send-feedback") : null}
+              />
+            ),
+          }
+        : {})}
       context={
         <WorkspaceSwitcher
           workspace={workspace}

@@ -585,6 +585,19 @@ export interface HostLink {
   icon?: HostLinkIcon;
 }
 
+/** Where someone was when they chose Send feedback. Never a query string, a value or a name. */
+export interface FeedbackContext {
+  /** The page's path inside the workspace, such as `/b/<brand id>/reports`; `/` for its first page. */
+  page: string;
+  brandId?: string;
+  reportId?: string;
+  /** The running release, `0.24.0`, or `dev`. */
+  appVersion: string;
+}
+
+/** How long the `feedback` service has to answer. */
+export const FEEDBACK_TIMEOUT_MS = 2000;
+
 /** A host's answer on adding a brand: allowed, or refused with a reason and, if any, a way on. */
 export type BrandAllowance = { ok: true } | { ok: false; reason: string; action?: HostLink };
 
@@ -715,6 +728,19 @@ export interface HostServices {
     workspace: HostWorkspace,
     role: MembershipRole,
   ) => readonly HostLink[] | Promise<readonly HostLink[]>;
+  /**
+   * The host's own page for feedback, for the menu's Send feedback: a path on the current host or an
+   * http(s) URL. Asked when someone chooses it, not on each page, and opened in a new tab. Without the
+   * service that link goes to a public issue on GitHub, with nothing filled in. Never asked for a
+   * client, in an operate-as session or on a custom domain, where the menu has no such link. The page
+   * is as the browser said: check the ids before showing anything by them. A thrown error, no answer
+   * within `FEEDBACK_TIMEOUT_MS` or an unsafe link says it can't be sent right now.
+   */
+  feedback?: (
+    workspace: HostWorkspace,
+    member: { userId: string; role: MembershipRole },
+    context: FeedbackContext,
+  ) => { href: string } | Promise<{ href: string }>;
   /**
    * Whether members may change anything in the workspace. Read only: pages and the read API work,
    * every change (server actions, API writes, a sync someone starts) is refused with the message,

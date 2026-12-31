@@ -44,6 +44,7 @@ checked, locked, counted or shown.
 | `brandAllowance` (1)            | When a brand is added, in its transaction, under a lock.                 | Fails closed: the brand isn't added.                                                                   |
 | `workspaceAccess` (1)           | Once per request for the workspace being viewed.                         | Fails open: the workspace stays fully usable, and the error is logged.                                 |
 | `workspaceLinks` (1)            | On each page of the workspace.                                           | No host links show, and the error is logged.                                                           |
+| `feedback` (5)                  | When someone chooses Send feedback, not on each page.                    | The tab says it can't be sent right now, and the error is logged.                                      |
 | `auditLog` (2)                  | Before a change's transaction, once a minute per workspace.              | The last answer stands in, or yes with none; the change always goes ahead ([0061](0061-audit-log.md)). |
 | `syncConcurrency` (3)           | Worker: per workspace on each dispatch. Web: when someone starts a sync. | Two syncs at once, the default, and the error is logged ([0008](0008-jobs.md)).                        |
 | `GET /api/auth/get-session` (1) | By a host's own pages on the shared host.                                | Not a service: a core endpoint that stays enabled (below).                                             |
@@ -77,6 +78,11 @@ checked, locked, counted or shown.
 
 (4) Added after identity providers, [ADR 0064](0064-saml-sign-in.md), whose sessions `get-session`
 doesn't know.
+
+(5) Its own page, not a form in the core: a host's page already knows who's signed in
+(`GET /api/signed-in`) and what it may ask them. Over 2 seconds (`FEEDBACK_TIMEOUT_MS`) or an unsafe
+link is a failure. It never falls back to the public issue a self-hosted install links to: that would
+send a host's customer, and what they write, somewhere public.
 
 **What breaks a service.** Each of these is a breaking change:
 

@@ -90,6 +90,14 @@ export function e2ePlugins(
           workspace.slug.startsWith(E2E_HOST_LINKS_PREFIX) || workspace.slug === E2E_SSO_SLUG
             ? E2E_HOST_LINKS
             : [],
+        // It fails for one, to see what's said.
+        feedback: (workspace, { role }, context) => {
+          if (workspace.slug.includes("nofeedback")) throw new Error("no feedback here");
+          const query = new URLSearchParams({ workspace: workspace.slug, role, ...context });
+          return {
+            href: `${env.BACKCAST_BASE_URL ?? "http://localhost:3000"}/geo/feedback?${query.toString()}`,
+          };
+        },
         memberScopes: (workspace) =>
           workspace.slug.startsWith(E2E_SCOPES_PREFIX) ||
           workspace.slug.startsWith(E2E_FRAME_PREFIX),

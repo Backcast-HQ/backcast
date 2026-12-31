@@ -1,5 +1,6 @@
 import { Icon } from "@backcast/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { signOut } from "../app/(auth)/actions.ts";
 import type { SignedInUser } from "../lib/session.ts";
 import { sharedUrl } from "../lib/workspace-hosts.ts";
@@ -7,10 +8,10 @@ import { WalkthroughButton } from "./walkthrough.tsx";
 
 /**
  * Who is signed in, their account (never for staff looking on as them), the way back into the
- * walkthrough (in a workspace), and the way out. Signing
+ * walkthrough and to send feedback (in a workspace), and the way out. Signing
  * out is a form, so it works without JavaScript.
  */
-export function AccountMenu({ user }: { user: SignedInUser }) {
+export function AccountMenu({ user, feedback }: { user: SignedInUser; feedback?: ReactNode }) {
   return (
     <div className="flex flex-col gap-1 border-t border-border pt-3">
       <div className="flex min-w-0 flex-col px-2.5 pb-1">
@@ -27,6 +28,7 @@ export function AccountMenu({ user }: { user: SignedInUser }) {
         </Link>
       ) : null}
       <WalkthroughButton />
+      {feedback}
       <form action={signOut}>
         <button
           type="submit"
