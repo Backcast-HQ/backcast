@@ -1,5 +1,28 @@
 # @backcast/plugin-api
 
+## 0.24.0
+
+### Minor Changes
+
+- 649e5c1: **Send feedback** is in every workspace's menu. On a self-hosted install it opens a new issue on
+  GitHub, with nothing filled in. A host can take it on a page of its own with the `feedback` service,
+  which is told the page, brand, report and release the person was on, and nothing else.
+- 43c7476: A host's own pages on the shared host can ask `GET /api/signed-in` who is signed in. Unlike Better
+  Auth's `get-session`, it knows someone their organization's identity provider signed in, and says which
+  workspace that sign-in opens. A provider's sign-in also comes back to such a page when it began there.
+
+### Patch Changes
+
+- Updated dependencies [779be2e]
+- Updated dependencies [b1ab2a7]
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+- Updated dependencies [96feb00]
+  - @backcast/auth@0.24.0
+  - @backcast/db@0.24.0
+  - @backcast/semantic@0.24.0
+  - @backcast/branding@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes

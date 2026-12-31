@@ -1,5 +1,116 @@
 # @backcast/web
 
+## 0.24.0
+
+### Minor Changes
+
+- 649e5c1: **Send feedback** is in every workspace's menu. On a self-hosted install it opens a new issue on
+  GitHub, with nothing filled in. A host can take it on a page of its own with the `feedback` service,
+  which is told the page, brand, report and release the person was on, and nothing else.
+- 43c7476: A host's own pages on the shared host can ask `GET /api/signed-in` who is signed in. Unlike Better
+  Auth's `get-session`, it knows someone their organization's identity provider signed in, and says which
+  workspace that sign-in opens. A provider's sign-in also comes back to such a page when it began there.
+- 779be2e: Continue with Google or Microsoft recognizes someone who already has an account (ADR 0065). Where the
+  account's address was never confirmed, a page asks for its password once, and both ways work from then
+  on. Someone who doesn't remember it goes on without: the account becomes theirs, and the old password
+  stops working. Where Microsoft hasn't checked whose the address is, the page asks for the password or
+  mails a link, and says the same whether or not there's an account.
+- 04613b3: With `BACKCAST_EMAIL_VERIFICATION=on`, the link in the email opens a page that asks for the account's
+  password, which confirms the address and signs in (ADR 0065). Opening the link alone confirms nothing.
+  Someone who didn't make the account can set a password of their own there instead, which ends the one it
+  was made with.
+- 2402471: **Forgot your password?** on the sign-in page mails a link that sets a new one (ADR 0065). It gives one
+  answer for every address, whether or not it has an account. An account whose address was never
+  confirmed becomes its address's owner's: its API keys and share links are listed, to keep the ones
+  they know. Someone is told by email when how they sign in changes. Without email, `backcast
+reset-password <email>` on the server prints a link.
+- 1e53453: **Your account**, at the foot of the menu, lists the ways someone signs in: their password, Google and
+  Microsoft (ADR 0065). They can add one, change or remove it, but never the last that works. Changing a
+  password asks for the current one, and signs them out everywhere else.
+
+### Patch Changes
+
+- 6438b98: A metric's acronyms keep their capitals in a sentence: a target reads "Stay above 1.40× ad conversion
+  ROAS from Meta Ads", where it said "roas". So do names such as ThruPlay and Google Ads.
+- de24804: On the pages for signing in and setting a password, a refused form sent before the page had finished
+  loading now comes back with the cursor in the field to correct.
+- f8d3348: The sign-in page marks the button used last in this browser. Only which button is kept, and only in the
+  browser (ADR 0065).
+- 6b704a6: A made-up word in an address, such as `?oauth=constructor`, no longer breaks the pages that connect a
+  platform.
+- 9834cbf: Someone whose organization's sign-in asks them to sign in to their own account first, and who forgot its
+  password or never made it, can set a new one from that page and is brought back to their organization's
+  sign-in after (ADR 0064, 0065). A new password also ends an identity provider's answer that hasn't been
+  used yet.
+- 0992fff: The server side of asking for a new password, and the emails about how someone signs in (ADR 0065).
+  Every address gets one answer, before anything is looked up. A change to how someone signs in is written to their workspaces' audit logs, where a host keeps
+  one.
+- 0cd5ee7: A message that comes up under a pointer that isn't moving now closes by itself. It used to stay, over
+  whatever button was behind it, until the pointer moved away.
+- Updated dependencies [6438b98]
+- Updated dependencies [649e5c1]
+- Updated dependencies [43c7476]
+- Updated dependencies [779be2e]
+- Updated dependencies [b1ab2a7]
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+- Updated dependencies [96feb00]
+- Updated dependencies [0cd5ee7]
+  - @backcast/report-run@0.24.0
+  - @backcast/plugin-api@0.24.0
+  - @backcast/auth@0.24.0
+  - @backcast/db@0.24.0
+  - @backcast/ui@0.24.0
+  - @backcast/plugins@0.24.0
+  - @backcast/demo@0.24.0
+  - @backcast/goals@0.24.0
+  - @backcast/semantic@0.24.0
+  - @backcast/warehouse@0.24.0
+  - @backcast/connector-facebook-pages@0.24.0
+  - @backcast/connector-ga4@0.24.0
+  - @backcast/connector-gsc@0.24.0
+  - @backcast/connector-hubspot@0.24.0
+  - @backcast/connector-instagram@0.24.0
+  - @backcast/connector-klaviyo@0.24.0
+  - @backcast/connector-linkedin-pages@0.24.0
+  - @backcast/connector-mailchimp@0.24.0
+  - @backcast/connector-merchant-center@0.24.0
+  - @backcast/connector-pinterest@0.24.0
+  - @backcast/connector-tiktok@0.24.0
+  - @backcast/connector-youtube@0.24.0
+  - @backcast/ai@0.24.0
+  - @backcast/branding@0.24.0
+  - @backcast/connectors-sdk@0.24.0
+  - @backcast/connector-adroll@0.24.0
+  - @backcast/connector-amazon-ads@0.24.0
+  - @backcast/connector-attentive@0.24.0
+  - @backcast/connector-callrail@0.24.0
+  - @backcast/connector-choozle@0.24.0
+  - @backcast/connector-criteo@0.24.0
+  - @backcast/connector-csv@0.24.0
+  - @backcast/connector-google-ads@0.24.0
+  - @backcast/connector-http@0.24.0
+  - @backcast/connector-impact@0.24.0
+  - @backcast/connector-judge-me@0.24.0
+  - @backcast/connector-linkedin-ads@0.24.0
+  - @backcast/connector-meta-ads@0.24.0
+  - @backcast/connector-microsoft-ads@0.24.0
+  - @backcast/connector-mntn@0.24.0
+  - @backcast/connector-okendo@0.24.0
+  - @backcast/connector-omnisend@0.24.0
+  - @backcast/connector-pinterest-ads@0.24.0
+  - @backcast/connector-recharge@0.24.0
+  - @backcast/connector-reddit-ads@0.24.0
+  - @backcast/connector-semrush@0.24.0
+  - @backcast/connector-sheets@0.24.0
+  - @backcast/connector-shopify@0.24.0
+  - @backcast/connector-skio@0.24.0
+  - @backcast/connector-snapchat-ads@0.24.0
+  - @backcast/connector-tiktok-ads@0.24.0
+  - @backcast/connector-yotpo@0.24.0
+  - @backcast/core@0.24.0
+  - @backcast/reporting@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes

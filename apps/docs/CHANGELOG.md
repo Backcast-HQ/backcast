@@ -1,5 +1,18 @@
 # @backcast/docs
 
+## 0.24.0
+
+### Patch Changes
+
+- a4ceb80: **Sign in, and get back in**: a new page on forgotten passwords, using Google or Microsoft with an account
+  you already have, and **Your account**. Self-hosting covers resetting a password with email and without,
+  and why the first account needs an address that's yours. The all-in-one image has
+  `backcast-quickstart reset-password <email>` (ADR 0065).
+- 9834cbf: Someone whose organization's sign-in asks them to sign in to their own account first, and who forgot its
+  password or never made it, can set a new one from that page and is brought back to their organization's
+  sign-in after (ADR 0064, 0065). A new password also ends an identity provider's answer that hasn't been
+  used yet.
+
 ## 0.23.0
 
 ### Patch Changes

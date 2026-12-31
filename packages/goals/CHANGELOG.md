@@ -1,5 +1,13 @@
 # @backcast/goals
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+  - @backcast/db@0.24.0
+
 ## 0.23.0
 
 ### Patch Changes

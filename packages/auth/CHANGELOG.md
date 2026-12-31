@@ -1,5 +1,28 @@
 # @backcast/auth
 
+## 0.24.0
+
+### Minor Changes
+
+- b1ab2a7: The link that confirms a new account's address can open a page that asks for the account's password
+  (ADR 0065), so a click alone no longer makes a password work on an account the address's owner didn't
+  make. They can set a password of their own instead.
+- 96feb00: A signed-in person can set or change their password, and add or remove Google and Microsoft
+  (ADR 0065): only with a sign-in from the last fifteen minutes, never the last way that works, and
+  ending their other sign-ins when one is changed or removed.
+
+### Patch Changes
+
+- 779be2e: Continue with Google or Microsoft recognizes someone who already has an account (ADR 0065). Where the
+  account's address was never confirmed, a page asks for its password once, and both ways work from then
+  on. Someone who doesn't remember it goes on without: the account becomes theirs, and the old password
+  stops working. Where Microsoft hasn't checked whose the address is, the page asks for the password or
+  mails a link, and says the same whether or not there's an account.
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+  - @backcast/db@0.24.0
+  - @backcast/core@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes
