@@ -1,5 +1,11 @@
 # @backcast/connector-youtube
 
+## 0.24.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.24.0
+
 ## 0.23.0
 
 ### Patch Changes

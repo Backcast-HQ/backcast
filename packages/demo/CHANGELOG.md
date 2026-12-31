@@ -1,5 +1,18 @@
 # @backcast/demo
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+  - @backcast/db@0.24.0
+  - @backcast/goals@0.24.0
+  - @backcast/semantic@0.24.0
+  - @backcast/warehouse@0.24.0
+  - @backcast/connectors-sdk@0.24.0
+  - @backcast/core@0.24.0
+
 ## 0.23.0
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @backcast/reporting
 
+## 0.24.0
+
+### Patch Changes
+
+- @backcast/core@0.24.0
+
 ## 0.23.0
 
 ### Patch Changes

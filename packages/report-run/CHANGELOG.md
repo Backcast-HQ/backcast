@@ -1,5 +1,23 @@
 # @backcast/report-run
 
+## 0.24.0
+
+### Patch Changes
+
+- 6438b98: A metric's acronyms keep their capitals in a sentence: a target reads "Stay above 1.40× ad conversion
+  ROAS from Meta Ads", where it said "roas". So do names such as ThruPlay and Google Ads.
+- Updated dependencies [649e5c1]
+- Updated dependencies [43c7476]
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+  - @backcast/plugin-api@0.24.0
+  - @backcast/db@0.24.0
+  - @backcast/goals@0.24.0
+  - @backcast/semantic@0.24.0
+  - @backcast/ai@0.24.0
+  - @backcast/core@0.24.0
+  - @backcast/reporting@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes

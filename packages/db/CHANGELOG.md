@@ -1,5 +1,22 @@
 # @backcast/db
 
+## 0.24.0
+
+### Patch Changes
+
+- 2402471: **Forgot your password?** on the sign-in page mails a link that sets a new one (ADR 0065). It gives one
+  answer for every address, whether or not it has an account. An account whose address was never
+  confirmed becomes its address's owner's: its API keys and share links are listed, to keep the ones
+  they know. Someone is told by email when how they sign in changes. Without email, `backcast
+reset-password <email>` on the server prints a link.
+- 9834cbf: Someone whose organization's sign-in asks them to sign in to their own account first, and who forgot its
+  password or never made it, can set a new one from that page and is brought back to their organization's
+  sign-in after (ADR 0064, 0065). A new password also ends an identity provider's answer that hasn't been
+  used yet.
+- @backcast/branding@0.24.0
+  - @backcast/core@0.24.0
+  - @backcast/reporting@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes

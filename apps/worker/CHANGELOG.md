@@ -1,5 +1,65 @@
 # @backcast/worker
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [6438b98]
+- Updated dependencies [649e5c1]
+- Updated dependencies [43c7476]
+- Updated dependencies [2402471]
+- Updated dependencies [9834cbf]
+  - @backcast/report-run@0.24.0
+  - @backcast/plugin-api@0.24.0
+  - @backcast/db@0.24.0
+  - @backcast/plugins@0.24.0
+  - @backcast/demo@0.24.0
+  - @backcast/goals@0.24.0
+  - @backcast/semantic@0.24.0
+  - @backcast/warehouse@0.24.0
+  - @backcast/connector-facebook-pages@0.24.0
+  - @backcast/connector-ga4@0.24.0
+  - @backcast/connector-gsc@0.24.0
+  - @backcast/connector-hubspot@0.24.0
+  - @backcast/connector-instagram@0.24.0
+  - @backcast/connector-klaviyo@0.24.0
+  - @backcast/connector-linkedin-pages@0.24.0
+  - @backcast/connector-mailchimp@0.24.0
+  - @backcast/connector-merchant-center@0.24.0
+  - @backcast/connector-pinterest@0.24.0
+  - @backcast/connector-tiktok@0.24.0
+  - @backcast/connector-youtube@0.24.0
+  - @backcast/ai@0.24.0
+  - @backcast/connectors-sdk@0.24.0
+  - @backcast/connector-adroll@0.24.0
+  - @backcast/connector-amazon-ads@0.24.0
+  - @backcast/connector-attentive@0.24.0
+  - @backcast/connector-callrail@0.24.0
+  - @backcast/connector-choozle@0.24.0
+  - @backcast/connector-criteo@0.24.0
+  - @backcast/connector-csv@0.24.0
+  - @backcast/connector-google-ads@0.24.0
+  - @backcast/connector-http@0.24.0
+  - @backcast/connector-impact@0.24.0
+  - @backcast/connector-judge-me@0.24.0
+  - @backcast/connector-linkedin-ads@0.24.0
+  - @backcast/connector-meta-ads@0.24.0
+  - @backcast/connector-microsoft-ads@0.24.0
+  - @backcast/connector-mntn@0.24.0
+  - @backcast/connector-okendo@0.24.0
+  - @backcast/connector-omnisend@0.24.0
+  - @backcast/connector-pinterest-ads@0.24.0
+  - @backcast/connector-recharge@0.24.0
+  - @backcast/connector-reddit-ads@0.24.0
+  - @backcast/connector-semrush@0.24.0
+  - @backcast/connector-sheets@0.24.0
+  - @backcast/connector-shopify@0.24.0
+  - @backcast/connector-skio@0.24.0
+  - @backcast/connector-snapchat-ads@0.24.0
+  - @backcast/connector-tiktok-ads@0.24.0
+  - @backcast/connector-yotpo@0.24.0
+  - @backcast/core@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes
