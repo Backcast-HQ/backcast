@@ -29,41 +29,69 @@ Nothing here yet.
 
 Planned once what's being built ships.
 
-Nothing here yet.
+### Connectors
+
+- [Connect Postscript](https://github.com/Backcast-HQ/backcast/issues/331) · 👍 0\
+  Read Postscript SMS campaigns and automations with sends, clicks, attributed orders and revenue.
 
 ## Later
 
 Wanted, not yet scheduled.
 
-Nothing here yet.
+### Connectors
+
+- [Connect Awin](https://github.com/Backcast-HQ/backcast/issues/337) · 👍 0\
+  Read affiliate results from Awin \(which includes ShareASale\): clicks, transactions, revenue and commissions by publisher.
+- [Connect Shopify Collabs](https://github.com/Backcast-HQ/backcast/issues/338) · 👍 0\
+  Read creator and affiliate results from Shopify Collabs: orders, revenue and commissions by creator.
+- [Connect The Trade Desk](https://github.com/Backcast-HQ/backcast/issues/351) · 👍 0\
+  Read The Trade Desk campaigns and ad groups with spend, impressions, video completions, reach and conversions, across display, streaming TV, audio and digital out-of-home.
+- [Connect StackAdapt](https://github.com/Backcast-HQ/backcast/issues/352) · 👍 0\
+  Read StackAdapt campaigns with spend, impressions, clicks, video completions and conversions across native, display, video and streaming TV.
+- [Connect Tatari](https://github.com/Backcast-HQ/backcast/issues/354) · 👍 0\
+  Read Tatari streaming and linear TV campaigns with spend, impressions and attributed visits and conversions.
 
 ## Recently shipped
 
-### v0.9.0
+### v0.23.0
 
-[v0.9.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0)
+[v0.23.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.23.0)
 
-- Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one.
-- Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role.
-- An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only.
+- A host's plugin can serve a workspace on a domain of its own \(CR-27, ADR 0063\).
+- A host's plugin can put its own name, logo and footer around share links and the app as a client sees it, and take "Powered by Backcast" off, with the `frame` host service \(CR-27, ADR 0063\).
+- People can sign in on a workspace's custom domain \(CR-27, ADR 0063\): they sign in on the shared host and come back with a one-use token that works for two minutes, in that browser, on that domain.
+- A host's plugin can require a workspace's members to sign in through its identity provider, with the `requireSso` host service \(CR-30, ADR 0064\).
+- People can sign in through a workspace's SAML identity provider, where a host's plugin offers it with the `sso` host service \(CR-30, ADR 0064\).
 
-### v0.8.0
+### v0.22.0
 
-[v0.8.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0)
+[v0.22.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.22.0)
 
-- Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
-- Optional email verification for password sign-up.
-- A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins.
-- With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address.
-- An optional mode serves each workspace on its own subdomain.
+- AI base URLs reach public addresses only, unless the operator lists addresses on the server's own network in `BACKCAST_AI_EGRESS_ALLOW`: comma-separated `host:port` entries, and IP addresses or CIDR ranges with an optional port, such as `host.docker.internal:11434`.
+- A new install's first account now needs a one-time setup code.
 
-### v0.7.0
+### v0.21.0
 
-[v0.7.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.7.0)
+[v0.21.0 release notes](https://github.com/Backcast-HQ/backcast/releases/tag/v0.21.0)
 
-- Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
-- A connected sheet's number columns load into the warehouse as custom metrics \(`custom.<header>`\), which the query API reads \(ADR 0015, migration 0032\).
-- Adding a connection offers the workspace's saved logins for that platform first, under Use a saved login, so connecting another brand's account doesn't mean signing in or pasting credentials again.
+- Connect Attentive, in beta \(issue \#330, ADR 0055\).
+- Connect Impact.com, in beta \(ADR 0056, issue \#336\).
+- Connect Mailchimp, in beta: on a brand's Connections, add a connection, pick Mailchimp, and paste an API key made in the brand's Mailchimp account.
+- Connect Omnisend, in beta \(issue \#339\).
+- Social posts links Instagram posts \(ADR 0054\): each one opens the address Meta gave for it, read from the account's next sync, as Facebook, LinkedIn and YouTube posts already link from their ids.
+
+### Roadmap items done
+
+- [Connect Attentive](https://github.com/Backcast-HQ/backcast/issues/330)
+- [Connect Impact.com](https://github.com/Backcast-HQ/backcast/issues/336)
+- [Connect Skio](https://github.com/Backcast-HQ/backcast/issues/350)
+- [Connect Omnisend](https://github.com/Backcast-HQ/backcast/issues/339)
+- [Connect Mailchimp](https://github.com/Backcast-HQ/backcast/issues/340)
+- [Connect Yotpo](https://github.com/Backcast-HQ/backcast/issues/344)
+- [Connect CallRail](https://github.com/Backcast-HQ/backcast/issues/348)
+- [Connect Judge.me](https://github.com/Backcast-HQ/backcast/issues/345)
+- [Connect Okendo](https://github.com/Backcast-HQ/backcast/issues/343)
+- [Connect organic Pinterest](https://github.com/Backcast-HQ/backcast/issues/342)
 
 Every change is in the [release notes](https://github.com/Backcast-HQ/backcast/releases). The website reads
 this page's items from [roadmap.json](/roadmap.json), described in
